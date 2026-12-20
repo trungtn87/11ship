@@ -1,7 +1,7 @@
 import { customRangeError, Metric, MetricLink, notReadyText, Overview, OVERVIEW_RANGE_LABEL, OVERVIEW_RANGES, OverviewRange, OverviewSource, SuccessRate, vietnamToday } from '../core/overview.js';
 import { formatVnd } from '../core/deliveries.js';
-import { h, primary, secondary } from './dom.js';
-import { icon } from './icons.js';
+import { h, primary, secondary, svg } from './dom.js';
+import { icon, UiIconName } from './icons.js';
 import { loadOpsMap } from './ops-map-panel.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
@@ -48,6 +48,7 @@ function formatValue(value: number, format: Format): string {
 
 interface CardSpec {
   readonly label: string;
+  readonly symbol?: UiIconName;
   readonly metric: Metric | undefined;
   readonly format?: Format;
   readonly note?: string;
@@ -67,6 +68,7 @@ const TODO_ORDER = ['shipper_profiles_pending', 'shop_profiles_pending', 'topups
 
 export class OverviewView {
   readonly #body: HTMLElement;
+  readonly #stamp = h('p', { class: 'ov-stamp', id: 'overview-stamp' });
   readonly #custom: HTMLElement;
   readonly #from: HTMLInputElement;
   readonly #to: HTMLInputElement;
@@ -97,6 +99,7 @@ export class OverviewView {
       group.append(button);
     }
     const refresh = secondary('Làm mới');
+    refresh.setAttribute('aria-label', 'Làm mới');
     refresh.prepend(icon('refresh', 18));
     refresh.classList.add('btn-inline');
     refresh.addEventListener('click', () => void this.load());
@@ -107,9 +110,10 @@ export class OverviewView {
         h(
           'header',
           { class: 'page-head' },
-          h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'overview-title' }, 'Điều hành'), h('p', { class: 'lead lead-last' }, 'Số liệu trong kỳ và tình hình hiện tại của hệ thống. Bấm vào một con số để mở danh sách tạo ra con số đó. Mốc thời gian theo giờ Việt Nam.')),
+          h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'overview-title' }, 'Điều hành'), this.#stamp),
+          group,
+          refresh,
         ),
-        h('div', { class: 'toolbar ov-toolbar' }, group, refresh),
         this.#custom,
         this.#customError,
         this.#body,
@@ -156,6 +160,7 @@ export class OverviewView {
 
   async load(): Promise<void> {
     const token = ++this.#latest;
+    this.#stamp.textContent = '';
     this.#body.setAttribute('aria-busy', 'true');
     this.#body.replaceChildren(skeleton(4));
     const read = await this.host.source.read(this.#range === 'custom' ? { range: 'custom', from: this.#from.value, to: this.#to.value } : { range: this.#range });
@@ -182,21 +187,25 @@ export class OverviewView {
   #render(o: Overview): HTMLElement[] {
     const metric = (group: string, key: string): Metric | undefined => o.groups[group]?.metrics[key];
     const period = o.period.fromDay === o.period.toDay ? formatDay(o.period.fromDay) : `${formatDay(o.period.fromDay)} – ${formatDay(o.period.toDay)}`;
-    const stamp = h('p', { class: 'ov-stamp', id: 'overview-stamp' }, `Cập nhật lúc ${formatVietnamTime(o.generatedAt)} (giờ Việt Nam)`);
+    this.#stamp.textContent = `Cập nhật lúc ${formatVietnamTime(o.generatedAt)} (giờ Việt Nam)`;
     const periodCards: CardSpec[] = [
-      { label: 'Order phát sinh', metric: metric('orders', 'created') },
-      { label: 'Delivery tạo mới', metric: metric('deliveries_period', 'created'), note: 'Theo ngày tạo' },
-      { label: 'Giao thành công', metric: metric('deliveries_period', 'completed'), note: 'Theo ngày kết thúc', tone: 'ok' },
-      { label: 'Giao thất bại', metric: metric('deliveries_period', 'failed'), note: 'Theo ngày kết thúc', tone: 'lock' },
+      { label: 'Order phát sinh', symbol: 'receipt', note: 'Theo ngày phát sinh', metric: metric('orders', 'created') },
+      { label: 'Delivery tạo mới', symbol: 'truck', metric: metric('deliveries_period', 'created'), note: 'Theo ngày tạo' },
+      { label: 'Giao thành công', symbol: 'check', metric: metric('deliveries_period', 'completed'), note: 'Theo ngày kết thúc', tone: 'ok' },
+      { label: 'Giao thất bại', symbol: 'x', metric: metric('deliveries_period', 'failed'), note: 'Theo ngày kết thúc', tone: 'lock' },
+    ];
+    const moneyCards: CardSpec[] = [
       { label: 'Phí nền tảng đã thu', metric: metric('money_period', 'commission_vnd'), format: 'vnd', note: 'Theo ngày ghi sổ cái' },
       { label: 'Điều chỉnh (ròng)', metric: metric('money_period', 'adjustment_net_vnd'), format: 'signed-vnd', note: 'Theo ngày ghi sổ cái' },
       { label: 'Nạp phí dịch vụ đã duyệt', metric: metric('money_period', 'topup_vnd'), format: 'vnd', note: 'Tiền nạp không phải doanh thu' },
     ];
-    const currentCards: CardSpec[] = [
+    const activity: CardSpec[] = [
       { label: 'Order chờ xác nhận', metric: metric('orders', 'awaiting_confirmation') },
       { label: 'Đang tìm shipper', metric: metric('deliveries_now', 'searching'), tone: 'wait' },
       { label: 'Chờ lấy hàng', metric: metric('deliveries_now', 'waiting_pickup'), tone: 'wait' },
       { label: 'Đang giao', metric: metric('deliveries_now', 'delivering'), tone: 'ok' },
+    ];
+    const currentCards: CardSpec[] = [
       { label: 'Quán đang nhận đơn', metric: metric('partners_now', 'shops_online') },
       { label: 'Shipper bật nhận đơn', metric: metric('partners_now', 'shippers_accepting') },
       { label: 'Shipper đủ điều kiện nhận', metric: metric('partners_now', 'shippers_eligible'), note: 'Điều kiện chung; khoảng cách xét theo từng đơn' },
@@ -206,23 +215,36 @@ export class OverviewView {
       { label: 'Đang giữ (hold)', metric: metric('money_now', 'wallet_held_vnd'), format: 'vnd' },
       { label: 'Khả dụng', metric: metric('money_now', 'wallet_available_vnd'), format: 'vnd' },
     ];
+    const max = Math.max(1, ...activity.map(({ metric }) => metric?.status === 'OK' ? metric.value : 0));
+    const rows = activity.map((spec) => {
+      const card = this.#card(spec);
+      if (spec.metric?.status === 'OK') {
+        card.insertBefore(h('progress', { max: String(max), value: String(spec.metric.value), 'aria-hidden': 'true' }), card.querySelector('.ov-value'));
+      }
+      return card;
+    });
     return [
-      stamp,
-      h(
-        'section',
-        { class: 'ov-section', 'aria-labelledby': 'ov-period-title' },
-        h('h2', { class: 'subtitle', id: 'ov-period-title' }, 'Phát sinh trong kỳ'),
-        h('p', { class: 'ov-scope' }, `Kỳ: ${period}. Chỉ tính những gì xảy ra trong kỳ, theo mốc ghi ở từng ô.`),
-        h('div', { class: 'ov-grid' }, ...periodCards.map((card) => this.#card(card)), this.#rateCard(o.successRate, metric('deliveries_period', 'completed'))),
+      h('section', { class: 'ov-period', 'aria-labelledby': 'ov-period-title' },
+        h('div', { class: 'ov-heading' }, h('h2', { class: 'subtitle', id: 'ov-period-title' }, 'Phát sinh trong kỳ'), h('span', { class: 'hint' }, `Kỳ: ${period}`)),
+        h('div', { class: 'ov-summary' }, ...periodCards.map((card) => this.#card(card))),
       ),
-      h(
-        'section',
-        { class: 'ov-section', 'aria-labelledby': 'ov-now-title' },
+      h('div', { class: 'ov-dashboard' },
+        this.#rateCard(o.successRate, metric('deliveries_period', 'completed')),
+        this.#todo(o),
+        h('section', { class: 'ov-activity' },
+          h('div', { class: 'ov-heading' }, h('h2', { class: 'subtitle' }, 'Đơn và giao hàng'), h('span', { class: 'ov-now' }, 'Hiện tại')),
+          ...rows,
+        ),
+      ),
+      h('section', { class: 'ov-financial' },
+        h('div', { class: 'ov-heading' }, h('h2', { class: 'subtitle' }, 'Tài chính'), h('span', { class: 'hint' }, `Kỳ: ${period}`)),
+        ...moneyCards.map((card) => this.#card(card)),
+      ),
+      h('section', { 'aria-labelledby': 'ov-now-title' },
         h('h2', { class: 'subtitle', id: 'ov-now-title' }, 'Trạng thái hiện tại'),
         h('p', { class: 'ov-scope' }, 'Tình hình tại thời điểm cập nhật, không phụ thuộc kỳ đã chọn.'),
         h('div', { class: 'ov-grid' }, ...currentCards.map((card) => this.#card(card))),
       ),
-      this.#todo(o),
     ];
   }
 
@@ -249,7 +271,7 @@ export class OverviewView {
     }
     const tone = metric?.status === 'OK' ? spec.tone ?? 'neutral' : 'muted';
     const children = [
-      h('span', { class: 'ov-label' }, spec.label),
+      h('span', { class: 'ov-label' }, spec.symbol ? icon(spec.symbol, 20) : undefined, spec.label),
       h('span', { class: 'ov-value', ...(metric?.status === 'OK' ? {} : { 'aria-label': `${spec.label}: không có số liệu` }) }, value),
       reason === undefined ? (spec.note === undefined ? undefined : h('span', { class: 'ov-note' }, spec.note)) : h('span', { class: 'ov-reason' }, reason),
     ];
@@ -267,22 +289,31 @@ export class OverviewView {
     }
     const percent = rate.denominator === 0 ? '—' : `${(Math.round((rate.numerator / rate.denominator) * 1000) / 10).toLocaleString('vi-VN')}%`;
     const link = completed?.status === 'OK' ? completed.link : undefined;
+    const ring = rate.denominator === 0 ? undefined : svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' },
+      svg('circle', { cx: '50', cy: '50', r: '44', fill: 'none', stroke: 'var(--error)', 'stroke-width': '10' }),
+      svg('circle', { cx: '50', cy: '50', r: '44', fill: 'none', stroke: 'var(--ok)', 'stroke-width': '10', pathLength: '100', 'stroke-dasharray': `${100 * rate.numerator / rate.denominator} 100`, transform: 'rotate(-90 50 50)' }),
+    );
     const children = [
       h('span', { class: 'ov-label' }, 'Tỷ lệ giao thành công'),
-      h('span', { class: 'ov-value' }, percent),
-      h('span', { class: 'ov-note' }, rate.denominator === 0 ? 'Chưa có delivery kết thúc trong kỳ' : `${rate.numerator.toLocaleString('vi-VN')} thành công / ${rate.denominator.toLocaleString('vi-VN')} đã kết thúc (thành công + thất bại)`),
+      h('span', { class: 'ov-value' }, ring, percent),
+      h('span', { class: 'ov-note' }, rate.denominator === 0 ? 'Chưa có delivery kết thúc trong kỳ' : `${rate.denominator.toLocaleString('vi-VN')} lượt giao đã kết thúc trong kỳ`),
+      rate.denominator === 0 ? undefined : h('span', { class: 'ov-legend' },
+        h('span', {}, 'Thành công ', h('strong', {}, rate.numerator.toLocaleString('vi-VN'))),
+        h('span', {}, 'Thất bại ', h('strong', {}, (rate.denominator - rate.numerator).toLocaleString('vi-VN'))),
+      ),
     ];
     if (link === undefined) {
-      return h('div', { class: 'ov-card ov-neutral' }, ...children);
+      return h('div', { class: 'ov-card ov-rate' }, ...children);
     }
-    const button = h('button', { type: 'button', class: 'ov-card ov-link ov-neutral', 'aria-label': `Tỷ lệ giao thành công: ${percent}. Mở danh sách giao thành công` }, ...children);
+    const button = h('button', { type: 'button', class: 'ov-card ov-link ov-rate', 'aria-label': `Tỷ lệ giao thành công: ${percent}. Mở danh sách giao thành công` }, ...children);
     button.addEventListener('click', () => this.host.open(link));
     return button;
   }
 
   #todo(o: Overview): HTMLElement {
     const byKey = new Map(o.todo.map((item) => [item.key, item.metric]));
-    const rows = TODO_ORDER.map((key) => {
+    const symbols: UiIconName[] = ['rider', 'store', 'plus-circle', 'minus-circle', 'truck', 'alert', 'chat'];
+    const rows = TODO_ORDER.map((key, index) => {
       const metric = byKey.get(key);
       const label = TODO_LABEL[key] ?? key;
       let status: HTMLElement;
@@ -293,7 +324,8 @@ export class OverviewView {
           const link = metric.link;
           if (link !== undefined) {
             const open = secondary('Mở danh sách');
-            open.classList.add('btn-inline');
+            open.classList.add('btn-inline', 'ov-open');
+            open.replaceChildren(icon('chevron-down', 16));
             open.setAttribute('aria-label', `${label}: ${String(metric.value)}. Mở danh sách`);
             open.addEventListener('click', () => this.host.open(link));
             action = open;
@@ -309,11 +341,11 @@ export class OverviewView {
         default:
           status = h('span', { class: 'ov-reason' }, 'Không tải được mục này');
       }
-      return h('li', { class: 'ov-todo-row' }, h('span', { class: 'ov-todo-label' }, label), status, action);
+      return h('li', { class: 'ov-todo-row' }, icon(symbols[index] ?? 'file', 18), h('span', { class: 'ov-todo-label' }, label), status, action);
     });
     const files = secondary('Xem danh sách hồ sơ đang chờ');
     files.classList.add('btn-inline');
     files.addEventListener('click', () => this.host.openQueue());
-    return h('section', { class: 'ov-section', 'aria-labelledby': 'ov-todo-title' }, h('h2', { class: 'subtitle', id: 'ov-todo-title' }, 'Việc cần xử lý'), h('ul', { class: 'ov-todo' }, ...rows), h('p', {}, files));
+    return h('section', { class: 'ov-tasks', 'aria-labelledby': 'ov-todo-title' }, h('div', { class: 'ov-heading' }, h('h2', { class: 'subtitle', id: 'ov-todo-title' }, 'Việc cần xử lý'), h('span', { class: 'ov-now' }, 'Hiện tại')), h('ul', { class: 'ov-todo' }, ...rows), h('p', {}, files));
   }
 }

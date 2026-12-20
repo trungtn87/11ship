@@ -8,6 +8,23 @@ import { codeInput, copyText, field, formatDateTime, h, message, primary, second
 
 type Compose = Extract<ProvisioningScreen, { name: 'compose' }>;
 
+const PERMISSION_COLUMNS = ['Ứng dụng', 'Xem', 'Duyệt hồ sơ', 'Khóa/Mở khóa', 'Nhóm món', 'Quản lý hoạt động quán', 'Hủy đơn đang chạy'];
+
+function permissionHead(): HTMLElement {
+  return h('thead', {}, h('tr', {}, ...PERMISSION_COLUMNS.map((label) => h('th', { scope: 'col' }, label))));
+}
+
+function labelPermissions(body: HTMLTableSectionElement): void {
+  for (const row of body.rows) {
+    for (const cell of row.cells) {
+      if (cell.cellIndex === 0) continue;
+      const input = cell.querySelector('input');
+      const label = PERMISSION_COLUMNS[cell.cellIndex];
+      cell.prepend(input ? h('label', { class: 'perm-label', for: input.id }, label) : h('span', { class: 'perm-label', 'aria-hidden': 'true' }, label));
+    }
+  }
+}
+
 interface Mounted {
   readonly key: string;
   update(screen: ProvisioningScreen): void;
@@ -242,13 +259,14 @@ export class ProvisioningView {
       item('Hết hạn', formatDateTime(invitation.expiresAt)),
       ...(invitation.terminalAt === null ? [] : [item('Kết thúc lúc', formatDateTime(invitation.terminalAt))]),
     );
-    const perms = h('table', { class: 'perm-table' }, h('caption', {}, 'Quyền được cấp'), h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Ứng dụng'), h('th', { scope: 'col' }, 'Xem'), h('th', { scope: 'col' }, 'Duyệt hồ sơ'), h('th', { scope: 'col' }, 'Khóa/Mở khóa'), h('th', { scope: 'col' }, 'Nhóm món'), h('th', { scope: 'col' }, 'Quản lý hoạt động quán'), h('th', { scope: 'col' }, 'Hủy đơn đang chạy'))));
+    const perms = h('table', { class: 'perm-table' }, h('caption', {}, 'Quyền được cấp'), permissionHead());
     const tbody = h('tbody');
     for (const permission of invitation.permissions) {
       tbody.append(
         h('tr', {}, h('th', { scope: 'row' }, APP_LABEL[permission.app]), h('td', {}, permission.canView ? 'Có' : '—'), h('td', {}, permission.canReviewProfile ? 'Có' : '—'), h('td', {}, permission.canLock ? 'Có' : '—'), h('td', {}, permission.canManageCatalog === true ? 'Có' : '—'), h('td', {}, permission.canManageShops === true ? 'Có' : '—'), h('td', {}, permission.canCancelOrders === true ? 'Có' : '—')),
       );
     }
+    labelPermissions(tbody);
     perms.append(tbody);
     return [list, perms];
   }
@@ -278,7 +296,7 @@ export class ProvisioningView {
     const replace = h('input', { type: 'radio', name: 'perm-mode', id: 'perm-replace' });
     const matrixBox = h('fieldset', { class: 'perm-box' }, h('legend', {}, 'Quyền theo ứng dụng'));
     const boxes = new Map<string, HTMLInputElement>();
-    const matrix = h('table', { class: 'perm-table perm-edit' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Ứng dụng'), h('th', { scope: 'col' }, 'Xem'), h('th', { scope: 'col' }, 'Duyệt hồ sơ'), h('th', { scope: 'col' }, 'Khóa/Mở khóa'), h('th', { scope: 'col' }, 'Nhóm món'), h('th', { scope: 'col' }, 'Quản lý hoạt động quán'), h('th', { scope: 'col' }, 'Hủy đơn đang chạy'))));
+    const matrix = h('table', { class: 'perm-table perm-edit' }, permissionHead());
     const mbody = h('tbody');
     for (const app of APPS) {
       const row = h('tr', {}, h('th', { scope: 'row' }, APP_LABEL[app]));
@@ -320,6 +338,7 @@ export class ProvisioningView {
       }
       mbody.append(row);
     }
+    labelPermissions(mbody);
     matrix.append(mbody);
     matrixBox.append(matrix, permissionsError);
     const syncBoxes = (): void => {

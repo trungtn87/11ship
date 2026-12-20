@@ -1,0 +1,29 @@
+<svg viewBox="0 0 630 490" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern id="streets" width="204" height="168" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
+<path d="M0 3H204M0 84H204M3 0V168M107 0V168" stroke="#34373e" stroke-width="5"/>
+<path d="M0 38H108M0 115H108M52 38V84M52 115V168M104 53H204M104 133H204M163 0V133" stroke="#2d3037" stroke-width="2"/>
+</pattern>
+<linearGradient id="fade" x2="0" y2="1">
+<stop stop-color="#191b20"/>
+<stop offset=".33" stop-color="#191b20" stop-opacity="0"/>
+<stop offset=".72" stop-color="#191b20" stop-opacity="0"/>
+<stop offset="1" stop-color="#191b20"/>
+</linearGradient>
+</defs>
+<rect width="630" height="490" fill="url(#streets)"/>
+<path d="M-40 64Q330 128 312 304T695 473" stroke="#41444b" stroke-width="24"/>
+<path d="M-40 64Q330 128 312 304T695 473" stroke="#21242a" stroke-width="15"/>
+<rect width="630" height="490" fill="url(#fade)"/>
+<path d="M-40 430L170 332l-30-64q-7-15 8-22l140-65q15-7 22 8l17 37q7 15 22 8l143-67" stroke="#171a20" stroke-width="11"/>
+<path d="M-40 430L170 332l-30-64q-7-15 8-22l140-65q15-7 22 8l17 37q7 15 22 8l143-67" stroke="#ffca21" stroke-width="5" stroke-linecap="round"/>
+<circle cx="170" cy="332" r="21" fill="#ffca21" opacity=".17"/>
+<circle cx="170" cy="332" r="10" fill="#191b20" stroke="#ffca21" stroke-width="5"/>
+<circle cx="492" cy="167" r="25" fill="#ffca21" opacity=".16"/>
+<path d="M492 167C484 157 463 137 463 119a29 29 0 1 1 58 0c0 18-19 37-29 48" fill="#ffca21"/>
+<circle cx="492" cy="119" r="11" fill="#191b20"/>
+<g transform="translate(250 199) rotate(-25)">
+<circle r="22" fill="#fff"/>
+<path d="M-9-9L12 0-9 9-5 0Z" fill="#191b20"/>
+</g>
+</svg>

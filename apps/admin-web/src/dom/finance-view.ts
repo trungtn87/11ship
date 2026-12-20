@@ -335,19 +335,20 @@ export class FinanceView {
       input.disabled = !this.hooks.wired;
       input.addEventListener('change', () => this.hooks.refresh());
     }
+    const range = h('div', { class: 'toolbar toolbar-filters', role: 'group', 'aria-label': 'Khoảng thời gian' }, h('label', { class: 'label', for: 'finance-from' }, 'Từ ngày'), from, h('label', { class: 'label', for: 'finance-to' }, 'Đến ngày'), to);
+    head.insertBefore(range, head.lastChild);
     return this.#section(
       'finance-title',
       head,
-      h('div', { class: 'toolbar toolbar-filters', role: 'group', 'aria-label': 'Khoảng thời gian' }, h('label', { class: 'label', for: 'finance-from' }, 'Từ ngày'), from, h('label', { class: 'label', for: 'finance-to' }, 'Đến ngày'), to),
       h(
         'div',
         { class: 'kpi-grid' },
         plain('Tổng số dư phí dịch vụ', formatVnd(data.totalBalance), 'wallet', 'kpi-ok'),
         plain('Tổng tiền tạm giữ', formatVnd(data.totalHeld), 'lock', 'kpi-warn'),
+        plain('Phí nền tảng đã thu', formatVnd(data.commissionCollected), 'receipt', 'kpi-ok'),
         link({ name: 'finance-topups', tab: 'PENDING' }, 'Yêu cầu nạp chờ xác nhận', String(data.pendingTopups), 'plus-circle', 'kpi-info'),
         link({ name: 'finance-withdrawals', tab: 'PENDING' }, 'Yêu cầu hoàn chờ xử lý', String(data.pendingWithdrawals), 'minus-circle', 'kpi-warn'),
-        plain('Phí nền tảng đã thu', formatVnd(data.commissionCollected), 'receipt', 'kpi-ok'),
-        plain('Giao dịch hôm nay', String(data.transactionsToday), 'activity', 'kpi-info'),
+        plain('Giao dịch hôm nay', data.transactionsToday.toLocaleString('vi-VN'), 'activity', 'kpi-info'),
       ),
       h('p', { class: 'hint hint-block' }, 'Tiền tạm giữ là thông tin giữ chỗ (phí nền tảng đơn đang giao, yêu cầu hoàn đang chờ), không phải khoản đã trừ khỏi sổ cái.'),
       h('section', { class: 'detail-block', 'aria-labelledby': 'finance-chart-title' }, h('h2', { class: 'subtitle', id: 'finance-chart-title' }, 'Biến động giao dịch'), chart(data.chart)),
@@ -824,10 +825,10 @@ function chart(days: readonly ChartDay[]): HTMLElement {
   const legend = h('ul', { class: 'legend' }, ...series.map(([key, cls]) => h('li', {}, h('span', { class: `legend-swatch ${cls}`, 'aria-hidden': 'true' }), key === 'topup' ? 'Nạp tiền' : key === 'withdraw' ? 'Yêu cầu hoàn' : 'Phí nền tảng')));
   const table = h(
     'table',
-    { class: 'sr-only' },
+    {},
     h('caption', {}, 'Số liệu biến động giao dịch theo ngày'),
     h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Ngày'), h('th', { scope: 'col' }, 'Nạp tiền'), h('th', { scope: 'col' }, 'Yêu cầu hoàn'), h('th', { scope: 'col' }, 'Phí nền tảng'))),
     h('tbody', {}, ...days.map((day) => h('tr', {}, h('th', { scope: 'row' }, day.label), h('td', {}, formatVnd(day.topup)), h('td', {}, formatVnd(day.withdraw)), h('td', {}, formatVnd(day.commission))))),
   );
-  return h('div', { class: 'chart-wrap' }, legend, figure as unknown as HTMLElement, table);
+  return h('div', { class: 'chart-wrap' }, legend, figure as unknown as HTMLElement, h('div', { class: 'sr-only' }, table));
 }

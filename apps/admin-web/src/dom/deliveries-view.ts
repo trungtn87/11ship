@@ -28,7 +28,7 @@ import {
 } from '../core/deliveries.js';
 import { ChatRoomRef, OrderChatSource } from '../core/order-chat.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, message, primary, secondary, setMessage, svg } from './dom.js';
+import { closeDrawer, advancedFilters, formatDateTime, h, message, primary, renderDrawer, secondary, setMessage, svg } from './dom.js';
 import { icon } from './icons.js';
 import { OrderChatPanel } from './order-chat-panel.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
@@ -232,7 +232,7 @@ export class DeliveryListView {
         this.#counters,
         this.#linked,
         h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#state, this.#goods, refresh),
-        h('div', { class: 'toolbar toolbar-filters' }, this.#from, this.#to, this.#source, this.#shop, this.#shipper),
+        advancedFilters(this.#from, this.#to, this.#source, this.#shop, this.#shipper),
         this.#results,
         this.#drawer,
       ),
@@ -390,11 +390,11 @@ export class DeliveryListView {
       return;
     }
     if (read.kind === 'not-wired') {
-      this.#drawer.replaceChildren(notWiredPanel(read.reason));
+      renderDrawer(this.#drawer, this.#closeBar('Giao hàng'), notWiredPanel(read.reason));
       return;
     }
     if (read.kind === 'not-found') {
-      this.#drawer.replaceChildren(this.#closeBar('Giao hàng'), emptyPanel('Không tìm thấy', 'Yêu cầu giao này không còn hoặc bạn không có quyền xem.'));
+      renderDrawer(this.#drawer, this.#closeBar('Giao hàng'), emptyPanel('Không tìm thấy', 'Yêu cầu giao này không còn hoặc bạn không có quyền xem.'));
       return;
     }
     if (read.kind === 'failed') {
@@ -403,11 +403,10 @@ export class DeliveryListView {
       } else if (read.failure === 'forbidden') {
         this.host.onForbidden();
       }
-      this.#drawer.replaceChildren(this.#closeBar('Giao hàng'), failurePanel(read.failure, { retry: () => void this.#open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
+      renderDrawer(this.#drawer, this.#closeBar('Giao hàng'), failurePanel(read.failure, { retry: () => void this.#open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
       return;
     }
-    this.#drawer.replaceChildren(...this.#detail(read.delivery, note));
-    this.#drawer.focus();
+    renderDrawer(this.#drawer, ...this.#detail(read.delivery, note));
     this.#chat?.start();
   }
 
@@ -521,8 +520,7 @@ export class DeliveryListView {
     close.addEventListener('click', () => {
       this.#openId = undefined;
       this.#dropChat();
-      this.#drawer.hidden = true;
-      this.#drawer.replaceChildren();
+      closeDrawer(this.#drawer);
     });
     return h('header', { class: 'drawer-head' }, h('h2', { class: 'subtitle' }, title), close);
   }

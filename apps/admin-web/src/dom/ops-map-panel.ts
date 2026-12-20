@@ -1,6 +1,6 @@
 import { fetchTransport } from '../core/api.js';
 import { fitSketch, MapShipper, OpsMap, OpsMapApi, SKETCH_SIZE } from '../core/ops-map.js';
-import { h, svg } from './dom.js';
+import { h, secondary, svg } from './dom.js';
 
 export interface OpsMapHost {
   readonly onSessionLost: () => void;
@@ -21,7 +21,7 @@ export function renderOpsMap(map: OpsMap): HTMLElement {
   const coverages = map.zones.flatMap((z) => (z.coverage === null ? [] : [{ lat: z.coverage.lat, lng: z.coverage.lng, radiusM: z.coverage.radiusM }]));
   const points = [...(map.shops ?? []).map((s) => ({ lat: s.lat, lng: s.lng })), ...(map.shippers ?? []).map((s) => ({ lat: s.lat, lng: s.lng }))];
   const sketch = fitSketch(points, coverages);
-  const section = h('section', { class: 'ov-section', 'aria-labelledby': 'ops-map-title', 'data-testid': 'ops-map' }, h('h2', { class: 'subtitle', id: 'ops-map-title' }, 'Bản đồ vận hành'));
+  const section = h('section', { class: 'ov-section map-panel', 'aria-labelledby': 'ops-map-title', 'data-testid': 'ops-map' }, h('h2', { class: 'subtitle', id: 'ops-map-title' }, 'Bản đồ vận hành'));
   if (sketch === undefined) {
     section.append(h('p', { class: 'hint' }, 'Chưa có vòng vùng, ghim quán hoặc vị trí shipper nào để vẽ.'));
   } else {
@@ -67,7 +67,7 @@ export function renderOpsMap(map: OpsMap): HTMLElement {
   }
   legend.push('◯ Vòng vùng phục vụ (nét liền: đang hoạt động; nét đứt: tạm ngưng)');
   if (map.truncated) legend.push('Danh sách quá dài nên chỉ vẽ một phần đầu.');
-  section.append(h('ul', { class: 'hint', 'data-testid': 'ops-map-legend' }, ...legend.map((line) => h('li', {}, line))));
+  section.append(h('ul', { class: 'hint map-legend', 'data-testid': 'ops-map-legend' }, ...legend.map((line) => h('li', { class: line.startsWith('■') ? 'map-shop' : line.startsWith('●') ? 'map-shipper' : undefined }, line))));
   return section;
 }
 
@@ -83,5 +83,18 @@ export async function loadOpsMap(target: HTMLElement, host: OpsMapHost, api = ne
     return;
   }
   const forbidden = result.kind === 'error' && result.status === 403;
-  target.replaceChildren(h('section', { class: 'ov-section', 'data-testid': 'ops-map' }, h('h2', { class: 'subtitle' }, 'Bản đồ vận hành'), h('p', { class: 'hint', role: 'status' }, forbidden ? 'Tài khoản này chưa được cấp quyền xem ứng dụng Quán hoặc Shipper nên không có bản đồ vận hành.' : 'Chưa tải được bản đồ vận hành. Kiểm tra kết nối rồi mở lại trang.')));
+  const panel = h('section', { class: 'ov-section map-panel', 'data-testid': 'ops-map' },
+    h('h2', { class: 'subtitle' }, 'Bản đồ vận hành'),
+    h('p', { class: 'hint', role: 'status' }, forbidden ? 'Tài khoản này chưa được cấp quyền xem ứng dụng Quán hoặc Shipper nên không có bản đồ vận hành.' : 'Chưa tải được bản đồ vận hành. Kiểm tra kết nối rồi thử lại.'),
+  );
+  if (!forbidden) {
+    const retry = secondary('Tải lại bản đồ');
+    retry.addEventListener('click', () => {
+      retry.disabled = true;
+      retry.textContent = 'Đang tải…';
+      void loadOpsMap(target, host, api);
+    });
+    panel.append(retry);
+  }
+  target.replaceChildren(panel);
 }

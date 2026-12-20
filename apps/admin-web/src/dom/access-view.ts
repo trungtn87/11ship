@@ -1,7 +1,7 @@
 import { ACCESS_REFUSAL, AccessCommand, AccessSource, AdministratorAccess, APP_LABEL, AppName, AppPermissionRow, RIGHT_KEYS, RIGHT_LABEL, RightKey } from '../core/access.js';
 import { commandFailureText, CommandResult } from '../core/commands.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, primary, secondary } from './dom.js';
+import { closeDrawer, formatDateTime, h, primary, renderDrawer, secondary } from './dom.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
 export interface AccessHost {
@@ -125,8 +125,7 @@ export class AccessView {
     const current = this.#selected === undefined ? undefined : read.matrix.items.find((admin) => admin.userId === this.#selected);
     if (current === undefined) {
       this.#selected = undefined;
-      this.#editor.hidden = true;
-      this.#editor.replaceChildren();
+      closeDrawer(this.#editor);
     } else {
       this.#openEditor(current);
     }
@@ -161,8 +160,7 @@ export class AccessView {
     close.classList.add('btn-inline');
     close.addEventListener('click', () => {
       this.#selected = undefined;
-      this.#editor.hidden = true;
-      this.#editor.replaceChildren();
+      closeDrawer(this.#editor);
     });
     const check = (checked: boolean, label: string, disabled: boolean, change: (value: boolean) => void): HTMLElement => {
       const input = h('input', { type: 'checkbox', ...(checked ? { checked: true } : {}), ...(disabled ? { disabled: true } : {}), 'aria-label': label });
@@ -215,7 +213,8 @@ export class AccessView {
     save.id = 'access-save';
     save.disabled = true;
     save.addEventListener('click', () => this.#confirm(admin, draft));
-    this.#editor.replaceChildren(
+    renderDrawer(
+      this.#editor,
       h('header', { class: 'drawer-head' }, h('h2', { class: 'subtitle' }, `Phân quyền: ${admin.fullName}`), close),
       h('p', { class: 'hint' }, `${admin.phoneMasked} · ${admin.status === 'ACTIVE' ? 'đang hoạt động' : 'đang khóa'} · ${String(admin.liveSessions)} phiên đang mở`),
       h(

@@ -175,7 +175,7 @@ export class ShipperListView {
       h('td', { 'data-label': 'Trạng thái' }, badge(state.label, state.tone)),
       h('td', { 'data-label': 'Ngân hàng' }, row.bankState === null ? 'Chưa có' : `${row.bankName ?? ''} · ${BANK_STATE_LABEL[row.bankState]}`),
       h('td', { 'data-label': 'Nhận đơn' }, row.accepting ? badge('Đang bật', 'ok') : badge('Đang tắt', 'neutral')),
-      h('td', { 'data-label': 'Phân loại' }, row.driverType),
+      h('td', { 'data-label': 'Phân loại' }, DRIVER_TYPE_LABEL[row.driverType]),
       h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, h('span', { class: 'table-actions' }, open)),
     );
   }

@@ -164,11 +164,11 @@ export class ShopListView {
       this.#area.append(h('option', { value: area }, 'Khu vực đã chọn'));
       this.#area.value = area;
     }
-    this.#profile = h('select', { id: 'shop-profile', class: 'select', 'aria-label': 'Trạng thái hồ sơ' }, ...PROFILE_FILTERS.map((value) => h('option', { value }, PROFILE_FILTER_LABEL[value])));
+    this.#profile = h('select', { id: 'shop-profile', class: 'select', 'aria-label': 'Trạng thái hồ sơ' }, ...PROFILE_FILTERS.map((value) => h('option', { value }, value === 'ALL' ? 'Hồ sơ' : PROFILE_FILTER_LABEL[value])));
     this.#profile.value = initial.profile ?? remembered?.profile ?? 'ALL';
-    this.#schedule = h('select', { id: 'shop-schedule', class: 'select', 'aria-label': 'Mở hoặc đóng theo lịch' }, ...SCHEDULE_FILTERS.map((value) => h('option', { value }, SCHEDULE_FILTER_LABEL[value])));
+    this.#schedule = h('select', { id: 'shop-schedule', class: 'select', 'aria-label': 'Mở hoặc đóng theo lịch' }, ...SCHEDULE_FILTERS.map((value) => h('option', { value }, value === 'ALL' ? 'Lịch mở cửa' : SCHEDULE_FILTER_LABEL[value])));
     this.#schedule.value = initial.schedule ?? remembered?.schedule ?? 'ALL';
-    this.#setup = h('select', { id: 'shop-setup', class: 'select', 'aria-label': 'Trạng thái thiết lập' }, ...SETUP_FILTERS.map((value) => h('option', { value }, SETUP_FILTER_LABEL[value])));
+    this.#setup = h('select', { id: 'shop-setup', class: 'select', 'aria-label': 'Trạng thái thiết lập' }, ...SETUP_FILTERS.map((value) => h('option', { value }, value === 'ALL' ? 'Thiết lập' : SETUP_FILTER_LABEL[value])));
     this.#setup.value = initial.setup ?? remembered?.setup ?? 'ALL';
     this.#page = remembered?.page ?? 1;
     const refresh = h('button', { type: 'button', class: 'btn btn-secondary btn-inline' }, icon('refresh', 18), 'Làm mới');
@@ -959,4 +959,3 @@ export class ShopDetailView {
     }
   }
 }
-

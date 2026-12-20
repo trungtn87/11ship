@@ -69,7 +69,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
   let collapsed = options.initial?.collapsed ?? readCollapsed(options.store);
   let drawerOpen = options.initial?.drawerOpen ?? false;
   let accountOpen = options.initial?.accountMenuOpen ?? false;
-  const expanded = new Set<string>(['users']);
+  const expanded = new Set<string>();
   let lastActive: string | undefined;
   let last: ShellState | undefined;
   const viewport: DrawerViewport | undefined = options.viewport ?? (typeof window.matchMedia === 'function' ? window.matchMedia(DRAWER_QUERY) : undefined);
@@ -175,6 +175,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
           expanded.add(id);
         }
         redraw();
+        nav.querySelector<HTMLButtonElement>(`[aria-controls="side-sub-${id}"]`)?.focus();
       },
     });
     showComplianceCount();
@@ -285,6 +286,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
       last = state;
       const activeId = activeMenuId(state.route);
       if (activeId !== lastActive) {
+        if (lastActive === undefined && state.route.name === 'home') expanded.add('users');
         lastActive = activeId;
         for (const group of MENU) {
           for (const item of group.items) {

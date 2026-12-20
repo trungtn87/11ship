@@ -134,6 +134,7 @@ export class AdminView {
       name: 'password',
       type: 'password',
       autocomplete: 'current-password',
+      placeholder: 'Nhập mật khẩu',
       'aria-describedby': 'form-error',
     });
     const eye = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Hiện mật khẩu', 'aria-pressed': 'false', 'aria-controls': 'password' });
@@ -148,15 +149,17 @@ export class AdminView {
     const formError = message('error', 'form-error');
     const lockMessage = message('warning', 'login-lock');
     const submit = primary('Tiếp tục');
+    const passwordField = field('Mật khẩu', 'password', password, eye);
+    passwordField.classList.add('password-field');
+    passwordField.append(h('a', { href: this.resetHref, class: 'password-reset' }, 'Quên mật khẩu?'));
     const form = h(
       'form',
       { class: 'form', novalidate: true },
       field('Số điện thoại', 'phone', phone, undefined, phoneError),
-      field('Mật khẩu', 'password', password, eye),
+      passwordField,
       formError,
       lockMessage,
       submit,
-      h('a', { href: this.resetHref, class: 'link-btn link-center' }, 'Quên mật khẩu?'),
     );
     form.addEventListener('submit', (event) => {
       event.preventDefault();
