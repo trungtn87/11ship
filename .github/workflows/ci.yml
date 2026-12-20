@@ -207,7 +207,17 @@ jobs:
         run: npm run client-shell:test && npm run early-web:test
 
       - name: Admin web UI tests (menu, permissions, preview isolation)
+        env:
+          SHOT_DIR: ${{ github.workspace }}/.test-results/admin-config-shots
         run: npm run admin-web:test
+
+      - name: Upload admin configuration screenshots
+        if: ${{ always() && hashFiles('.test-results/admin-config-shots/*') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-config-shots
+          path: .test-results/admin-config-shots
+          if-no-files-found: ignore
 
       - name: M13 external probe and reporter tests
         run: npm run ops-probe:test

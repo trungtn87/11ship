@@ -3580,6 +3580,81 @@ select {
 .cfg-history {
   margin-top: 12px;
 }
+.cfg-search {
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: 12px;
+  padding-left: 16px;
+}
+.cfg-toggle {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.cfg-toggle-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cfg-toggle-text {
+  min-width: 0;
+}
+.cfg-toggle-name {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.cfg-toggle-text .hint {
+  margin: 4px 0 0;
+}
+.cfg-toggle-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+.cfg-switch,
+.cfg-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--charcoal);
+  cursor: pointer;
+}
+.cfg-switch-knob {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--placeholder);
+}
+.cfg-switch-knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--white);
+  transition: transform 0.15s;
+}
+.cfg-switch[aria-checked='true'] .cfg-switch-knob {
+  background: var(--ok);
+}
+.cfg-switch[aria-checked='true'] .cfg-switch-knob::after {
+  transform: translateX(20px);
+}
+.cfg-switch:focus-visible,
+.cfg-icon-btn:focus-visible {
+  outline: 3px solid var(--charcoal);
+  outline-offset: 2px;
+}
 
 .rp-body {
   display: grid;

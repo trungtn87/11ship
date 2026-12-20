@@ -125,6 +125,32 @@ export const CONFIG_REFUSAL: Record<string, string> = {
 
 export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'map_gps', 'storage_backup'];
 
+export type ConfigTab = 'features' | 'operations' | 'policy';
+
+export const CONFIG_TABS: readonly (readonly [ConfigTab, string])[] = [
+  ['features', 'Tính năng (Bật/Tắt)'],
+  ['operations', 'Tham số vận hành'],
+  ['policy', 'Chính sách cố định'],
+];
+
+const TOGGLE_KEYS: Partial<Record<ConfigGroupKey, string>> = { ranking: 'ranking_enabled', remember_phone: 'remember_phone_enabled', menu_moderation: 'menu_moderation_enabled' };
+const POLICY_GROUPS: readonly ConfigGroupKey[] = ['map_gps', 'storage_backup'];
+
+export function toggleOf(group: ConfigGroup): { readonly key: string; readonly value: boolean } | undefined {
+  const key = TOGGLE_KEYS[group.key];
+  const value = group.values.find((item) => item.key === key)?.value;
+  return key !== undefined && typeof value === 'boolean' ? { key, value } : undefined;
+}
+
+export function tabOf(group: ConfigGroup): ConfigTab {
+  if (toggleOf(group) !== undefined) {
+    return 'features';
+  }
+  return POLICY_GROUPS.includes(group.key) ? 'policy' : 'operations';
+}
+
+export const searchText = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
+
 export function describeChange(change: ConfigChange): string {
   const m = change.metadata;
   const yesNo = (value: unknown): string => (value === true ? 'bật' : value === false ? 'tắt' : String(value));
