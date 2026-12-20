@@ -41,6 +41,9 @@ export interface NewRevision {
 export interface PendingListRow extends RevisionRow {
   readonly shopId: string;
   readonly itemVersion: number;
+  readonly appliedCategoryId: string;
+  readonly appliedCategoryName: string;
+  readonly proposedCategoryName: string | null;
 }
 
 export interface TermRow {
@@ -119,7 +122,7 @@ export class MenuModerationRepository {
 
   async latestRevision(context: TransactionContext, itemId: string): Promise<RevisionRow | undefined> {
     const result = await context.query<RawRevision>(
-      `SELECT ${REVISION_COLUMNS} FROM app.menu_item_revisions WHERE item_id = $1::uuid AND review_state <> 'SUPERSEDED' ORDER BY revision_no DESC LIMIT 1`,
+      `SELECT ${REVISION_COLUMNS} FROM app.menu_item_revisions WHERE item_id = $1::uuid ORDER BY revision_no DESC LIMIT 1`,
       [itemId],
     );
     return result.rows[0] === undefined ? undefined : toRevision(result.rows[0]);
@@ -138,6 +141,13 @@ export class MenuModerationRepository {
       [itemId, intendedVisible],
     );
     return result.rowCount === 1;
+  }
+
+  async repricePending(context: TransactionContext, itemId: string, change: { priceVnd: number | null; categoryId: string | null }): Promise<void> {
+    await context.query(
+      `UPDATE app.menu_item_revisions SET price_vnd = COALESCE($2::integer, price_vnd), category_id = COALESCE($3::uuid, category_id) WHERE item_id = $1::uuid AND review_state = 'PENDING_REVIEW'`,
+      [itemId, change.priceVnd, change.categoryId],
+    );
   }
 
   async insertRevision(context: TransactionContext, revision: NewRevision): Promise<void> {
@@ -170,16 +180,26 @@ export class MenuModerationRepository {
   }
 
   async listPending(context: TransactionContext, limit: number, offset: number): Promise<PendingListRow[]> {
-    const result = await context.query<RawRevision & { shop_id: string; item_version: string }>(
-      `SELECT r.revision_id, r.item_id, r.revision_no, r.name, r.description, r.image_id, r.price_vnd, r.intended_visible, r.review_state, r.suspect_reason, r.reviewer_type, r.reject_reason,
-              floor(extract(epoch FROM r.created_at) * 1000)::bigint::text AS created_ms, i.shop_id, i.version::text AS item_version
+    const result = await context.query<RawRevision & { shop_id: string; item_version: string; applied_category_id: string; applied_category_name: string; proposed_category_name: string | null }>(
+      `SELECT r.revision_id, r.item_id, r.revision_no, r.name, r.description, r.image_id, r.price_vnd, r.category_id, r.intended_visible, r.review_state, r.suspect_reason, r.reviewer_type, r.reject_reason,
+              floor(extract(epoch FROM r.created_at) * 1000)::bigint::text AS created_ms, i.shop_id, i.version::text AS item_version,
+              applied.category_id AS applied_category_id, applied.name AS applied_category_name, proposed.name AS proposed_category_name
          FROM app.menu_item_revisions r
          JOIN app.menu_items i ON i.item_id = r.item_id
+         LEFT JOIN app.menu_categories proposed ON proposed.category_id = r.category_id
+         JOIN app.menu_categories applied ON applied.category_id = CASE WHEN i.content_approved AND proposed.status = 'ACTIVE' THEN proposed.category_id ELSE i.category_id END
         WHERE r.review_state = 'PENDING_REVIEW' AND i.status <> 'DELETED'
         ORDER BY r.created_at, r.revision_id LIMIT $1::integer OFFSET $2::integer`,
       [limit, offset],
     );
-    return result.rows.map((row) => ({ ...toRevision(row), shopId: row.shop_id, itemVersion: toSafeInteger(row.item_version) }));
+    return result.rows.map((row) => ({
+      ...toRevision(row),
+      shopId: row.shop_id,
+      itemVersion: toSafeInteger(row.item_version),
+      appliedCategoryId: row.applied_category_id,
+      appliedCategoryName: row.applied_category_name,
+      proposedCategoryName: row.proposed_category_name,
+    }));
   }
 
   async countPending(context: TransactionContext): Promise<number> {

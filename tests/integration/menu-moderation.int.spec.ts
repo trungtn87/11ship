@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { foldTerm } from '../../apps/backend/src/merchants/menu/menu-moderation-policy';
 import { MenuImageJanitor } from '../../apps/backend/src/merchants/menu/menu-image-janitor';
-import { AdminApp, adminData, adminErrorCode, AdminResponse, count, sessionCookies } from './support/admin-fixtures';
-import { startAdminApp } from './support/admin-fixtures';
+import { AdminApp, adminData, adminErrorCode, AdminResponse, count, createAdminMember, enrollAndLogin, sessionCookies, SessionLogin, startAdminApp, SystemAccount } from './support/admin-fixtures';
+import { eventually } from './support/async-helpers';
+import { holdRowLock } from './support/lock-fixtures';
 import { AuthApp, createServiceArea, dataOf, startAuthApp } from './support/auth-fixtures';
 import { createCategory, createItem, discoveryDishes, getMenu, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
@@ -455,6 +456,231 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(found).toContain('Sò điệp nướng');
     expect(found).not.toContain('Sò điệp rượu');
     expect(found).not.toContain('Sò điệp cần sa');
+  });
+
+  const limitTo = async (limit: number): Promise<void> => {
+    await owners.pool.query('UPDATE app.shop_finance_policy SET visible_limit = $1 WHERE singleton', [limit]);
+  };
+  const visibleCount = (shopId: string): Promise<number> => count(owners.pool, `SELECT 1 FROM app.menu_items WHERE shop_id = $1::uuid AND status = 'VISIBLE'`, [shopId]);
+  const auditCount = (itemId: string): Promise<number> => count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action LIKE 'admin.menu_review.%'`, [itemId]);
+  const eventCount = (itemId: string): Promise<number> => count(owners.pool, `SELECT 1 FROM app.outbox_events WHERE resource_id = $1`, [itemId]);
+  const itemRow = async (itemId: string): Promise<Record<string, unknown>> =>
+    (await owners.pool.query('SELECT status, moderation_state, content_approved, version::int AS version, price_vnd, category_id FROM app.menu_items WHERE item_id = $1::uuid', [itemId])).rows[0] as Record<string, unknown>;
+  const pendingEntry = async (itemId: string): Promise<Record<string, unknown>> =>
+    (adminData(await adminGet('/menu-moderation/pending?limit=50')).items as Record<string, unknown>[]).find((entry) => entry.item_id === itemId) as Record<string, unknown>;
+  const approveItem = (entry: Record<string, unknown>, key: string | null = randomUUID()): Promise<AdminResponse> =>
+    adminPost(`/menu-moderation/items/${String(entry.item_id)}/approve`, { expected_version: Number(entry.version) }, key);
+
+  async function raceBehindPolicy(first: () => Promise<{ status: number }>, second: () => Promise<{ status: number }>): Promise<number[]> {
+    const held = await holdRowLock(owners.pool, 'SELECT 1 FROM app.shop_finance_policy WHERE singleton FOR UPDATE', []);
+    let released = false;
+    try {
+      const running = Promise.all([first(), second()]);
+      await eventually(
+        async () => (await count(owners.pool, `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)) >= 2,
+        'two commands waiting on locks',
+      );
+      await held.release();
+      released = true;
+      return (await running).map((response) => response.status).sort();
+    } finally {
+      if (!released) {
+        await held.release();
+      }
+    }
+  }
+
+  it('hai Admin duyệt hai món khác nhau của cùng quán tranh suất cuối: đúng một món được hiện', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const a = await createFor(who, 'Ốc rượu một');
+    const b = await createFor(who, 'Ốc rượu hai');
+    const limit = (await visibleCount(who.shopId)) + 1;
+    await limitTo(limit);
+    try {
+      const statuses = await raceBehindPolicy(() => approveItem(a), () => approveItem(b));
+      expect(statuses).toEqual([200, 409]);
+      expect(await visibleCount(who.shopId)).toBe(limit);
+      expect((await auditCount(String(a.item_id))) + (await auditCount(String(b.item_id)))).toBe(1);
+    } finally {
+      await limitTo(20);
+    }
+  });
+
+  it('Admin duyệt đồng thời với quán bật món khác tranh suất cuối: không vượt hạn mức', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const clean = await createFor(who, 'Ốc bật lại');
+    const hidden = dataOf(await itemAction(owners, who.token, String(clean.item_id), 'hide', Number(clean.version))).item as Record<string, unknown>;
+    const pending = await createFor(who, 'Ốc rượu tranh suất');
+    const limit = (await visibleCount(who.shopId)) + 1;
+    await limitTo(limit);
+    try {
+      const statuses = await raceBehindPolicy(
+        () => approveItem(pending),
+        () => itemAction(owners, who.token, String(clean.item_id), 'show', Number(hidden.version)),
+      );
+      expect(statuses).toEqual([200, 409]);
+      expect(await visibleCount(who.shopId)).toBe(limit);
+    } finally {
+      await limitTo(20);
+    }
+  });
+
+  it('hết suất: duyệt món muốn hiện trả 409 và giữ nguyên bản chờ, không audit, không outbox; món muốn ẩn vẫn duyệt ẩn', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const wanted = await createFor(who, 'Ốc rượu chờ suất');
+    const unwantedCreated = await createFor(who, 'Ốc rượu để ẩn');
+    const unwanted = dataOf(await itemAction(owners, who.token, String(unwantedCreated.item_id), 'hide', Number(unwantedCreated.version))).item as Record<string, unknown>;
+    const itemId = String(wanted.item_id);
+    const limit = await visibleCount(who.shopId);
+    await limitTo(limit);
+    try {
+      const before = await itemRow(itemId);
+      const events = await eventCount(itemId);
+      const full = await approveItem(wanted);
+      expect(full.status).toBe(409);
+      expect(adminErrorCode(full)).toBe('MENU_VISIBLE_LIMIT_REACHED');
+      expect(await itemRow(itemId)).toEqual(before);
+      expect((await revisions(itemId)).map((row) => row.review_state)).toEqual(['PENDING_REVIEW']);
+      expect(await auditCount(itemId)).toBe(0);
+      expect(await eventCount(itemId)).toBe(events);
+
+      const hidden = await approveItem(unwanted);
+      expect(hidden.status).toBe(200);
+      expect(adminData(hidden)).toMatchObject({ status: 'HIDDEN', moderation_state: 'APPROVED' });
+
+      await limitTo(limit + 1);
+      expect(adminData(await approveItem(wanted))).toMatchObject({ status: 'VISIBLE', changed: true });
+    } finally {
+      await limitTo(20);
+    }
+  });
+
+  it('bản chờ bị thay thế sau khi tắt kiểm duyệt: duyệt tiếp trả 409, không phát thêm sự kiện; lặp quyết định sai phiên bản cũng bị chặn', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const first = await createFor(who, 'Ốc rượu R1');
+    const itemId = String(first.item_id);
+    const approved = adminData(await approveItem(first));
+    const second = await updateItem(owners, who.token, itemId, { ...dish('Ốc rượu R2'), expected_version: Number(approved.version) });
+    const pending = dataOf(second).item as Record<string, unknown>;
+    await setSwitch(false);
+    try {
+      const third = await updateItem(owners, who.token, itemId, { ...dish('Ốc R3'), expected_version: Number(pending.version) });
+      expect(third.status).toBe(200);
+      expect((await revisions(itemId)).map((row) => row.review_state)).toEqual(['APPROVED', 'SUPERSEDED']);
+      const events = await eventCount(itemId);
+      const late = await approveItem(pending);
+      expect(late.status).toBe(409);
+      expect(['MENU_REVIEW_NOT_PENDING', 'VERSION_CONFLICT']).toContain(adminErrorCode(late));
+      expect(await eventCount(itemId)).toBe(events);
+      expect(await auditCount(itemId)).toBe(1);
+    } finally {
+      await setSwitch(true);
+    }
+
+    const other = await createFor(who, 'Ốc rượu khác');
+    const decided = adminData(await approveItem(other));
+    await updateItem(owners, who.token, String(other.item_id), { ...dish('Ốc rượu khác', { price_vnd: 61000 }), expected_version: Number(decided.version) });
+    const repeated = await approveItem(other);
+    expect(repeated.status).toBe(409);
+    expect(adminErrorCode(repeated)).toBe('VERSION_CONFLICT');
+  });
+
+  it('món mới đang chờ rồi quán đổi giá: Admin tải lại thấy giá mới và duyệt xong giữ giá mới', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const created50 = await createFor(who, 'Ốc rượu giá mới');
+    const itemId = String(created50.item_id);
+    await updateItem(owners, who.token, itemId, { ...dish('Ốc rượu giá mới', { price_vnd: 70000 }), expected_version: Number(created50.version) });
+    const entry = await pendingEntry(itemId);
+    expect(entry).toMatchObject({ price_vnd: 70000, category_id: category, category_name: 'Ốc kiểm duyệt', proposed_category_id: category });
+    expect((await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: Number(entry.item_version) })).status).toBe(200);
+    expect(await itemRow(itemId)).toMatchObject({ price_vnd: 70000, status: 'VISIBLE' });
+  });
+
+  it('món đang bán có bản chờ rồi quán đổi giá: giá mới giữ nguyên sau khi duyệt bản chờ', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const live = await createFor(who, 'Ốc bản A');
+    const itemId = String(live.item_id);
+    const edited = dataOf(await updateItem(owners, who.token, itemId, { ...dish('Ốc rượu bản B', { price_vnd: 90000 }), expected_version: Number(live.version) })).item as Record<string, unknown>;
+    await updateItem(owners, who.token, itemId, { ...dish('Ốc bản A', { price_vnd: 70000 }), expected_version: Number(edited.version) });
+    const entry = await pendingEntry(itemId);
+    expect(entry).toMatchObject({ name: 'Ốc rượu bản B', price_vnd: 70000 });
+    expect((await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: Number(entry.item_version) })).status).toBe(200);
+    expect(await itemRow(itemId)).toMatchObject({ price_vnd: 70000 });
+    expect((await menuOf(who)).find((row) => row.item_id === itemId)).toMatchObject({ name: 'Ốc rượu bản B', price_vnd: 70000 });
+  });
+
+  it.each(['ACTIVE', 'INACTIVE'] as const)('duyệt bản sửa đổi danh mục A sang B khi B %s: danh sách hiện đúng danh mục sẽ áp dụng', async (statusB) => {
+    await addTerm('WATCH', 'rượu');
+    const other = await createCategory(owners.pool, `Nhóm B ${statusB}`, 'ACTIVE', 2);
+    const who = await freshOwner();
+    const live = await createFor(who, `Ốc đổi nhóm ${statusB}`);
+    const itemId = String(live.item_id);
+    await updateItem(owners, who.token, itemId, { ...dish(`Ốc rượu nhóm ${statusB}`, { category_id: other }), expected_version: Number(live.version) });
+    await owners.pool.query('UPDATE app.menu_categories SET status = $2 WHERE category_id = $1::uuid', [other, statusB]);
+    const applied = statusB === 'ACTIVE' ? other : category;
+    const entry = await pendingEntry(itemId);
+    expect(entry).toMatchObject({ category_id: applied, proposed_category_id: other, proposed_category_name: `Nhóm B ${statusB}` });
+    const events = await eventCount(itemId);
+    expect((await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: Number(entry.item_version) })).status).toBe(200);
+    expect(await itemRow(itemId)).toMatchObject({ category_id: applied });
+    expect(await auditCount(itemId)).toBe(1);
+    expect(await eventCount(itemId)).toBe(events + 1);
+  });
+
+  async function catalogAdmin(canManage: boolean): Promise<{ account: SystemAccount; login: SessionLogin }> {
+    const account = await createAdminMember(admin);
+    await admin.pool.query(
+      `INSERT INTO app.admin_app_permissions (user_id, app, can_view, can_review_profile, can_lock, can_manage_catalog) VALUES ($1::uuid, 'SHOP', true, false, false, $2)`,
+      [account.userId, canManage],
+    );
+    await admin.clearLimits();
+    return { account, login: await enrollAndLogin(admin, account) };
+  }
+
+  const approveAs = async (who: { login: SessionLogin }, item: Record<string, unknown>, key: string): Promise<AdminResponse> => {
+    await admin.clearLimits();
+    return admin.call('POST', `/menu-moderation/items/${String(item.item_id)}/approve`, {
+      basePath: BASE,
+      body: { expected_version: Number(item.version) },
+      cookies: sessionCookies(who.login),
+      csrf: who.login.csrf,
+      headers: { 'idempotency-key': key },
+    });
+  };
+
+  it('hai tài khoản Admin độc lập: thiếu quyền bị chặn, người sau nhận changed:false, chạy lại cùng khoá sau khi thu hồi quyền bị chặn', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const pending = await createFor(who, 'Ốc rượu hai phiên');
+    const itemId = String(pending.item_id);
+    const first = await catalogAdmin(true);
+    const second = await catalogAdmin(true);
+    const viewer = await catalogAdmin(false);
+
+    const denied = await approveAs(viewer, pending, randomUUID());
+    expect(denied.status).toBe(403);
+    expect(adminErrorCode(denied)).toBe('ADMIN_FORBIDDEN');
+    expect(await auditCount(itemId)).toBe(0);
+
+    const events = await eventCount(itemId);
+    const key = randomUUID();
+    expect(adminData(await approveAs(first, pending, key))).toMatchObject({ changed: true });
+    expect(adminData(await approveAs(second, pending, randomUUID()))).toMatchObject({ changed: false });
+    expect(adminData(await approveAs(first, pending, key))).toMatchObject({ changed: true });
+    expect(await auditCount(itemId)).toBe(1);
+    expect(await eventCount(itemId)).toBe(events + 1);
+    expect((await revisions(itemId))[0]?.reviewer_id).toBe(first.account.userId);
+
+    await admin.pool.query(`UPDATE app.admin_app_permissions SET can_manage_catalog = false WHERE user_id = $1::uuid`, [first.account.userId]);
+    const replay = await approveAs(first, pending, key);
+    expect(replay.status).toBe(403);
+    expect(adminErrorCode(replay)).toBe('ADMIN_FORBIDDEN');
   });
 
   it('quản lý từ khoá: thêm trùng không tạo thêm, xoá có audit, chưa đăng nhập bị chặn', async () => {

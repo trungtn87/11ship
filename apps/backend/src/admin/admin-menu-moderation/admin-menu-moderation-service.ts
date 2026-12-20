@@ -39,6 +39,10 @@ function pendingView(row: PendingListRow, shopName: string): JsonObject {
     description: row.description,
     image_id: row.imageId,
     price_vnd: row.priceVnd,
+    category_id: row.appliedCategoryId,
+    category_name: row.appliedCategoryName,
+    proposed_category_id: row.categoryId,
+    proposed_category_name: row.proposedCategoryName,
     suspect_reason: row.suspectReason,
     item_version: row.itemVersion,
     created_at: iso(row.createdAtMs),
@@ -105,6 +109,10 @@ export class AdminMenuModerationService {
   ): Promise<IdempotentOutcome> {
     const operation = action === 'approve' ? MENU_REVIEW_APPROVE_OPERATION : MENU_REVIEW_REJECT_OPERATION;
     return this.#run(sessionToken, csrfHeader, operation, { item_id: itemId, expected_version: body.expectedVersion, reason: body.reason }, idempotencyKey, async (context, known, auth) => {
+      const shopId = await this.menu.shopIdOfItem(context, itemId);
+      if (shopId === undefined || (await this.shops.lockShopForUpdate(context, shopId)) === undefined) {
+        throw new AppError('MENU_ITEM_NOT_FOUND');
+      }
       const item = await this.menu.lockItemById(context, itemId);
       if (item === undefined || item.status === 'DELETED') {
         throw new AppError('MENU_ITEM_NOT_FOUND');
@@ -113,6 +121,9 @@ export class AdminMenuModerationService {
       if (pending === undefined) {
         const latest = await this.moderation.latestRevision(context, itemId);
         if (latest !== undefined && latest.reviewerType === 'ADMIN' && latest.reviewState === (action === 'approve' ? 'APPROVED' : 'REJECTED')) {
+          if (item.version !== body.expectedVersion + 1) {
+            throw new AppError('VERSION_CONFLICT');
+          }
           return { status: 200, replayGuard: guardOf(known.userId), payload: itemView(item, false) };
         }
         throw new AppError('MENU_REVIEW_NOT_PENDING');

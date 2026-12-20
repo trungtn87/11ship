@@ -47,7 +47,7 @@ function revision(overrides: Partial<RevisionRow> = {}): RevisionRow {
 }
 
 function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?: boolean; pending?: RevisionRow; visibleCount?: number; limit?: number; intentChanges?: boolean } = {}) {
-  const log = { patches: [] as ItemPatch[], inserted: [] as { state: unknown }[], revisions: [] as NewRevision[], legacyUpdates: 0, statusSets: [] as string[], superseded: 0, touches: 0, intents: [] as boolean[], decided: [] as unknown[] };
+  const log = { patches: [] as ItemPatch[], inserted: [] as { state: unknown }[], revisions: [] as NewRevision[], legacyUpdates: 0, statusSets: [] as string[], superseded: 0, touches: 0, intents: [] as boolean[], decided: [] as unknown[], repriced: [] as unknown[] };
   const settings = { isEnabledIn: async () => options.enabled ?? true };
   const menu = {
     countVisibleItems: async () => options.visibleCount ?? 0,
@@ -77,6 +77,9 @@ function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?:
     loadTerms: async () => options.terms ?? { banned: [term('cần sa')], watch: [term('rượu')] },
     shopHasRejection: async () => options.rejected ?? false,
     pendingRevision: async () => options.pending,
+    repricePending: async (_c: unknown, _id: string, change: unknown) => {
+      log.repriced.push(change);
+    },
     supersedePending: async () => {
       log.superseded += 1;
     },
@@ -204,6 +207,7 @@ describe('sửa món', () => {
     expect(log.revisions).toEqual([]);
     expect(log.superseded).toBe(0);
     expect(log.patches).toEqual([{ priceVnd: 7, categoryId: CATEGORY }]);
+    expect(log.repriced).toEqual([{ priceVnd: 7, categoryId: null }]);
     expect(result.notice).toBeUndefined();
     expect(result.item).toMatchObject({ priceVnd: 7, moderationState: 'APPROVED' });
   });
@@ -214,6 +218,15 @@ describe('sửa món', () => {
     const result = await flow.update({} as never, SHOP, current, fields({ name: 'Rượu ốc' }), true);
     expect(result.item).toBe(current);
     expect(log.patches).toEqual([]);
+    expect(log.revisions).toEqual([]);
+    expect(log.superseded).toBe(0);
+  });
+
+  it('gửi lại đúng nội dung đang chờ với giá mới: cập nhật giá cả món lẫn bản chờ, không tạo bản mới', async () => {
+    const { flow, log } = build({ pending: revision({ name: 'Rượu ốc', priceVnd: 120000 }) });
+    await flow.update({} as never, SHOP, item(), fields({ name: 'Rượu ốc', priceVnd: 130000 }), true);
+    expect(log.patches).toEqual([{ priceVnd: 130000, categoryId: CATEGORY }]);
+    expect(log.repriced).toEqual([{ priceVnd: 130000, categoryId: null }]);
     expect(log.revisions).toEqual([]);
     expect(log.superseded).toBe(0);
   });
@@ -317,10 +330,18 @@ describe('Admin duyệt và từ chối', () => {
     expect((await flow.approve({} as never, pending, revision({ intendedVisible: false }), 'a')).status).toBe('HIDDEN');
   });
 
-  it('duyệt món mới khi quán hết chỗ hiển thị: duyệt nhưng vẫn ẩn', async () => {
+  it('duyệt món muốn hiện khi quán hết chỗ: báo MENU_VISIBLE_LIMIT_REACHED, không ghi quyết định', async () => {
+    const { flow, log } = build({ visibleCount: 10 });
+    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    await expect(flow.approve({} as never, pending, revision(), 'a')).rejects.toMatchObject({ code: 'MENU_VISIBLE_LIMIT_REACHED' });
+    expect(log.decided).toEqual([]);
+    expect(log.patches).toEqual([]);
+  });
+
+  it('duyệt món muốn ẩn khi quán hết chỗ: duyệt ẩn bình thường', async () => {
     const { flow } = build({ visibleCount: 10 });
     const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
-    expect(await flow.approve({} as never, pending, revision(), 'a')).toMatchObject({ status: 'HIDDEN', moderationState: 'APPROVED', contentApproved: true });
+    expect(await flow.approve({} as never, pending, revision({ intendedVisible: false }), 'a')).toMatchObject({ status: 'HIDDEN', moderationState: 'APPROVED', contentApproved: true });
   });
 
   it('từ chối ghi lý do và không đổi nội dung đang hiện', async () => {
