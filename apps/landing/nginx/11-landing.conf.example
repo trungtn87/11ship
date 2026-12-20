@@ -1,0 +1,31 @@
+server {
+    listen 80;
+    listen [::]:80;
+    server_name 11local.vn www.11local.vn;
+    root /var/www/11-landing;
+    index index.html;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options SAMEORIGIN always;
+
+    location = /releases {
+        return 404;
+    }
+    location ^~ /releases/ {
+        return 404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+    location / {
+        try_files $uri $uri/ =404;
+    }
+    location ~* \.(webp|jpg|png|woff2|css)$ {
+        expires 1h;
+        add_header Cache-Control "public";
+    }
+    gzip on;
+    gzip_types text/css text/plain;
+}
