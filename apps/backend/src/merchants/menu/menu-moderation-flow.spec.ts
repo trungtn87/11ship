@@ -63,6 +63,7 @@ function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?:
       log.legacyUpdates += 1;
       return { ...current, version: current.version + 1 };
     },
+    lockCategoryShared: async (_c: unknown, id: string) => ({ categoryId: id, status: 'ACTIVE' }),
     touchItem: async (_c: unknown, current: MenuItemRow) => {
       log.touches += 1;
       return { ...current, version: current.version + 1 };
@@ -297,6 +298,36 @@ describe('bật lại món đã ẩn', () => {
     const { flow } = build({ enabled: false });
     const result = await flow.show({} as never, SHOP, item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false }), false, room);
     expect(result.item).toMatchObject({ status: 'VISIBLE', moderationState: 'APPROVED' });
+  });
+});
+
+describe('Admin duyệt và từ chối', () => {
+  it('duyệt bản sửa của món đang hiện: áp nội dung mới, giữ trạng thái hiện', async () => {
+    const { flow, log } = build();
+    const other = '55555555-5555-4555-8555-555555555555';
+    const result = await flow.approve({} as never, item({ moderationState: 'PENDING_REVIEW' }), revision({ priceVnd: 90000, categoryId: other }), 'admin-1');
+    expect(log.decided[0]).toMatchObject({ decision: { state: 'APPROVED', reviewerId: 'admin-1' } });
+    expect(result).toMatchObject({ name: 'Ốc mới', priceVnd: 90000, categoryId: other, status: 'VISIBLE', moderationState: 'APPROVED' });
+  });
+
+  it('duyệt món mới: hiện nếu chủ quán còn muốn hiện và còn chỗ', async () => {
+    const { flow } = build();
+    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    expect((await flow.approve({} as never, pending, revision(), 'a')).status).toBe('VISIBLE');
+    expect((await flow.approve({} as never, pending, revision({ intendedVisible: false }), 'a')).status).toBe('HIDDEN');
+  });
+
+  it('duyệt món mới khi quán hết chỗ hiển thị: duyệt nhưng vẫn ẩn', async () => {
+    const { flow } = build({ visibleCount: 10 });
+    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    expect(await flow.approve({} as never, pending, revision(), 'a')).toMatchObject({ status: 'HIDDEN', moderationState: 'APPROVED', contentApproved: true });
+  });
+
+  it('từ chối ghi lý do và không đổi nội dung đang hiện', async () => {
+    const { flow, log } = build();
+    const result = await flow.reject({} as never, item({ moderationState: 'PENDING_REVIEW' }), revision(), 'admin-1', 'Ảnh phản cảm');
+    expect(log.decided[0]).toMatchObject({ decision: { state: 'REJECTED', rejectReason: 'Ảnh phản cảm' } });
+    expect(result).toMatchObject({ name: 'Ốc hương', status: 'VISIBLE', moderationState: 'REJECTED', moderationReason: 'Ảnh phản cảm' });
   });
 });
 

@@ -147,6 +147,30 @@ export class MenuModerationFlow {
     return this.menu.setItemStatus(context, current, 'HIDDEN');
   }
 
+  async approve(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string): Promise<MenuItemRow> {
+    await this.moderation.decide(context, revision.revisionId, { state: 'APPROVED', reviewerId: adminId, rejectReason: null });
+    if (item.contentApproved) {
+      const category = revision.categoryId === null ? undefined : await this.menu.lockCategoryShared(context, revision.categoryId);
+      const categoryPatch: ItemPatch = category !== undefined && category.status === 'ACTIVE' && revision.categoryId !== null ? { categoryId: revision.categoryId } : {};
+      return this.menu.patchItem(context, item, {
+        name: revision.name,
+        imageId: revision.imageId,
+        description: revision.description,
+        priceVnd: revision.priceVnd,
+        ...categoryPatch,
+        moderationState: 'APPROVED',
+        moderationReason: null,
+      });
+    }
+    const visible = revision.intendedVisible && (await this.hasVisibleRoom(context, item.shopId));
+    return this.menu.patchItem(context, item, { moderationState: 'APPROVED', moderationReason: null, contentApproved: true, ...(visible ? { status: 'VISIBLE' as const } : {}) });
+  }
+
+  async reject(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string, reason: string): Promise<MenuItemRow> {
+    await this.moderation.decide(context, revision.revisionId, { state: 'REJECTED', reviewerId: adminId, rejectReason: reason });
+    return this.menu.patchItem(context, item, { moderationState: 'REJECTED', moderationReason: reason });
+  }
+
   async #judge(context: TransactionContext, shopId: string, name: string, description: string | null): Promise<ModerationVerdict> {
     const [terms, rejected] = await Promise.all([this.moderation.loadTerms(context), this.moderation.shopHasRejection(context, shopId)]);
     return evaluateSubmission({ name, description }, terms, rejected);
