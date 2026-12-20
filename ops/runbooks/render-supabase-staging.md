@@ -120,7 +120,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | menu_images | SELECT, INSERT, UPDATE, DELETE (M02-MON: immutable rows; UPDATE only because `FOR SHARE` needs it; DELETE only for the OD-2 janitor, which removes pictures no dish uses 24 h after upload; the dish foreign key still protects used pictures) |
 | menu_items | SELECT, INSERT, UPDATE (M02-MON: the dish edit, hide/show and the soft delete are UPDATEs; no DELETE) |
 | menu_item_revisions | SELECT, INSERT, UPDATE (Dish content submitted for moderation; a review decision or a replaced pending revision is an UPDATE; no DELETE, rows go only with their dish) |
-| menu_moderation_terms | SELECT, INSERT, DELETE (Banned and watched terms that Admin adds and removes) |
+| menu_moderation_terms | SELECT (Banned and watched terms read when a dish is submitted) |
 | system_settings | SELECT, INSERT, UPDATE (Owner decision 2026-10-14: the SYSTEM-managed switches; UPDATE is the version-checked change and `FOR UPDATE`; no DELETE) |
 | system_setting_changes | SELECT, INSERT (the append-only change log: old value, new value, actor, time) |
 | driver_bank_accounts | SELECT, INSERT, UPDATE (M03: the one bank account of a Shipper; every change is an UPDATE that resets the verification; no DELETE) |

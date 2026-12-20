@@ -117,14 +117,6 @@ import { AdminServiceAreaService } from '../admin-service-areas/admin-service-ar
 import { AdminMenuCategoryService } from '../admin-menu-categories/admin-menu-category-service';
 import { AdminMenuCategoryController } from '../admin-menu-categories/admin-menu-category.controller';
 import { MenuCategoryAdminRepository } from '../../merchants/menu/menu-category-admin-repository';
-import { MenuModerationFlow } from '../../merchants/menu/menu-moderation-flow';
-import { MenuModerationRepository } from '../../merchants/menu/menu-moderation-repository';
-import { MenuRepository } from '../../merchants/menu/menu-repository';
-import { SystemSettingsReader } from '../system-settings/system-settings-reader';
-import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
-import { AdminMenuModerationController } from '../admin-menu-moderation/admin-menu-moderation.controller';
-import { AdminMenuModerationService } from '../admin-menu-moderation/admin-menu-moderation-service';
-import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { AdminInvitationParticipant } from '../admin-invitations/admin-invitation-participant';
 import { AdminInvitationRepository } from '../admin-invitations/admin-invitation-repository';
 import { AdminInvitationReader } from '../admin-provisioning/admin-invitation-reader';
@@ -194,7 +186,7 @@ export class AdminAuthModule implements NestModule {
         FeedbackReadModule,
         ...(activation !== undefined && isActivationSmsGatewayBinding(activation.otpProvider) ? [SmsGatewayModule] : []),
       ],
-      controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
+      controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
       providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, ProjectGitHub, BusinessPushService, BusinessDiscordNotifier,
         adminAuthConfigProvider,
         {
@@ -234,13 +226,6 @@ export class AdminAuthModule implements NestModule {
         SystemSettingsService, OtpPolicyService, OtpPolicyRepository, TimeoutPolicyService,
         MenuCategoryAdminRepository,
         AdminMenuCategoryService,
-        AdminMenuModerationService,
-        ShopRepository,
-        SystemSettingsReader,
-        SystemSettingsRepository,
-        MenuModerationFlow,
-        MenuModerationRepository,
-        MenuRepository,
         AdminShopReadRepository,
         AdminShopService,
         AdminServiceAreaRepository,
@@ -320,6 +305,6 @@ export class AdminAuthModule implements NestModule {
   }
 
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(noStoreMiddleware).forRoutes(BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController);
+    consumer.apply(noStoreMiddleware).forRoutes(BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController);
   }
 }

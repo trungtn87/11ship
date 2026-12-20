@@ -242,35 +242,6 @@ describe('bật lại món đã ẩn', () => {
   });
 });
 
-describe('Admin duyệt và từ chối', () => {
-  it('duyệt bản sửa của món đang hiện: áp nội dung mới, giữ trạng thái hiện', async () => {
-    const { flow, log } = build();
-    const result = await flow.approve({} as never, item({ moderationState: 'PENDING_REVIEW' }), revision(), 'admin-1');
-    expect(log.decided[0]).toMatchObject({ decision: { state: 'APPROVED', reviewerId: 'admin-1' } });
-    expect(result).toMatchObject({ name: 'Ốc mới', status: 'VISIBLE', moderationState: 'APPROVED' });
-  });
-
-  it('duyệt món mới: hiện nếu chủ quán còn muốn hiện và còn chỗ', async () => {
-    const { flow } = build();
-    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
-    expect((await flow.approve({} as never, pending, revision(), 'a')).status).toBe('VISIBLE');
-    expect((await flow.approve({} as never, pending, revision({ intendedVisible: false }), 'a')).status).toBe('HIDDEN');
-  });
-
-  it('duyệt món mới khi quán hết chỗ hiển thị: duyệt nhưng vẫn ẩn', async () => {
-    const { flow } = build({ visibleCount: 10 });
-    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
-    expect(await flow.approve({} as never, pending, revision(), 'a')).toMatchObject({ status: 'HIDDEN', moderationState: 'APPROVED', contentApproved: true });
-  });
-
-  it('từ chối ghi lý do và không đổi nội dung đang hiện', async () => {
-    const { flow, log } = build();
-    const result = await flow.reject({} as never, item({ moderationState: 'PENDING_REVIEW' }), revision(), 'admin-1', 'Ảnh phản cảm');
-    expect(log.decided[0]).toMatchObject({ decision: { state: 'REJECTED', rejectReason: 'Ảnh phản cảm' } });
-    expect(result).toMatchObject({ name: 'Ốc hương', status: 'VISIBLE', moderationState: 'REJECTED', moderationReason: 'Ảnh phản cảm' });
-  });
-});
-
 describe('ẩn món', () => {
   it('món chưa duyệt: xoá ý định hiện của bản đang chờ', async () => {
     const { flow, log } = build();

@@ -315,6 +315,28 @@ describe('M10 — food orders', () => {
     }
   });
 
+  it('a dish waiting for review or rejected by moderation can be neither put in the cart nor sent', async () => {
+    const setting = `INSERT INTO app.system_settings (setting_key, bool_value, version, updated_by, updated_at) VALUES ('menu_moderation_enabled', true, 1, $1::uuid, clock_timestamp())`;
+    const term = (kind: string, text: string): Promise<unknown> =>
+      app.pool.query(`INSERT INTO app.menu_moderation_terms (term_id, kind, term, folded_term, created_by, created_at) VALUES ($1::uuid, $2, $3, $3, $4::uuid, clock_timestamp())`, [randomUUID(), kind, text, alice.userId]);
+    await app.pool.query(setting, [alice.userId]);
+    try {
+      await term('WATCH', 'chokiemduyet');
+      await term('BANNED', 'camkiemduyet');
+      const rejected = await newDish(app, shop.token, 'Món camkiemduyet', 20_000);
+      const waiting = await newDish(app, shop.token, 'Món chokiemduyet', 20_000);
+      const states = await app.pool.query<{ item_id: string; status: string; moderation_state: string }>('SELECT item_id, status, moderation_state FROM app.menu_items WHERE item_id = ANY($1::uuid[]) ORDER BY name', [[rejected.itemId, waiting.itemId]]);
+      expect(states.rows.map((row) => [row.status, row.moderation_state])).toEqual([['HIDDEN', 'REJECTED'], ['HIDDEN', 'PENDING_REVIEW']]);
+      for (const dish of [rejected, waiting]) {
+        expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', checkout([line(pho, 1), line(dish, 1)])))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
+      }
+      expect(refused(await asCustomer(bob, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: waiting.itemId, quantity: 1 }] }))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
+    } finally {
+      await app.pool.query(`DELETE FROM app.menu_moderation_terms WHERE term IN ('chokiemduyet', 'camkiemduyet')`);
+      await app.pool.query(`DELETE FROM app.system_settings WHERE setting_key = 'menu_moderation_enabled'`);
+    }
+  });
+
   it('#458: an owner in shop mode orders from another shop but never from their own', async () => {
     const other = await createShopOwner(app);
     extraShops.push(other.shopId);

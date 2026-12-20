@@ -47,7 +47,7 @@ WITH expected(table_name, privileges) AS (
     ('menu_images', ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]),
     ('menu_items', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('menu_item_revisions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
-    ('menu_moderation_terms', ARRAY['SELECT', 'INSERT', 'DELETE']::text[]),
+    ('menu_moderation_terms', ARRAY['SELECT']::text[]),
     ('system_settings', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('system_setting_changes', ARRAY['SELECT', 'INSERT']::text[]),
     ('driver_bank_accounts', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),

@@ -5,7 +5,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { ItemInsertState, ItemPatch, MenuItemRow, MenuRepository } from './menu-repository';
 import { evaluateSubmission, ModerationVerdict } from './menu-moderation-policy';
-import { MenuModerationRepository, NewRevision, RevisionRow } from './menu-moderation-repository';
+import { MenuModerationRepository, NewRevision } from './menu-moderation-repository';
 import { MenuItemFields } from './menu-validation';
 import { randomUUID } from 'node:crypto';
 
@@ -143,20 +143,6 @@ export class MenuModerationFlow {
       await this.moderation.setPendingIntent(context, current.itemId, false);
     }
     return this.menu.setItemStatus(context, current, 'HIDDEN');
-  }
-
-  async approve(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string): Promise<MenuItemRow> {
-    await this.moderation.decide(context, revision.revisionId, { state: 'APPROVED', reviewerId: adminId, rejectReason: null });
-    if (item.contentApproved) {
-      return this.menu.patchItem(context, item, { name: revision.name, imageId: revision.imageId, description: revision.description, moderationState: 'APPROVED', moderationReason: null });
-    }
-    const visible = revision.intendedVisible && (await this.hasVisibleRoom(context, item.shopId));
-    return this.menu.patchItem(context, item, { moderationState: 'APPROVED', moderationReason: null, contentApproved: true, ...(visible ? { status: 'VISIBLE' as const } : {}) });
-  }
-
-  async reject(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string, reason: string): Promise<MenuItemRow> {
-    await this.moderation.decide(context, revision.revisionId, { state: 'REJECTED', reviewerId: adminId, rejectReason: reason });
-    return this.menu.patchItem(context, item, { moderationState: 'REJECTED', moderationReason: reason });
   }
 
   async #judge(context: TransactionContext, shopId: string, name: string, description: string | null): Promise<ModerationVerdict> {

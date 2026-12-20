@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { foldTerm } from '../../apps/backend/src/merchants/menu/menu-moderation-policy';
 import { MenuImageJanitor } from '../../apps/backend/src/merchants/menu/menu-image-janitor';
-import { AdminApp, adminData, adminErrorCode, AdminResponse, count, sessionCookies } from './support/admin-fixtures';
+import { AdminApp, adminData, AdminResponse, count, sessionCookies } from './support/admin-fixtures';
 import { startAdminApp } from './support/admin-fixtures';
-import { AuthApp, dataOf, startAuthApp } from './support/auth-fixtures';
-import { createCategory, createItem, getMenu, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
+import { AuthApp, createServiceArea, dataOf, startAuthApp } from './support/auth-fixtures';
+import { createCategory, createItem, discoveryDishes, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { completeSetup, createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
@@ -19,7 +20,6 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
 
   const dish = (name: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ name, price_vnd: 50000, category_id: category, image_id: null, ...extra });
 
-  const adminGet = (path: string): Promise<AdminResponse> => admin.call('GET', path, { basePath: BASE, cookies: sessionCookies(system.login) });
   const adminPost = async (path: string, body: unknown, key: string | null = randomUUID()): Promise<AdminResponse> => {
     await admin.clearLimits();
     return admin.call('POST', path, {
@@ -45,11 +45,6 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     return categories.flatMap((entry) => entry.items.map((item) => item.name));
   }
 
-  async function ownerItem(itemId: string): Promise<Record<string, unknown>> {
-    const items = dataOf(await getMenu(owners, owner.token)).items as Record<string, unknown>[];
-    return items.find((item) => item.item_id === itemId) as Record<string, unknown>;
-  }
-
   const created = async (name: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
     const response = await createItem(owners, owner.token, dish(name, extra));
     expect(response.status).toBe(201);
@@ -60,11 +55,11 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     (await owners.pool.query('SELECT * FROM app.menu_item_revisions WHERE item_id = $1::uuid ORDER BY revision_no', [itemId])).rows as Record<string, unknown>[];
 
   const addTerm = async (kind: 'BANNED' | 'WATCH', term: string): Promise<void> => {
-    expect((await adminPost('/menu-moderation/terms', { kind, term })).status).toBe(200);
+    await owners.pool.query(
+      `INSERT INTO app.menu_moderation_terms (term_id, kind, term, folded_term, created_by, created_at) VALUES ($1::uuid, $2, $3, $5, $4::uuid, clock_timestamp())`,
+      [randomUUID(), kind, term, system.account.userId, foldTerm(term)],
+    );
   };
-
-  const pendingIds = async (): Promise<string[]> =>
-    ((adminData(await adminGet('/menu-moderation/pending?limit=50')).items as { item_id: string }[]) ?? []).map((entry) => entry.item_id);
 
   beforeAll(async () => {
     owners = await startAuthApp();
@@ -125,7 +120,6 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     const detail = JSON.stringify(notices.rows[0]);
     expect(detail).toContain('Bún ốc');
     expect(detail).toContain('Quán có món từng bị từ chối');
-    expect(await pendingIds()).toContain(String(item.item_id));
   });
 
   it('chạy lại cùng yêu cầu (cùng khoá) không tạo thêm lịch sử hay thông báo Discord', async () => {
@@ -141,89 +135,28 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(await count(owners.pool, `SELECT 1 FROM app.ops_notifications WHERE kind = 'MENU_REVIEW' AND dedupe_key = $1`, [`menu-review:${String(revision?.revision_id)}`])).toBe(1);
   });
 
-  it('Admin duyệt: món hiện công khai; duyệt lần hai (khoá khác) không ghi trùng audit hay lịch sử', async () => {
-    const item = await created('Ốc nhồi');
-    const itemId = String(item.item_id);
-    const version = Number(item.version);
-    const first = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
-    expect(first.status).toBe(200);
-    expect(adminData(first)).toMatchObject({ status: 'VISIBLE', moderation_state: 'APPROVED', changed: true });
-    expect(await publicNames(owner.shopId)).toContain('Ốc nhồi');
-
-    const second = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
-    expect(second.status).toBe(200);
-    expect(adminData(second)).toMatchObject({ moderation_state: 'APPROVED', changed: false });
-    expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.menu_review.approve.v1'`, [itemId])).toBe(1);
-    const history = await revisions(itemId);
-    expect(history.filter((row) => row.review_state === 'APPROVED')).toHaveLength(1);
-    expect(history[0]).toMatchObject({ reviewer_type: 'ADMIN' });
-    expect(history[0]?.reviewer_id).not.toBeNull();
-  });
-
-  it('Admin từ chối bắt buộc có lý do; từ chối ghi lý do, giữ món ẩn; rồi duyệt sau đó bị 409', async () => {
-    const item = await created('Ốc đá');
-    const itemId = String(item.item_id);
-    const version = Number(item.version);
-    const bad = await adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version });
-    expect(adminErrorCode(bad)).toBe('ADMIN_INPUT_INVALID');
-    const rejected = await adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Ảnh không phù hợp' });
-    expect(rejected.status).toBe(200);
-    expect(await ownerItem(itemId)).toMatchObject({ status: 'HIDDEN', moderation_state: 'REJECTED', moderation_reason: 'Ảnh không phù hợp' });
-    const repeat = await adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Ảnh không phù hợp' });
-    expect(adminData(repeat)).toMatchObject({ changed: false });
-    const flipped = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
-    expect(flipped.status).toBe(409);
-    expect(adminErrorCode(flipped)).toBe('MENU_REVIEW_NOT_PENDING');
-    expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.menu_review.reject.v1'`, [itemId])).toBe(1);
-  });
-
-  it('hai Admin duyệt và từ chối cùng lúc: đúng một bên thắng, bên kia nhận 409, lịch sử có đúng một quyết định', async () => {
-    const item = await created('Ốc xào me');
-    const itemId = String(item.item_id);
-    const version = Number(item.version);
-    const [approve, reject] = await Promise.all([
-      adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version }),
-      adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Trùng món' }),
-    ]);
-    expect([approve.status, reject.status].sort()).toEqual([200, 409]);
-    const decided = (await revisions(itemId)).filter((row) => row.review_state === 'APPROVED' || row.review_state === 'REJECTED');
-    expect(decided).toHaveLength(1);
-    expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action LIKE 'admin.menu_review.%'`, [itemId])).toBe(1);
-  });
-
-  it('phiên bản cũ bị chặn: expected_version sai khi còn chờ duyệt trả 409 VERSION_CONFLICT', async () => {
-    const item = await created('Ốc mỡ');
-    const stale = await adminPost(`/menu-moderation/items/${String(item.item_id)}/approve`, { expected_version: Number(item.version) + 5 });
-    expect(stale.status).toBe(409);
-    expect(adminErrorCode(stale)).toBe('VERSION_CONFLICT');
-    expect(await ownerItem(String(item.item_id))).toMatchObject({ moderation_state: 'PENDING_REVIEW' });
-  });
-
   it('sửa tên món đang hiện thành tên nghi ngờ: bản cũ vẫn hiện, bản mới chờ; chỉ sửa giá thì không cần duyệt', async () => {
     await addTerm('WATCH', 'rượu');
-    const item = await created('Ốc luộc');
+    const clean = await createShopOwner(owners);
+    await completeSetup(owners, clean, { categoryId: category });
+    const first = await createItem(owners, clean.token, dish('Ốc luộc'));
+    expect(first.status).toBe(201);
+    const item = dataOf(first).item as Record<string, unknown>;
     const itemId = String(item.item_id);
-    const first = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: Number(item.version) });
-    const visible = adminData(first);
-    expect(visible).toMatchObject({ status: 'VISIBLE' });
+    expect(item).toMatchObject({ status: 'VISIBLE' });
 
-    const priced = await updateItem(owners, owner.token, itemId, { ...dish('Ốc luộc'), price_vnd: 77000, expected_version: Number(visible.version) });
+    const priced = await updateItem(owners, clean.token, itemId, { ...dish('Ốc luộc'), price_vnd: 77000, expected_version: Number(item.version) });
     expect(priced.status).toBe(200);
     expect(dataOf(priced).item).toMatchObject({ price_vnd: 77000, status: 'VISIBLE', moderation_state: 'APPROVED' });
     expect(await revisions(itemId)).toHaveLength(1);
     const afterPrice = dataOf(priced).item as Record<string, unknown>;
 
-    const renamed = await updateItem(owners, owner.token, itemId, { ...dish('Ốc luộc rượu', { price_vnd: 77000 }), expected_version: Number(afterPrice.version) });
+    const renamed = await updateItem(owners, clean.token, itemId, { ...dish('Ốc luộc rượu', { price_vnd: 77000 }), expected_version: Number(afterPrice.version) });
     expect(renamed.status).toBe(200);
     expect(dataOf(renamed).item).toMatchObject({ name: 'Ốc luộc', status: 'VISIBLE', moderation_state: 'PENDING_REVIEW' });
-    expect(await publicNames(owner.shopId)).toContain('Ốc luộc');
-    expect(await publicNames(owner.shopId)).not.toContain('Ốc luộc rượu');
-
-    const current = dataOf(renamed).item as Record<string, unknown>;
-    const approved = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: Number(current.version) });
-    expect(approved.status).toBe(200);
-    expect(await publicNames(owner.shopId)).toContain('Ốc luộc rượu');
-    expect(await publicNames(owner.shopId)).not.toContain('Ốc luộc');
+    expect(await publicNames(clean.shopId)).toContain('Ốc luộc');
+    expect(await publicNames(clean.shopId)).not.toContain('Ốc luộc rượu');
+    expect((await revisions(itemId)).map((row) => row.review_state)).toEqual(['APPROVED', 'PENDING_REVIEW']);
   });
 
   it('bật lại món bị từ chối khi nội dung vẫn trùng từ cấm: nộp lại, vẫn bị lọc, không hiện', async () => {
@@ -236,16 +169,38 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(await revisions(String(rejected.item_id))).toHaveLength(2);
   });
 
-  it('bật rồi tắt công tắc khi còn món Chờ duyệt: món vẫn không hiện cho đến khi Admin xử lý', async () => {
+  it('bật rồi tắt công tắc khi còn món Chờ duyệt: món vẫn không hiện; chủ quán bật lại món lúc công tắc TẮT thì coi như đã duyệt', async () => {
     const item = await created('Ốc tỏi');
-    expect(item).toMatchObject({ moderation_state: 'PENDING_REVIEW' });
+    expect(item).toMatchObject({ moderation_state: 'PENDING_REVIEW', status: 'HIDDEN' });
     await setSwitch(false);
     expect(await publicNames(owner.shopId)).not.toContain('Ốc tỏi');
-    expect((await adminPost(`/menu-moderation/items/${String(item.item_id)}/approve`, { expected_version: Number(item.version) })).status).toBe(200);
-    expect(await publicNames(owner.shopId)).toContain('Ốc tỏi');
     const afterOff = await created('Ốc bơ tỏi');
     expect(afterOff).toMatchObject({ status: 'VISIBLE', moderation_state: 'APPROVED' });
+    const shown = await itemAction(owners, owner.token, String(item.item_id), 'show', Number(item.version));
+    expect(shown.status).toBe(200);
+    expect(dataOf(shown).item).toMatchObject({ status: 'VISIBLE', moderation_state: 'APPROVED' });
+    expect(await publicNames(owner.shopId)).toContain('Ốc tỏi');
+    expect((await revisions(String(item.item_id))).map((row) => row.review_state)).toEqual(['SUPERSEDED']);
     await setSwitch(true);
+  });
+
+  it('khám phá món theo từ khoá chỉ trả món đã duyệt đang hiện, không trả món Chờ duyệt hay Từ chối', async () => {
+    const areaId = await createServiceArea(owners.pool);
+    const seller = await createShopOwner(owners, { areaId });
+    await completeSetup(owners, seller, { categoryId: category });
+    const make = async (name: string): Promise<Record<string, unknown>> => {
+      const response = await createItem(owners, seller.token, dish(name));
+      expect(response.status).toBe(201);
+      return dataOf(response).item as Record<string, unknown>;
+    };
+    const clean = await make('Sò điệp nướng');
+    const watched = await make('Sò điệp rượu');
+    const banned = await make('Sò điệp cần sa');
+    expect([clean.moderation_state, watched.moderation_state, banned.moderation_state]).toEqual(['APPROVED', 'PENDING_REVIEW', 'REJECTED']);
+    const found = (dataOf(await discoveryDishes(owners, { area_id: areaId, q: 'so diep' })).dishes as { name: string }[]).map((entry) => entry.name);
+    expect(found).toContain('Sò điệp nướng');
+    expect(found).not.toContain('Sò điệp rượu');
+    expect(found).not.toContain('Sò điệp cần sa');
   });
 
   it('ảnh của bản đang chờ duyệt không bị dọn khi chưa gắn vào món', async () => {
@@ -263,19 +218,5 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(item).toMatchObject({ moderation_state: 'PENDING_REVIEW', status: 'HIDDEN' });
     await expect(owners.pool.query(`UPDATE app.menu_items SET status = 'VISIBLE' WHERE item_id = $1::uuid`, [String(item.item_id)])).rejects.toThrow(/menu_items_visible_approved_ck/);
     expect(await count(owners.pool, `SELECT 1 FROM app.menu_items WHERE status = 'VISIBLE' AND NOT content_approved`)).toBe(0);
-  });
-
-  it('quản lý từ khoá: thêm trùng không tạo thêm, xoá có audit, chưa đăng nhập bị chặn', async () => {
-    const first = await adminPost('/menu-moderation/terms', { kind: 'WATCH', term: 'Thuốc lá' });
-    const dup = await adminPost('/menu-moderation/terms', { kind: 'WATCH', term: 'THUOC LA' });
-    expect(adminData(first)).toMatchObject({ created: true });
-    expect(adminData(dup)).toMatchObject({ created: false });
-    const terms = adminData(await adminGet('/menu-moderation/terms')).terms as { term_id: string; term: string }[];
-    const target = terms.find((entry) => entry.term === 'Thuốc lá') as { term_id: string };
-    expect((await adminPost(`/menu-moderation/terms/${target.term_id}/remove`, {})).status).toBe(200);
-    expect((await adminPost(`/menu-moderation/terms/${target.term_id}/remove`, {})).status).toBe(404);
-    expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.menu_term.remove.v1' AND outcome = 'SUCCESS'`, [target.term_id])).toBe(1);
-    const anonymous = await admin.call('GET', '/menu-moderation/pending', { basePath: BASE });
-    expect(anonymous.status).toBe(401);
   });
 });

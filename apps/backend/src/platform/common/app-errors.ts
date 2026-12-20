@@ -216,8 +216,6 @@ export const APP_ERROR_DEFINITIONS = {
   INVALID_BUSINESS_HOURS: { status: 400, message: 'The business hours are not valid' },
 
   MENU_ITEM_NOT_FOUND: { status: 404, message: 'The dish was not found' },
-  MENU_REVIEW_NOT_PENDING: { status: 409, message: 'The dish is not waiting for review' },
-  MENU_TERM_NOT_FOUND: { status: 404, message: 'The moderation term was not found' },
   MENU_CATEGORY_NOT_AVAILABLE: { status: 400, message: 'The dish group cannot be chosen' },
   INVALID_SHOP_LOGO: { status: 400, message: 'The shop logo is not valid' },
   SHOP_LOGO_TOO_LARGE: { status: 413, message: 'The shop logo exceeds 1 MiB' },

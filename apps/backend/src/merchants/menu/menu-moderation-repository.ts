@@ -36,18 +36,6 @@ export interface NewRevision {
   readonly rejectReason: string | null;
 }
 
-export interface PendingListRow extends RevisionRow {
-  readonly shopId: string;
-  readonly itemVersion: number;
-}
-
-export interface TermRow {
-  readonly termId: string;
-  readonly kind: MenuTermKind;
-  readonly term: string;
-  readonly createdAtMs: number;
-}
-
 export interface RawRevision {
   revision_id: string;
   item_id: string;
@@ -113,14 +101,6 @@ export class MenuModerationRepository {
     return result.rows[0] === undefined ? undefined : toRevision(result.rows[0]);
   }
 
-  async latestRevision(context: TransactionContext, itemId: string): Promise<RevisionRow | undefined> {
-    const result = await context.query<RawRevision>(
-      `SELECT ${REVISION_COLUMNS} FROM app.menu_item_revisions WHERE item_id = $1::uuid AND review_state <> 'SUPERSEDED' ORDER BY revision_no DESC LIMIT 1`,
-      [itemId],
-    );
-    return result.rows[0] === undefined ? undefined : toRevision(result.rows[0]);
-  }
-
   async supersedePending(context: TransactionContext, itemId: string): Promise<void> {
     await context.query(
       `UPDATE app.menu_item_revisions SET review_state = 'SUPERSEDED' WHERE item_id = $1::uuid AND review_state = 'PENDING_REVIEW'`,
@@ -146,62 +126,5 @@ export class MenuModerationRepository {
     if (result.rowCount !== 1) {
       throw new TechnicalError('internal', 'Revision was not written');
     }
-  }
-
-  async decide(
-    context: TransactionContext,
-    revisionId: string,
-    decision: { state: 'APPROVED' | 'REJECTED'; reviewerId: string; rejectReason: string | null },
-  ): Promise<void> {
-    const result = await context.query(
-      `UPDATE app.menu_item_revisions
-          SET review_state = $2, reviewer_type = 'ADMIN', reviewer_id = $3::uuid, reviewed_at = ${CLOCK}, reject_reason = $4::text
-        WHERE revision_id = $1::uuid AND review_state = 'PENDING_REVIEW'`,
-      [revisionId, decision.state, decision.reviewerId, decision.rejectReason],
-    );
-    if (result.rowCount !== 1) {
-      throw new TechnicalError('internal', 'Revision was not decided');
-    }
-  }
-
-  async listPending(context: TransactionContext, limit: number, offset: number): Promise<PendingListRow[]> {
-    const result = await context.query<RawRevision & { shop_id: string; item_version: string }>(
-      `SELECT r.revision_id, r.item_id, r.revision_no, r.name, r.description, r.image_id, r.price_vnd, r.intended_visible, r.review_state, r.suspect_reason, r.reviewer_type, r.reject_reason,
-              floor(extract(epoch FROM r.created_at) * 1000)::bigint::text AS created_ms, i.shop_id, i.version::text AS item_version
-         FROM app.menu_item_revisions r
-         JOIN app.menu_items i ON i.item_id = r.item_id
-        WHERE r.review_state = 'PENDING_REVIEW' AND i.status <> 'DELETED'
-        ORDER BY r.created_at, r.revision_id LIMIT $1::integer OFFSET $2::integer`,
-      [limit, offset],
-    );
-    return result.rows.map((row) => ({ ...toRevision(row), shopId: row.shop_id, itemVersion: toSafeInteger(row.item_version) }));
-  }
-
-  async countPending(context: TransactionContext): Promise<number> {
-    const result = await context.query<{ n: string }>(
-      `SELECT count(*)::text AS n FROM app.menu_item_revisions r JOIN app.menu_items i ON i.item_id = r.item_id WHERE r.review_state = 'PENDING_REVIEW' AND i.status <> 'DELETED'`,
-    );
-    return toSafeInteger(result.rows[0]?.n);
-  }
-
-  async listTerms(context: TransactionContext): Promise<TermRow[]> {
-    const result = await context.query<{ term_id: string; kind: MenuTermKind; term: string; created_ms: string }>(
-      `SELECT term_id, kind, term, floor(extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms FROM app.menu_moderation_terms ORDER BY kind, created_at, term_id`,
-    );
-    return result.rows.map((row) => ({ termId: row.term_id, kind: row.kind, term: row.term, createdAtMs: toSafeInteger(row.created_ms) }));
-  }
-
-  async insertTerm(context: TransactionContext, term: { termId: string; kind: MenuTermKind; term: string; folded: string; createdBy: string }): Promise<boolean> {
-    const result = await context.query(
-      `INSERT INTO app.menu_moderation_terms (term_id, kind, term, folded_term, created_by, created_at)
-       VALUES ($1::uuid, $2, $3, $4, $5::uuid, ${CLOCK}) ON CONFLICT (kind, folded_term) DO NOTHING`,
-      [term.termId, term.kind, term.term, term.folded, term.createdBy],
-    );
-    return result.rowCount === 1;
-  }
-
-  async deleteTerm(context: TransactionContext, termId: string): Promise<boolean> {
-    const result = await context.query(`DELETE FROM app.menu_moderation_terms WHERE term_id = $1::uuid`, [termId]);
-    return result.rowCount === 1;
   }
 }
