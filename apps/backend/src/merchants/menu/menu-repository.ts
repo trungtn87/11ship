@@ -258,6 +258,11 @@ export class MenuRepository {
     return this.#update(context, current, `status = status`, [], "status <> 'DELETED'");
   }
 
+  async shopIdOfItem(context: TransactionContext, itemId: string): Promise<string | undefined> {
+    const result = await context.query<{ shop_id: string }>(`SELECT shop_id FROM app.menu_items WHERE item_id = $1::uuid`, [itemId]);
+    return result.rows[0]?.shop_id;
+  }
+
   async lockItemById(context: TransactionContext, itemId: string): Promise<MenuItemRow | undefined> {
     const result = await context.query<RawItem>(`SELECT ${ITEM_COLUMNS} FROM app.menu_items WHERE item_id = $1::uuid FOR UPDATE`, [itemId]);
     const row = result.rows[0];

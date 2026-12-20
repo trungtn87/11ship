@@ -47,7 +47,7 @@ function revision(overrides: Partial<RevisionRow> = {}): RevisionRow {
 }
 
 function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?: boolean; pending?: RevisionRow; visibleCount?: number; limit?: number; intentChanges?: boolean } = {}) {
-  const log = { patches: [] as ItemPatch[], inserted: [] as { state: unknown }[], revisions: [] as NewRevision[], legacyUpdates: 0, statusSets: [] as string[], superseded: 0, touches: 0, intents: [] as boolean[], decided: [] as unknown[] };
+  const log = { patches: [] as ItemPatch[], inserted: [] as { state: unknown }[], revisions: [] as NewRevision[], legacyUpdates: 0, statusSets: [] as string[], superseded: 0, touches: 0, intents: [] as boolean[], decided: [] as unknown[], repriced: [] as unknown[] };
   const settings = { isEnabledIn: async () => options.enabled ?? true };
   const menu = {
     countVisibleItems: async () => options.visibleCount ?? 0,
@@ -63,6 +63,7 @@ function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?:
       log.legacyUpdates += 1;
       return { ...current, version: current.version + 1 };
     },
+    lockCategoryShared: async (_c: unknown, id: string) => ({ categoryId: id, status: 'ACTIVE' }),
     touchItem: async (_c: unknown, current: MenuItemRow) => {
       log.touches += 1;
       return { ...current, version: current.version + 1 };
@@ -76,6 +77,9 @@ function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?:
     loadTerms: async () => options.terms ?? { banned: [term('cần sa')], watch: [term('rượu')] },
     shopHasRejection: async () => options.rejected ?? false,
     pendingRevision: async () => options.pending,
+    repricePending: async (_c: unknown, _id: string, change: unknown) => {
+      log.repriced.push(change);
+    },
     supersedePending: async () => {
       log.superseded += 1;
     },
@@ -203,6 +207,7 @@ describe('sửa món', () => {
     expect(log.revisions).toEqual([]);
     expect(log.superseded).toBe(0);
     expect(log.patches).toEqual([{ priceVnd: 7, categoryId: CATEGORY }]);
+    expect(log.repriced).toEqual([{ priceVnd: 7, categoryId: null }]);
     expect(result.notice).toBeUndefined();
     expect(result.item).toMatchObject({ priceVnd: 7, moderationState: 'APPROVED' });
   });
@@ -213,6 +218,15 @@ describe('sửa món', () => {
     const result = await flow.update({} as never, SHOP, current, fields({ name: 'Rượu ốc' }), true);
     expect(result.item).toBe(current);
     expect(log.patches).toEqual([]);
+    expect(log.revisions).toEqual([]);
+    expect(log.superseded).toBe(0);
+  });
+
+  it('gửi lại đúng nội dung đang chờ với giá mới: cập nhật giá cả món lẫn bản chờ, không tạo bản mới', async () => {
+    const { flow, log } = build({ pending: revision({ name: 'Rượu ốc', priceVnd: 120000 }) });
+    await flow.update({} as never, SHOP, item(), fields({ name: 'Rượu ốc', priceVnd: 130000 }), true);
+    expect(log.patches).toEqual([{ priceVnd: 130000, categoryId: CATEGORY }]);
+    expect(log.repriced).toEqual([{ priceVnd: 130000, categoryId: null }]);
     expect(log.revisions).toEqual([]);
     expect(log.superseded).toBe(0);
   });
@@ -297,6 +311,44 @@ describe('bật lại món đã ẩn', () => {
     const { flow } = build({ enabled: false });
     const result = await flow.show({} as never, SHOP, item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false }), false, room);
     expect(result.item).toMatchObject({ status: 'VISIBLE', moderationState: 'APPROVED' });
+  });
+});
+
+describe('Admin duyệt và từ chối', () => {
+  it('duyệt bản sửa của món đang hiện: áp nội dung mới, giữ trạng thái hiện', async () => {
+    const { flow, log } = build();
+    const other = '55555555-5555-4555-8555-555555555555';
+    const result = await flow.approve({} as never, item({ moderationState: 'PENDING_REVIEW' }), revision({ priceVnd: 90000, categoryId: other }), 'admin-1');
+    expect(log.decided[0]).toMatchObject({ decision: { state: 'APPROVED', reviewerId: 'admin-1' } });
+    expect(result).toMatchObject({ name: 'Ốc mới', priceVnd: 90000, categoryId: other, status: 'VISIBLE', moderationState: 'APPROVED' });
+  });
+
+  it('duyệt món mới: hiện nếu chủ quán còn muốn hiện và còn chỗ', async () => {
+    const { flow } = build();
+    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    expect((await flow.approve({} as never, pending, revision(), 'a')).status).toBe('VISIBLE');
+    expect((await flow.approve({} as never, pending, revision({ intendedVisible: false }), 'a')).status).toBe('HIDDEN');
+  });
+
+  it('duyệt món muốn hiện khi quán hết chỗ: báo MENU_VISIBLE_LIMIT_REACHED, không ghi quyết định', async () => {
+    const { flow, log } = build({ visibleCount: 10 });
+    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    await expect(flow.approve({} as never, pending, revision(), 'a')).rejects.toMatchObject({ code: 'MENU_VISIBLE_LIMIT_REACHED' });
+    expect(log.decided).toEqual([]);
+    expect(log.patches).toEqual([]);
+  });
+
+  it('duyệt món muốn ẩn khi quán hết chỗ: duyệt ẩn bình thường', async () => {
+    const { flow } = build({ visibleCount: 10 });
+    const pending = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    expect(await flow.approve({} as never, pending, revision({ intendedVisible: false }), 'a')).toMatchObject({ status: 'HIDDEN', moderationState: 'APPROVED', contentApproved: true });
+  });
+
+  it('từ chối ghi lý do và không đổi nội dung đang hiện', async () => {
+    const { flow, log } = build();
+    const result = await flow.reject({} as never, item({ moderationState: 'PENDING_REVIEW' }), revision(), 'admin-1', 'Ảnh phản cảm');
+    expect(log.decided[0]).toMatchObject({ decision: { state: 'REJECTED', rejectReason: 'Ảnh phản cảm' } });
+    expect(result).toMatchObject({ name: 'Ốc hương', status: 'VISIBLE', moderationState: 'REJECTED', moderationReason: 'Ảnh phản cảm' });
   });
 });
 

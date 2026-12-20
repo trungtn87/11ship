@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { MENU_MODERATION_ENABLED } from '../../admin/system-settings/system-settings-constants';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
+import { AppError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { ItemInsertState, ItemPatch, MenuItemRow, MenuRepository } from './menu-repository';
@@ -94,11 +95,12 @@ export class MenuModerationFlow {
     const description = fields.description === undefined ? (current.description ?? null) : fields.description;
     const priceAndCategory: ItemPatch = { priceVnd: fields.priceVnd, categoryId: fields.categoryId };
     if (fields.name === current.name && fields.imageId === current.imageId && description === (current.description ?? null)) {
-      return { item: await this.menu.patchItem(context, current, priceAndCategory) };
+      return { item: await this.#reprice(context, current, fields) };
     }
     const pending = await this.moderation.pendingRevision(context, current.itemId);
-    if (pending !== undefined && sameSubmission(pending, fields, description)) {
-      return { item: current };
+    if (pending !== undefined && sameContent(pending, fields, description)) {
+      const unchanged = pending.priceVnd === fields.priceVnd && pending.categoryId === fields.categoryId;
+      return { item: unchanged ? current : await this.#reprice(context, current, fields) };
     }
     const content: Content = { name: fields.name, description, imageId: fields.imageId, priceVnd: fields.priceVnd, categoryId: fields.categoryId };
     const verdict = await this.#judge(context, shopId, content.name, description);
@@ -147,6 +149,41 @@ export class MenuModerationFlow {
     return this.menu.setItemStatus(context, current, 'HIDDEN');
   }
 
+  async approve(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string): Promise<MenuItemRow> {
+    const visible = !item.contentApproved && revision.intendedVisible;
+    if (visible && !(await this.hasVisibleRoom(context, item.shopId))) {
+      throw new AppError('MENU_VISIBLE_LIMIT_REACHED');
+    }
+    await this.moderation.decide(context, revision.revisionId, { state: 'APPROVED', reviewerId: adminId, rejectReason: null });
+    if (item.contentApproved) {
+      const category = revision.categoryId === null ? undefined : await this.menu.lockCategoryShared(context, revision.categoryId);
+      const categoryPatch: ItemPatch = category !== undefined && category.status === 'ACTIVE' && revision.categoryId !== null ? { categoryId: revision.categoryId } : {};
+      return this.menu.patchItem(context, item, {
+        name: revision.name,
+        imageId: revision.imageId,
+        description: revision.description,
+        priceVnd: revision.priceVnd,
+        ...categoryPatch,
+        moderationState: 'APPROVED',
+        moderationReason: null,
+      });
+    }
+    return this.menu.patchItem(context, item, { moderationState: 'APPROVED', moderationReason: null, contentApproved: true, ...(visible ? { status: 'VISIBLE' as const } : {}) });
+  }
+
+  async reject(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string, reason: string): Promise<MenuItemRow> {
+    await this.moderation.decide(context, revision.revisionId, { state: 'REJECTED', reviewerId: adminId, rejectReason: reason });
+    return this.menu.patchItem(context, item, { moderationState: 'REJECTED', moderationReason: reason });
+  }
+
+  async #reprice(context: TransactionContext, current: MenuItemRow, fields: MenuItemFields): Promise<MenuItemRow> {
+    await this.moderation.repricePending(context, current.itemId, {
+      priceVnd: fields.priceVnd === current.priceVnd ? null : fields.priceVnd,
+      categoryId: fields.categoryId === current.categoryId ? null : fields.categoryId,
+    });
+    return this.menu.patchItem(context, current, { priceVnd: fields.priceVnd, categoryId: fields.categoryId });
+  }
+
   async #judge(context: TransactionContext, shopId: string, name: string, description: string | null): Promise<ModerationVerdict> {
     const [terms, rejected] = await Promise.all([this.moderation.loadTerms(context), this.moderation.shopHasRejection(context, shopId)]);
     return evaluateSubmission({ name, description }, terms, rejected);
@@ -171,14 +208,8 @@ export class MenuModerationFlow {
   }
 }
 
-function sameSubmission(revision: RevisionRow, fields: MenuItemFields, description: string | null): boolean {
-  return (
-    revision.name === fields.name &&
-    revision.imageId === fields.imageId &&
-    revision.description === description &&
-    revision.priceVnd === fields.priceVnd &&
-    revision.categoryId === fields.categoryId
-  );
+function sameContent(revision: RevisionRow, fields: MenuItemFields, description: string | null): boolean {
+  return revision.name === fields.name && revision.imageId === fields.imageId && revision.description === description;
 }
 
 function fieldsPatch(fields: MenuItemFields): ItemPatch {

@@ -333,6 +333,8 @@ describe('AllExceptionsFilter', () => {
         'MENU_IMAGE_NOT_FOUND',
         'MENU_ITEM_NOT_FOUND',
         'MENU_LIMIT_REACHED',
+        'MENU_REVIEW_NOT_PENDING',
+        'MENU_TERM_NOT_FOUND',
         'MENU_VISIBLE_LIMIT_REACHED',
         'NOTIFICATION_NOT_FOUND',
         'OPS_ARTIFACT_INVALID',
