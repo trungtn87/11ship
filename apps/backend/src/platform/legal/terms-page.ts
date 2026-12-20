@@ -36,7 +36,10 @@ const sections: readonly TermsSection[] = [
     "paragraphs": [
       "Chủ quán phải công bố chính xác tên, địa chỉ, thông tin liên hệ, thực đơn, giá, tình trạng bán hàng, thành phần/cảnh báo cần thiết và các thông tin pháp luật yêu cầu. Chủ quán chịu trách nhiệm về nguồn gốc, chất lượng và an toàn thực phẩm của món ăn mình cung cấp.",
       "Chủ quán tiếp nhận, xác nhận, chuẩn bị và bàn giao đơn theo trạng thái được ghi nhận; thông báo kịp thời khi hết món, chậm chuẩn bị hoặc không thể phục vụ. Không quảng cáo sai, tăng giá ngoài đơn được xác nhận hoặc lợi dụng dữ liệu khách để sử dụng trái mục đích.",
-      "Chủ quán được xem các giao dịch thuộc phạm vi quản lý, đối soát tiền hàng và phí có liên quan, phản hồi khiếu nại và yêu cầu xem xét quyết định hạn chế quyền quản lý."
+      "Chủ quán được xem các giao dịch thuộc phạm vi quản lý, đối soát tiền hàng và phí có liên quan, phản hồi khiếu nại và yêu cầu xem xét quyết định hạn chế quyền quản lý.",
+      "Món mới và nội dung chỉnh sửa của món (tên, ảnh, mô tả) phải qua bước kiểm duyệt của 11Food trước khi hiển thị công khai. Việc kiểm duyệt có thể thực hiện tự động theo danh sách từ khóa và/hoặc do 11Food xem xét trực tiếp. 11Food lưu thời điểm duyệt và nội dung từng phiên bản đã đăng.",
+      "11Food có quyền từ chối hoặc gỡ món vi phạm pháp luật, thuộc nhóm hàng cấm, có nội dung sai sự thật hoặc gây hiểu nhầm, kèm thông báo lý do cho chủ quán. Chủ quán có thể chỉnh sửa và gửi lại để được xem xét.",
+      "Chủ quán có quyền yêu cầu xuất dữ liệu giao dịch của quán (đơn hàng, đối soát, phí dịch vụ) bằng cách gửi yêu cầu qua 11foodship@gmail.com hoặc Zalo 0819 111 247. 11Local cung cấp bản xuất dữ liệu trong vòng 5 ngày làm việc kể từ khi nhận đủ yêu cầu."
     ]
   },
   {
@@ -111,6 +114,7 @@ const sections: readonly TermsSection[] = [
     "paragraphs": [
       "Cấm gian lận đơn hàng, giả mạo danh tính, tạo nhiều tài khoản nhằm trục lợi, thao túng đánh giá, sử dụng ứng dụng để kinh doanh hàng cấm, tấn công hệ thống, khai thác dữ liệu trái phép hoặc xâm phạm quyền lợi bên khác.",
       "Khi có căn cứ vi phạm hoặc rủi ro bảo mật, hệ thống có thể cảnh báo, tạm hạn chế tính năng, khóa quyền vai trò hoặc tài khoản ở mức độ phù hợp. Người bị xử lý có quyền biết lý do trong phạm vi pháp luật cho phép và gửi yêu cầu xem xét.",
+      "Khi tạm khóa hoặc hạn chế tài khoản, 11Local không khóa im lặng: 11Local thông báo cho chủ tài khoản qua kênh liên hệ đã đăng ký (ứng dụng, số điện thoại hoặc email nếu có), nêu rõ lý do, điều khoản bị vi phạm và hướng dẫn cách phản hồi hoặc khắc phục để xem xét mở lại tài khoản. Trường hợp pháp luật hoặc cơ quan có thẩm quyền yêu cầu không được thông báo thì thực hiện theo yêu cầu đó.",
       "Việc xử lý tài khoản không xóa nghĩa vụ đối soát, hoàn trả tiền, giao hàng hoặc cung cấp thông tin theo yêu cầu hợp pháp của cơ quan có thẩm quyền."
     ]
   },
@@ -129,7 +133,8 @@ const sections: readonly TermsSection[] = [
     "paragraphs": [
       "Để yêu cầu xóa tài khoản và dữ liệu, hãy làm theo quy trình xác minh bằng mã OTP trong ứng dụng. Xác nhận bằng mật khẩu trên trang xóa tài khoản chỉ khóa đăng nhập và đăng xuất các thiết bị. Thao tác này không xóa dữ liệu.",
       "Hồ sơ đơn hàng, đối soát, hóa đơn/chứng từ và thông tin phục vụ tranh chấp có thể cần được lưu theo thời hạn pháp luật yêu cầu; các dữ liệu không còn căn cứ xử lý phải được xử lý theo quyền của người dùng và pháp luật áp dụng.",
-      "Tài khoản đang còn đơn hoặc tiền chưa đối soát được giải quyết theo quy trình công bố; yêu cầu xóa không làm mất quyền nhận tiền hoặc nghĩa vụ thanh toán của các bên."
+      "Tài khoản đang còn đơn hoặc tiền chưa đối soát được giải quyết theo quy trình công bố; yêu cầu xóa không làm mất quyền nhận tiền hoặc nghĩa vụ thanh toán của các bên.",
+      "Khi tài khoản bị khóa hoặc chấm dứt hợp tác, chủ quán và shipper vẫn có quyền yêu cầu 11Local gửi lại bản sao điều khoản đã đồng ý, hóa đơn hoặc chứng từ phí dịch vụ và biên bản đối soát công nợ, bằng cách gửi yêu cầu qua 11foodship@gmail.com hoặc Zalo 0819 111 247. 11Local phản hồi trong vòng 5 ngày làm việc."
     ]
   },
   {

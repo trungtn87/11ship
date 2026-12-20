@@ -17,4 +17,16 @@ describe('public terms page', () => {
     }
     expect((TERMS_PAGE_HTML.match(/<section id=/g) ?? []).length).toBe(16);
   });
+  it('has the Article 17 additions: shop moderation, account-lock notice, record requests', () => {
+    for (const phrase of [
+      'phải qua bước kiểm duyệt của 11Food trước khi hiển thị công khai',
+      '11Food có quyền từ chối hoặc gỡ món vi phạm pháp luật',
+      'yêu cầu xuất dữ liệu giao dịch của quán',
+      '11Local không khóa im lặng',
+      'yêu cầu 11Local gửi lại bản sao điều khoản đã đồng ý'
+    ]) {
+      expect(TERMS_PAGE_HTML).toContain(phrase);
+    }
+    expect(TERMS_PAGE_HTML.split('trong vòng 5 ngày làm việc').length - 1).toBe(2);
+  });
 });
