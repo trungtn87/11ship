@@ -55,6 +55,7 @@ import { AdminConfigService } from '../admin-config/admin-config-service';
 import { AdminReportController } from '../admin-reports/admin-report.controller';
 import { AdminReportRepository } from '../admin-reports/admin-report-repository';
 import { AdminReportService } from '../admin-reports/admin-report-service';
+import { AccountReportReader } from '../admin-reports/account-report-reader';
 import { ReportBuilder } from '../admin-reports/report-builder';
 import { ReportExportRunner } from '../admin-reports/report-export-runner';
 import { AdminOperationsController } from '../admin-operations/admin-operations.controller';
@@ -259,6 +260,7 @@ export class AdminAuthModule implements NestModule {
         AdminRightsReader,
         AdminAccessRepository,
         AdminConfigRepository,
+        AccountReportReader,
         ReportBuilder,
         AdminReportRepository,
         AdminReportService,

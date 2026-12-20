@@ -20,6 +20,20 @@ export interface LedgerPeriodSums {
   readonly withdrawalEntries: number;
 }
 
+export interface DriverLedgerLine {
+  readonly createdAt: string;
+  readonly kind: string;
+  readonly deltaVnd: number;
+  readonly balanceAfterVnd: number;
+}
+
+export interface DriverLedgerSums {
+  readonly topupVnd: number;
+  readonly commissionVnd: number;
+  readonly withdrawalVnd: number;
+  readonly adjustmentNetVnd: number;
+}
+
 export interface PendingTopups {
   readonly count: number;
   readonly requestedVnd: number;
@@ -65,6 +79,41 @@ export class WalletReportReader {
       }
       return { assignmentId: row.assignment_id, holdStatus: row.status, amountVnd: whole(row.amount), ledgerEntryId: row.entry_id, ledgerAtMs: row.entry_ms === null ? null : whole(row.entry_ms) };
     });
+  }
+
+  async commissionDebits(context: TransactionContext, assignmentIds: readonly string[]): Promise<Map<string, number>> {
+    if (assignmentIds.length === 0) {
+      return new Map();
+    }
+    const result = await context.query<{ assignment_id: string; amount: string }>(
+      `SELECT commission_assignment_id::text AS assignment_id, (-delta_vnd)::text AS amount FROM app.wallet_ledger_entries WHERE entry_kind = 'COMMISSION_DEBIT' AND commission_assignment_id = ANY($1::uuid[])`,
+      [assignmentIds],
+    );
+    return new Map(result.rows.map((row) => [row.assignment_id, whole(row.amount)]));
+  }
+
+  async driverLedger(context: TransactionContext, driverId: string, fromMs: number, toMs: number, limit: number): Promise<DriverLedgerLine[]> {
+    const result = await context.query<{ created: string; kind: string; delta: string; balance: string }>(
+      `SELECT to_char(l.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS created, l.entry_kind AS kind, l.delta_vnd::text AS delta, l.balance_after_vnd::text AS balance
+         FROM app.wallet_ledger_entries l JOIN app.driver_wallets w ON w.wallet_id = l.wallet_id
+        WHERE w.driver_id = $1::uuid AND l.created_at >= to_timestamp($2::bigint / 1000.0) AND l.created_at < to_timestamp($3::bigint / 1000.0)
+        ORDER BY l.created_at, l.sequence_no LIMIT $4::int`,
+      [driverId, fromMs, toMs, limit],
+    );
+    return result.rows.map((row) => ({ createdAt: row.created, kind: row.kind, deltaVnd: whole(row.delta), balanceAfterVnd: whole(row.balance) }));
+  }
+
+  async driverLedgerSums(context: TransactionContext, driverId: string, fromMs: number, toMs: number): Promise<DriverLedgerSums> {
+    const result = await context.query<{ kind: string; delta: string }>(
+      `SELECT l.entry_kind AS kind, COALESCE(sum(l.delta_vnd), 0)::text AS delta
+         FROM app.wallet_ledger_entries l JOIN app.driver_wallets w ON w.wallet_id = l.wallet_id
+        WHERE w.driver_id = $1::uuid AND l.created_at >= to_timestamp($2::bigint / 1000.0) AND l.created_at < to_timestamp($3::bigint / 1000.0)
+        GROUP BY l.entry_kind`,
+      [driverId, fromMs, toMs],
+    );
+    const by = new Map(result.rows.map((row) => [row.kind, whole(row.delta)]));
+    const sum = (kind: string): number => by.get(kind) ?? 0;
+    return { topupVnd: sum('TOPUP'), commissionVnd: -sum('COMMISSION_DEBIT'), withdrawalVnd: -sum('WITHDRAWAL_DEBIT'), adjustmentNetVnd: sum('ADJUSTMENT_CREDIT') + sum('ADJUSTMENT_DEBIT') };
   }
 
   async totals(context: TransactionContext): Promise<WalletTotals> {

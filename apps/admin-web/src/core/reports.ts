@@ -84,6 +84,7 @@ export type DownloadResult = { readonly kind: 'ok'; readonly fileName: string; r
 
 export interface ExportRequest {
   readonly query: ReportQuery;
+  readonly accountId?: string;
   readonly format: 'csv' | 'xlsx';
   readonly key: string;
 }
@@ -106,6 +107,7 @@ export const NOT_WIRED_REPORTS: ReportSource = {
 
 export const EXPORT_ERROR_TEXT: Record<string, string> = {
   PERMISSION_REVOKED: 'Quyền xuất đã bị thu hồi trước khi file được tạo.',
+  ACCOUNT_NOT_FOUND: 'Quán hoặc shipper này không còn tồn tại nên không tạo được file.',
   TOO_MANY_ROWS: 'Báo cáo có quá nhiều dòng để xuất một lần. Hãy thu hẹp khoảng thời gian.',
   INTERRUPTED: 'Việc tạo file bị gián đoạn. Hãy tạo lại.',
   INTERNAL: 'Có lỗi khi tạo file. Hãy tạo lại.',
@@ -114,4 +116,6 @@ export const EXPORT_ERROR_TEXT: Record<string, string> = {
 export const REPORT_REFUSAL: Record<string, string> = {
   REPORT_EXPORT_LIMIT: 'Đang có quá nhiều yêu cầu xuất chưa xong. Hãy đợi các file hoàn tất.',
   ADMIN_INPUT_INVALID: 'Bộ lọc không hợp lệ.',
+  SHOP_NOT_FOUND: 'Không tìm thấy quán với mã này.',
+  DRIVER_NOT_FOUND: 'Không tìm thấy shipper với mã này.',
 };

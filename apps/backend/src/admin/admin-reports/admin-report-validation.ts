@@ -2,7 +2,7 @@ import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { OVERVIEW_RANGES, OverviewRange } from '../admin-m12/vietnam-time';
 import { ReportBasis } from '../../orders-delivery/delivery/delivery-report-reader';
-import { REPORT_KINDS, ReportKind } from './report-builder';
+import { REPORT_KINDS, ReportAccount, ReportKind } from './report-builder';
 
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
@@ -50,15 +50,34 @@ export interface ExportBody {
   readonly kind: ReportKind;
   readonly format: 'csv' | 'xlsx';
   readonly filter: ReportFilter;
+  readonly account?: ReportAccount;
+}
+
+function accountOf(kind: ReportKind, source: Record<string, unknown>): ReportAccount | undefined {
+  const hasShop = 'shop_id' in source;
+  const hasDriver = 'driver_id' in source;
+  if (!hasShop && !hasDriver) {
+    return undefined;
+  }
+  if (hasShop === hasDriver) {
+    return invalid();
+  }
+  const id = hasShop ? source.shop_id : source.driver_id;
+  if (!isCanonicalUuid(id) || (hasShop && kind !== 'shops') || (hasDriver && kind !== 'shippers')) {
+    return invalid();
+  }
+  return { type: hasShop ? 'shop' : 'driver', id };
 }
 
 export function parseExportBody(body: unknown): ExportBody {
-  const source = plain(body, ['kind', 'format', 'range', 'from', 'to', 'basis']);
+  const source = plain(body, ['kind', 'format', 'range', 'from', 'to', 'basis', 'shop_id', 'driver_id']);
   const format = source.format;
   if (format !== 'csv' && format !== 'xlsx') {
     return invalid();
   }
-  return { kind: parseReportKind(source.kind), format, filter: fromSource(source) };
+  const kind = parseReportKind(source.kind);
+  const account = accountOf(kind, source);
+  return { kind, format, filter: fromSource(source), ...(account === undefined ? {} : { account }) };
 }
 
 export function parseNoQuery(query: unknown): void {
