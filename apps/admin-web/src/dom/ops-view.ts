@@ -266,7 +266,7 @@ function maintenanceList(items: readonly OpsMaintenance[], cancel?: (m: OpsMaint
   );
 }
 
-function probeBlock(p: OpsProbe): HTMLElement {
+function probeBlock(p: OpsProbe, card = false): HTMLElement {
   const tone: Tone = p.status === 'ACTIVE' ? 'ok' : p.status === 'STALE' ? 'lock' : p.status === 'WAITING_FIRST_REPORT' ? 'wait' : 'neutral';
   const facts: Array<readonly [string, string]> = [['Khóa giám sát đang hoạt động', formatNumber(p.activeKeyCount)]];
   if (p.lastReportAt !== null) facts.push(['Báo cáo gần nhất', when(p.lastReportAt)]);
@@ -276,8 +276,8 @@ function probeBlock(p: OpsProbe): HTMLElement {
   return h(
     'section',
     { class: 'detail-block', 'data-probe-status': p.status },
-    h('h2', { class: 'subtitle' }, 'Giám sát ngoài VPS'),
-    h('p', {}, badge(PROBE_STATUS_TEXT[p.status], tone)),
+    card ? h('div', { class: 'ops-card-head' }, h('h2', { class: 'subtitle' }, 'Giám sát ngoài VPS'), badge(PROBE_STATUS_TEXT[p.status], tone)) : h('h2', { class: 'subtitle' }, 'Giám sát ngoài VPS'),
+    card ? undefined : h('p', {}, badge(PROBE_STATUS_TEXT[p.status], tone)),
     h('p', { class: 'hint' }, friendlyText(p.note)),
     definition(facts),
     h('p', { class: 'hint' }, friendlyText(p.webhookNote)),
@@ -1177,11 +1177,26 @@ export class OpsReleasesView extends Page {
 const GROUP_LABEL: Record<string, string> = { gateway: 'SMS Gateway', server: 'Máy chủ', alert: 'Cảnh báo và nhắc', app: 'Ứng dụng, thông báo và bản đồ', retention: 'Thời gian lưu' };
 const UNIT: Record<string, string> = { seconds: 'giây', minutes: 'phút', hours: 'giờ', days: 'ngày', percent: '%', count: 'lần' };
 
+const CONFIG_TABS = [['thresholds', 'Ngưỡng cảnh báo'], ['integrations', 'Tích hợp và giám sát'], ['maintenance', 'Bảo trì'], ['retention', 'Lưu trữ và phân quyền']] as const;
+type ConfigTab = (typeof CONFIG_TABS)[number][0];
+
+type Control = HTMLInputElement | HTMLSelectElement;
+const isToggle = (el: Control): el is HTMLInputElement => el.type === 'checkbox';
+const readControl = (el: Control): string | boolean => (isToggle(el) ? el.checked : el.value);
+const writeControl = (el: Control, value: string | boolean): void => {
+  if (isToggle(el)) el.checked = value === true;
+  else el.value = String(value);
+};
+const changedControls = (list: ReadonlyArray<readonly [Control, string | boolean]>): Array<readonly [string, string | boolean]> => list.filter(([el, saved]) => readControl(el) !== saved).map(([el]) => [el.id, readControl(el)] as const);
+
 export class OpsConfigView extends Page {
   readonly #writer = new Writer(this.host);
   readonly #message = notice('error');
   readonly #ok = notice('ok');
   #saving = false;
+  #tab: ConfigTab = 'thresholds';
+  #draft = new Map<string, string | boolean>();
+  #refreshBar: () => void = () => undefined;
 
   constructor(root: HTMLElement, host: OpsHost) {
     super(root, host, 'ops-config', 'Cấu hình và bảo trì');
@@ -1217,8 +1232,26 @@ export class OpsConfigView extends Page {
     const clear = h('input', { type: 'checkbox', id: 'cfg-webhook-clear', disabled: !edit || !(dc?.webhookConfigured ?? false) });
     const save = primary('Lưu cấu hình', 'button');
     save.disabled = !edit;
-    const test = secondary('Gửi thử Discord');
+    const test = secondary('Gửi thử');
+    test.classList.add('btn-inline');
     test.disabled = !edit || !(dc?.webhookConfigured ?? false);
+    const revert = secondary('Hủy thay đổi');
+    const tracked: Array<readonly [Control, string | boolean]> = [...inputs.values(), ...(dc === null ? [] : [enabled, severity, webhook, clear])].map((el) => [el, readControl(el)] as const);
+    const count = h('span', { class: 'ops-save-count', role: 'status' });
+    const bar = h('div', { class: 'sticky-save-bar ops-save-bar' }, count, h('div', { class: 'action-group' }, revert, save));
+    const update = (): void => {
+      const changed = changedControls(tracked).length;
+      count.textContent = `Bạn có ${changed} thay đổi chưa lưu`;
+      bar.hidden = changed === 0 || this.#tab === 'maintenance';
+      save.disabled = !edit || this.#saving;
+      revert.disabled = !edit || this.#saving;
+    };
+    this.#refreshBar = update;
+    revert.addEventListener('click', () => {
+      for (const [el, saved] of tracked) writeControl(el, saved);
+      this.#message.set(undefined);
+      update();
+    });
     save.addEventListener('click', () => {
       if (this.#saving) return;
       const settings: Record<string, number> = {};
@@ -1227,6 +1260,8 @@ export class OpsConfigView extends Page {
         const n = Number(v);
         if (v.trim() === '' || !Number.isInteger(n) || n < s.min || n > s.max) {
           this.#message.set(`"${s.label}" phải là số nguyên từ ${s.min} đến ${s.max}.`);
+          selectTab(s.group === 'retention' ? 'retention' : 'thresholds');
+          inputs.get(s.key)?.focus();
           return;
         }
         if (n !== s.value) settings[s.key] = n;
@@ -1236,17 +1271,19 @@ export class OpsConfigView extends Page {
       this.#saving = true;
       this.#message.set(undefined);
       this.#ok.set(undefined);
+      update();
       void this.#writer.run((key) => this.host.source.saveConfig({ ...request, key })).then((r) => {
         this.#saving = false;
         if (this.disposed) return;
         if (r.kind === 'ok') {
-          webhook.value = '';
-          this.#ok.set('Đã lưu cấu hình. Thay đổi được ghi vào nhật ký quản trị (không ghi giá trị webhook).');
+          this.#draft = new Map(changedControls(maintenanceControls));
           this.draw(r.data);
           this.#ok.set('Đã lưu cấu hình. Thay đổi được ghi vào nhật ký quản trị (không ghi giá trị webhook).');
           return;
         }
         this.#message.set(writeText(r));
+        this.#message.element.scrollIntoView({ block: 'nearest' });
+        this.#refreshBar();
       });
     });
     test.addEventListener('click', () => {
@@ -1262,6 +1299,7 @@ export class OpsConfigView extends Page {
     const reason = input('mnt-reason', 'Lý do bảo trì', 'text', '', { maxlength: '200' });
     const ends = input('mnt-ends', 'Kết thúc lúc', 'datetime-local');
     const create = primary('Tạo bảo trì', 'button');
+    const maintenanceControls: Array<readonly [Control, string | boolean]> = [...scopes.map((s) => s.box), reason, ends].map((el) => [el, readControl(el)] as const);
     create.addEventListener('click', () => {
       const picked = scopes.filter((s) => s.box.checked).map((s) => s.value);
       if (picked.length === 0 || reason.value.trim().length < 3 || ends.value === '' || Number.isNaN(Date.parse(ends.value))) {
@@ -1271,8 +1309,10 @@ export class OpsConfigView extends Page {
       const key = this.host.newKey();
       void this.host.source.createMaintenance({ key, scopes: picked, reason: reason.value, endsAt: ends.value }).then((r) => {
         if (this.disposed) return;
-        if (r.kind === 'ok') void this.load();
-        else this.#message.set(writeText(r));
+        if (r.kind === 'ok') {
+          this.#draft = new Map(changedControls(tracked));
+          void this.load();
+        } else this.#message.set(writeText(r));
       });
     });
     const maintenance = h(
@@ -1280,7 +1320,11 @@ export class OpsConfigView extends Page {
       { class: 'detail-block' },
       h('h2', { class: 'subtitle' }, 'Bảo trì'),
       h('p', { class: 'hint' }, 'Bảo trì tạm ngừng gửi Discord cho phạm vi đã chọn đến giờ kết thúc, tối đa 72 giờ; nhật ký và kiểm tra vẫn chạy. Hết giờ cảnh báo tự bật lại; lỗi ngoài phạm vi vẫn được báo.'),
-      maintenanceList(c.maintenance, edit ? (m) => void this.host.source.cancelMaintenance(m.id, this.host.newKey()).then((r) => (r.kind === 'ok' ? this.load() : this.#message.set(writeText(r)))) : undefined),
+      maintenanceList(c.maintenance, edit ? (m) => void this.host.source.cancelMaintenance(m.id, this.host.newKey()).then((r) => {
+        if (r.kind !== 'ok') return this.#message.set(writeText(r));
+        this.#draft = new Map(changedControls([...tracked, ...maintenanceControls]));
+        return this.load();
+      }) : undefined),
       edit ? h('div', {}, h('div', { class: 'chips' }, ...scopes.map((s) => h('label', { class: 'check-row', for: `mnt-${s.value}` }, s.box, ` ${s.label}`))), labelled('Lý do', reason), labelled('Kết thúc lúc', ends), h('div', { class: 'detail-actions' }, create)) : undefined,
     );
 
@@ -1289,19 +1333,76 @@ export class OpsConfigView extends Page {
         ? undefined
         : h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Quyền vận hành hệ thống của quản trị viên'), h('p', { class: 'hint' }, 'Mặc định quản trị viên không thấy mục này. Cấp quyền từng người ở trang Quản trị viên (nút "Quyền vận hành").'), c.access.length === 0 ? h('p', { class: 'hint' }, 'Chưa cấp quyền cho ai.') : h('ul', { class: 'plain-list' }, ...c.access.map((a) => h('li', {}, `${a.label ?? a.userId}: ${LEVEL_LABEL[a.level]}`))));
 
+    const block = (title: string, ...children: (Node | undefined)[]): HTMLElement => h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, title), ...children);
+    const groupBlocks = (retention: boolean): HTMLElement[] => [...groups.entries()].filter(([g]) => (g === 'retention') === retention).map(([g, rows]) => block(GROUP_LABEL[g] ?? g, h('div', { class: 'form-grid config-form' }, ...rows)));
+    const orEmpty = (items: (HTMLElement | undefined)[], text: string): HTMLElement[] => {
+      const present = items.filter((item): item is HTMLElement => item !== undefined);
+      return present.length > 0 ? present : [h('p', { class: 'hint' }, text)];
+    };
+    const discordCard =
+      dc === null
+        ? undefined
+        : h(
+            'section',
+            { class: 'detail-block' },
+            h('div', { class: 'ops-card-head' }, h('h2', { class: 'subtitle' }, 'Kênh cảnh báo Discord'), badge(dc.webhookConfigured ? (dc.enabled ? 'Đang bật' : 'Đang tắt') : 'Chưa cấu hình', dc.webhookConfigured && dc.enabled ? 'ok' : 'neutral'), test),
+            h('p', { class: 'hint' }, `Webhook: ${dc.webhookConfigured ? `đã cấu hình${dc.webhookUpdatedAt === null ? '' : ` (đổi lúc ${formatDateTime(dc.webhookUpdatedAt)})`}` : 'chưa cấu hình'}. Giá trị không bao giờ hiển thị lại. Không có cấu hình thì hệ thống không gửi Discord.`),
+            h('label', { class: 'check-row', for: 'cfg-discord-enabled' }, enabled, ' Bật gửi cảnh báo qua Discord'),
+            labelled('Mức gửi tối thiểu', severity),
+            labelled('Webhook Discord', webhook, 'Dùng một kênh chung trước. Chỉ nhận địa chỉ discord.com/api/webhooks/…'),
+            h('label', { class: 'check-row', for: 'cfg-webhook-clear' }, clear, ' Xóa webhook đã lưu'),
+          );
+    const integrations = [discordCard, c.probe === null ? undefined : probeBlock(c.probe, true)];
+    const content: Record<ConfigTab, HTMLElement[]> = {
+      thresholds: [h('p', { class: 'hint' }, 'Các giá trị mặc định là mức hệ thống đề xuất; chỉ SYSTEM có thể lưu thay đổi.'), ...orEmpty(groupBlocks(false), 'Chưa có ngưỡng nào.')],
+      integrations: [h('div', { class: 'ops-integrations' }, ...orEmpty(integrations, 'Chưa có dữ liệu tích hợp.'))],
+      maintenance: [maintenance],
+      retention: orEmpty([...groupBlocks(true), access], 'Chưa có dữ liệu lưu trữ.'),
+    };
+    const tabs = CONFIG_TABS.map(([key, label]) => {
+      const tab = h('button', { type: 'button', class: 'tab', role: 'tab', id: `ops-tab-${key}`, 'aria-controls': `ops-panel-${key}` }, label);
+      const panel = h('div', { role: 'tabpanel', id: `ops-panel-${key}`, 'aria-labelledby': tab.id }, ...content[key]);
+      tab.addEventListener('click', () => selectTab(key));
+      return { key, tab, panel };
+    });
+    const selectTab = (next: ConfigTab): void => {
+      this.#tab = next;
+      for (const { key, tab, panel } of tabs) {
+        const active = key === next;
+        tab.setAttribute('aria-selected', String(active));
+        tab.setAttribute('tabindex', active ? '0' : '-1');
+        tab.classList.toggle('tab-active', active);
+        panel.hidden = !active;
+      }
+      update();
+    };
+    const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Nhóm cấu hình' }, ...tabs.map((t) => t.tab));
+    tablist.addEventListener('keydown', (event) => {
+      const last = tabs.length - 1;
+      const at = tabs.findIndex((t) => t.key === this.#tab);
+      const target = { ArrowRight: at === last ? 0 : at + 1, ArrowLeft: at === 0 ? last : at - 1, Home: 0, End: last }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      selectTab(tabs[target].key);
+      tabs[target].tab.focus();
+    });
+    const panels = h('div', {}, ...tabs.map((t) => t.panel));
+    panels.addEventListener('input', update);
+    panels.addEventListener('change', update);
+    for (const [el] of [...tracked, ...maintenanceControls]) {
+      const value = this.#draft.get(el.id);
+      if (value !== undefined) writeControl(el, value);
+    }
+    this.#draft.clear();
+    selectTab(this.#tab);
+
     this.body.replaceChildren(
-      edit ? h('span') : h('p', { class: 'message message-warning', role: 'status' }, `Bạn chỉ xem cấu hình (quyền: ${LEVEL_LABEL[c.level]}). Chỉ SYSTEM chỉnh cấu hình.`),
+      tablist,
+      ...(edit ? [] : [h('p', { class: 'message message-warning', role: 'status' }, `Bạn chỉ xem cấu hình (quyền: ${LEVEL_LABEL[c.level]}). Chỉ SYSTEM chỉnh cấu hình.`)]),
       this.#message.element,
       this.#ok.element,
-      h('p', { class: 'hint' }, 'Các giá trị mặc định là mức hệ thống đề xuất; chỉ SYSTEM có thể lưu thay đổi.'),
-      ...[...groups.entries()].map(([g, rows]) => h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, GROUP_LABEL[g] ?? g), h('div', { class: 'form-grid config-form' }, ...rows))),
-      dc === null
-        ? h('span')
-        : h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Kênh cảnh báo Discord'), h('p', { class: 'hint' }, `Webhook: ${dc.webhookConfigured ? `đã cấu hình${dc.webhookUpdatedAt === null ? '' : ` (đổi lúc ${formatDateTime(dc.webhookUpdatedAt)})`}` : 'chưa cấu hình'}. Giá trị không bao giờ hiển thị lại. Không có cấu hình thì hệ thống không gửi Discord.`), h('label', { class: 'check-row', for: 'cfg-discord-enabled' }, enabled, ' Bật gửi cảnh báo qua Discord'), labelled('Mức gửi tối thiểu', severity), labelled('Webhook Discord', webhook, 'Dùng một kênh chung trước. Chỉ nhận địa chỉ discord.com/api/webhooks/…'), h('label', { class: 'check-row', for: 'cfg-webhook-clear' }, clear, ' Xóa webhook đã lưu'), h('div', { class: 'detail-actions' }, test)),
-      c.probe === null ? h('span') : probeBlock(c.probe),
-      h('div', { class: 'sticky-save-bar' }, save),
-      maintenance,
-      access ?? h('span'),
+      panels,
+      bar,
     );
   }
 }

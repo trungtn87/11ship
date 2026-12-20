@@ -4705,3 +4705,52 @@ select {
   padding: 4px 0;
   overflow-wrap: anywhere;
 }
+
+.ops-integrations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.ops-integrations > .detail-block {
+  margin-top: 0;
+}
+
+.ops-integrations > .hint {
+  grid-column: 1 / -1;
+}
+
+.ops-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ops-card-head .subtitle {
+  margin: 0 auto 0 0;
+}
+
+.ops-card-head .btn {
+  width: auto;
+  min-width: 0;
+}
+
+.ops-save-count {
+  margin-inline-end: auto;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .ops-integrations {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .sticky-save-bar.ops-save-bar {
+    position: sticky;
+    padding-inline: 12px;
+  }
+}

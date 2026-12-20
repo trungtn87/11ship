@@ -195,7 +195,7 @@ describe('M13 operations screens (real browser)', () => {
       await page.waitFor(`document.querySelector('a[href="/system-ops"]')`);
       await page.goto(`${origin}/system-ops/config`);
       await page.waitFor(`document.getElementById('ops-config-title')`);
-      expect(await page.evaluate<boolean>(`[...document.querySelectorAll('button')].filter((b) => ['Gửi thử Discord', 'Lưu cấu hình'].includes(b.textContent.trim())).every((b) => b.disabled)`)).toBe(true);
+      expect(await page.evaluate<boolean>(`[...document.querySelectorAll('button')].filter((b) => ['Gửi thử', 'Lưu cấu hình'].includes(b.textContent.trim())).every((b) => b.disabled)`)).toBe(true);
       expect(await page.evaluate<boolean>(`(() => { const w = document.getElementById('cfg-webhook'); return !w || w.disabled; })()`)).toBe(true);
       await page.goto(`${origin}/system-ops/releases`);
       await page.waitFor(`document.getElementById('ops-releases-title') && document.body.innerText.includes('Chưa phát hành')`);
