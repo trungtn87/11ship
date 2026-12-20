@@ -21,6 +21,7 @@ export type Route =
   | { readonly name: 'administrators' }
   | { readonly name: 'access' }
   | { readonly name: 'categories' }
+  | { readonly name: 'moderation' }
   | { readonly name: 'shops'; readonly q?: string; readonly area?: string; readonly profile?: ProfileFilter; readonly schedule?: ScheduleFilter }
   | { readonly name: 'shop'; readonly id: string; readonly tab?: ShopTab }
   | { readonly name: 'shippers'; readonly status?: ShipperFilter }
@@ -125,6 +126,9 @@ export function parseRoute(pathname: string, search = ''): Route {
   }
   if (path === '/catalog/categories') {
     return { name: 'categories' };
+  }
+  if (path === '/catalog/moderation') {
+    return { name: 'moderation' };
   }
   if (path === '/system/audit') {
     return { name: 'audit' };
@@ -364,6 +368,8 @@ export function formatRoute(route: Route): string {
       return '/accounts/access';
     case 'categories':
       return '/catalog/categories';
+    case 'moderation':
+      return '/catalog/moderation';
     case 'order-timeouts':
       return '/system/settings/order-timeouts';
     case 'settings':

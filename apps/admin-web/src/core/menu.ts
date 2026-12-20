@@ -147,6 +147,7 @@ export const MENU: readonly MenuGroup[] = [
         children: [
           { id: 'shops', label: 'Quán', route: { name: 'shops' }, ready: true, access: 'shops' },
           { id: 'catalog-categories', label: 'Nhóm món', route: { name: 'categories' }, ready: true, access: 'catalog' },
+          { id: 'menu-moderation', label: 'Duyệt món', route: { name: 'moderation' }, ready: true, access: 'catalog' },
         ],
       },
       { id: 'drivers', label: 'Shipper', icon: 'rider', route: { name: 'shippers' }, ready: true, access: 'drivers' },
@@ -326,6 +327,7 @@ export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boo
     case 'user':
       return canSee(role, grants, 'users');
     case 'categories':
+    case 'moderation':
       return canSee(role, grants, 'catalog');
     case 'shops':
     case 'shop':
@@ -395,6 +397,8 @@ export function activeMenuId(route: Route): string {
       return 'users-list';
     case 'categories':
       return 'catalog-categories';
+    case 'moderation':
+      return 'menu-moderation';
     case 'shops':
     case 'shop':
       return 'shops';
@@ -501,6 +505,8 @@ export function breadcrumb(route: Route): readonly string[] {
       return ['Tài khoản', 'Người dùng', 'Chi tiết'];
     case 'categories':
       return ['Quán & thực đơn', 'Nhóm món'];
+    case 'moderation':
+      return ['Quán & thực đơn', 'Duyệt món'];
     case 'shops':
       return ['Quán & thực đơn', 'Quán'];
     case 'shop':

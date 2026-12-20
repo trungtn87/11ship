@@ -31,9 +31,9 @@ const SECURITY_HEADERS = {
   'cache-control': 'no-store',
 };
 
-const APP_ROUTES = /^\/(?:activate|reset|invitations(?:\/.*)?|accounts(?:\/.*)?|catalog\/categories|system\/settings|system\/config|system\/zones(?:\/[0-9a-fA-F-]{36})?|system\/audit|system\/backups|overview|reports|system\/parameters\/(?:shipper-wallet|wallet-fees)|system\/shipping-fee-policy|system-ops(?:\/(?:incidents(?:\/(?:SC-\d{1,9}|[0-9a-fA-F-]{36}))?|gateway|logs|releases|config|vps))?|operations\/(?:shippers(?:\/.*)?|orders|shops(?:\/[0-9a-fA-F-]{36})?|deliveries|notifications|compliance)|system\/parameters\/wallet|finance(?:\/(?:wallets|transactions|reconciliation|bank-accounts|shop-bank-accounts|(?:topups|withdrawals|shop-withdrawals)(?:\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?))?)$/;
+const APP_ROUTES = /^\/(?:activate|reset|invitations(?:\/.*)?|accounts(?:\/.*)?|catalog\/(?:categories|moderation)|system\/settings|system\/config|system\/zones(?:\/[0-9a-fA-F-]{36})?|system\/audit|system\/backups|overview|reports|system\/parameters\/(?:shipper-wallet|wallet-fees)|system\/shipping-fee-policy|system-ops(?:\/(?:incidents(?:\/(?:SC-\d{1,9}|[0-9a-fA-F-]{36}))?|gateway|logs|releases|config|vps))?|operations\/(?:shippers(?:\/.*)?|orders|shops(?:\/[0-9a-fA-F-]{36})?|deliveries|notifications|compliance)|system\/parameters\/wallet|finance(?:\/(?:wallets|transactions|reconciliation|bank-accounts|shop-bank-accounts|(?:topups|withdrawals|shop-withdrawals)(?:\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?))?)$/;
 
-const API_PREFIXES = ['/v1/admin-auth/', '/v1/admin-activation/', '/v1/admin/'];
+const API_PREFIXES = ['/v1/admin-auth/', '/v1/admin-activation/', '/v1/admin/', '/v1/menu-images/'];
 
 const RECOVERY_ROUTES = new Map([
   ['/v1/admin-recovery/config', 'GET'],

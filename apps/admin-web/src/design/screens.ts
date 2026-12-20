@@ -109,6 +109,7 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
     case 'invitation-revoke':
       return { id: 'invitation-detail', variant: 'revoke' };
     case 'monitoring-errors':
+    case 'moderation':
     case 'finance-shop-banks':
     case 'finance-shop-withdrawals':
     case 'finance-shop-withdrawal':

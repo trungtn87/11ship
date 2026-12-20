@@ -4676,3 +4676,32 @@ select {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.moderation-dish {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+
+.moderation-add {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.moderation-add .search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.moderation-term {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
