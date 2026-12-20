@@ -57,7 +57,7 @@ export const policyPages = ({ email, phone }) => [
         'Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Không gửi mật khẩu, OTP, mã PIN hoặc ảnh chứng từ chưa che thông tin không liên quan.',
       ]),
       section('thoi-han', '2. Tiếp nhận và thời hạn phản hồi', [
-        'Nền tảng tiếp nhận, đối chiếu với các bên liên quan và phản hồi trong vòng 5 ngày làm việc. Bạn có thể bổ sung chứng cứ hoặc yêu cầu xem xét lại kết quả.',
+        'Nền tảng tiếp nhận, đối chiếu với các bên liên quan và phản hồi trong thời gian sớm nhất. Bạn có thể bổ sung chứng cứ hoặc yêu cầu xem xét lại kết quả.',
         'Mọi phản ánh do nhân viên xử lý.',
       ]),
       section('phuong-an', '3. Phương án khắc phục', [

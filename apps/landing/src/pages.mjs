@@ -1,6 +1,6 @@
 
 import { existsSync, readFileSync } from 'node:fs';
-import { TERMS_SECTIONS, PRIVACY_SECTIONS, TERMS_VERSION, PRIVACY_VERSION } from './legal.mjs';
+import { readLegal } from './legal-source.mjs';
 import { policyPages } from './policies.mjs';
 
 const CONFIG_PATH = new URL('../site.config.json', import.meta.url);
@@ -33,8 +33,8 @@ if (MOIT_ENABLED && !MOIT_URL.startsWith('https://')) {
 }
 const PHONE_HREF = CONTACT_PHONE.replace(/\s/g, '');
 const POLICIES = policyPages({ email: CONTACT_EMAIL, phone: CONTACT_PHONE });
-const PRIVACY_HTML = FILE.privacyHtml ?? '';
-const TERMS_HTML = FILE.termsHtml ?? '';
+const TERMS = readLegal('terms');
+const PRIVACY = readLegal('privacy');
 export const SITE = (ENV.LANDING_SITE_URL ?? '').replace(/\/$/, '');
 export const PRODUCTION_SITE = 'https://11local.vn';
 export const PUBLISH = !process.argv.includes('--preview') &&
@@ -158,13 +158,12 @@ const legalParagraph = (text) => {
 
 const legalTabs = (active) => `<nav class="legal-tabs" aria-label="Trang pháp lý">${LEGAL_NAV.map(([href, label, key]) => `<a href="${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 
-const legalHeader = (title, active, version = '') => `<section class="legal-head"><div class="wrap"><p class="legal-kicker">PHÁP LÝ · 11FOOD &amp; 11SHIP</p><div class="legal-title-row"><h1>${title}</h1>${version === '' ? '' : `<p class="legal-meta">Ngày hiệu lực: <strong>14/11/2026</strong><span>·</span>Mã phiên bản: <strong>${version}</strong></p>`}</div>${legalTabs(active)}</div></section>`;
+const legalHeader = (title, active, document) => `<section class="legal-head"><div class="wrap"><p class="legal-kicker">PHÁP LÝ · 11FOOD &amp; 11SHIP</p><div class="legal-title-row"><h1>${title}</h1>${document ? `<p class="legal-meta">Cập nhật ngày: <strong>${esc(document.updatedAt)}</strong><span>·</span>Mã phiên bản: <strong>${esc(document.version)}</strong></p>` : ''}</div>${legalTabs(active)}</div></section>`;
 
-const legalPage = (title, sections, version, slug, active, approvedHtml, lead = '') => {
-  if (approvedHtml !== '') return `${legalHeader(title, active, version)}<section class="legal-main"><div class="wrap legal-approved">${approvedHtml}</div></section>`;
+const legalPage = (title, sections, slug, active, { document, lead = '' } = {}) => {
   const tocLinks = sections.map((section) => `<a href="#${slug}-${section.id}">${esc(section.title)}</a>`).join('');
   const sectionsHtml = sections.map((section) => `<section class="legal-sec" id="${slug}-${section.id}"><h2>${esc(section.title)}</h2>${section.paragraphs.map(legalParagraph).join('')}</section>`).join('');
-  return `${legalHeader(title, active, version)}<section class="legal-main"><div class="wrap legal-grid"><aside class="toc-wrap"><nav class="toc toc--desktop" aria-label="Mục lục"><strong>Nội dung (${sections.length} mục)</strong>${tocLinks}</nav><details class="toc-mobile"><summary>Mục lục nội dung (${sections.length} mục)</summary><nav aria-label="Mục lục trên thiết bị nhỏ">${tocLinks}</nav></details></aside><article class="legal-reading">${lead}${sectionsHtml}</article></div></section>`;
+  return `${legalHeader(title, active, document)}<section class="legal-main"><div class="wrap legal-grid"><aside class="toc-wrap"><nav class="toc toc--desktop" aria-label="Mục lục"><strong>Nội dung (${sections.length} mục)</strong>${tocLinks}</nav><details class="toc-mobile"><summary>Mục lục nội dung (${sections.length} mục)</summary><nav aria-label="Mục lục trên thiết bị nhỏ">${tocLinks}</nav></details></aside><article class="legal-reading">${lead}${sectionsHtml}</article></div></section>`;
 };
 
 const deletePage = () => `${legalHeader('Yêu cầu xóa tài khoản', 'delete')}<section class="delete-main"><div class="wrap delete-wrap"><div class="delete-intro"><h2>Quy trình yêu cầu xóa tài khoản</h2><p>Hướng dẫn gửi yêu cầu xóa tài khoản 11Food và 11Ship.</p></div><ol class="delete-grid"><li><span class="delete-num">01</span><div><b>Đăng nhập</b><p>Mở ứng dụng và đăng nhập bằng số điện thoại, mật khẩu của tài khoản.</p></div></li><li><span class="delete-num">02</span><div><b>Gửi yêu cầu</b><p>Chọn chức năng xóa tài khoản trong ứng dụng.</p></div></li><li><span class="delete-num">03</span><div><b>Xác nhận</b><p>Làm theo bước xác nhận hiển thị trong ứng dụng.</p></div></li><li><span class="delete-num">04</span><div><b>Nhận kết quả</b><p>Hệ thống xử lý theo quy định áp dụng.</p></div></li></ol><p class="legal-cross">Cần xem thêm về thời hạn lưu trữ và xử lý dữ liệu? <a href="/chinh-sach-quyen-rieng-tu/">Xem Chính sách quyền riêng tư →</a> hoặc <a href="/ho-tro/">Câu hỏi thường gặp →</a></p></div></section>`;
@@ -176,12 +175,12 @@ const complaintForm = () => {
   const subject = 'Phản ánh, khiếu nại 11Food/11Ship';
   const zalo = CONTACT_PHONE === '' ? '' : `<a class="btn btn--dark" href="https://zalo.me/${attr(PHONE_HREF)}" rel="noopener">Nhắn Zalo</a>`;
   const hotline = CONTACT_PHONE === '' ? '' : `<p>Hotline: <a href="tel:${attr(PHONE_HREF)}">${esc(CONTACT_PHONE)}</a></p>`;
-  return `<section class="complaint"><h2>Gửi phản ánh</h2><p>Mọi phản ánh do nhân viên xử lý. Thời hạn phản hồi: 5 ngày làm việc.</p><form action="mailto:${attr(CONTACT_EMAIL)}" method="get"><label>Tiêu đề<input type="text" name="subject" value="${attr(subject)}" required></label><label>Nội dung<textarea name="body" rows="6" placeholder="Mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ" required></textarea></label><div class="complaint-actions"><button class="btn btn--dark" type="submit">Soạn email phản ánh</button>${zalo}</div></form>${hotline}<p>Email: <a href="mailto:${attr(CONTACT_EMAIL)}?subject=${encodeURIComponent(subject)}">${esc(CONTACT_EMAIL)}</a></p></section>`;
+  return `<section class="complaint"><h2>Gửi phản ánh</h2><p>Mọi phản ánh do nhân viên xử lý. Chúng tôi phản hồi trong thời gian sớm nhất.</p><form action="mailto:${attr(CONTACT_EMAIL)}" method="get"><label>Tiêu đề<input type="text" name="subject" value="${attr(subject)}" required></label><label>Nội dung<textarea name="body" rows="6" placeholder="Mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ" required></textarea></label><div class="complaint-actions"><button class="btn btn--dark" type="submit">Soạn email phản ánh</button>${zalo}</div></form>${hotline}<p>Email: <a href="mailto:${attr(CONTACT_EMAIL)}?subject=${encodeURIComponent(subject)}">${esc(CONTACT_EMAIL)}</a></p></section>`;
 };
 
-const policyBody = ({ key, heading, sections }) => legalPage(heading, sections, '', key, key, '', printButton + (key === 'complaint' ? complaintForm() : ''));
+const policyBody = ({ key, heading, sections }) => legalPage(heading, sections, key, key, { lead: printButton + (key === 'complaint' ? complaintForm() : '') });
 
-const termsBody = legalPage('Điều khoản sử dụng', TERMS_SECTIONS, TERMS_VERSION, 'terms', 'terms', TERMS_HTML);
+const termsBody = legalPage('Điều khoản sử dụng', TERMS.sections, 'terms', 'terms', { document: TERMS });
 
 const publicPages = {
   '/': {
@@ -216,7 +215,7 @@ const publicPages = {
   '/chinh-sach-quyen-rieng-tu/': {
     title: 'Chính sách quyền riêng tư — 11Food và 11Ship',
     desc: 'Chính sách quyền riêng tư của 11Food và 11Ship.',
-    body: legalPage('Chính sách quyền riêng tư', PRIVACY_SECTIONS, PRIVACY_VERSION, 'privacy', 'privacy', PRIVACY_HTML),
+    body: legalPage('Chính sách quyền riêng tư', PRIVACY.sections, 'privacy', 'privacy', { document: PRIVACY }),
   },
 
   ...Object.fromEntries(POLICIES.map((page) => [page.path, {

@@ -1,11 +1,13 @@
 # Website giới thiệu 11 / 11Food / 11Ship
 
-Website tĩnh độc lập. Dùng Node 20+ để build và Nginx để phục vụ trên VPS.
+Website tĩnh của `11local.vn`. Dùng Node (bản trong `.node-version` của repo) để build và Nginx để phục vụ trên VPS.
 
 ## Build và xem thử
 
+Từ thư mục gốc repo: `npm run landing:build` tạo bản production, `npm run landing:test` (cần `npm run build` trước) kiểm phiên bản và nội dung pháp lý khớp backend. CI chạy cả hai. Các lệnh bên dưới chạy trong `apps/landing`.
+
 - `node build.mjs` hoặc `node build.mjs --production` tạo bản production trong `dist/` và chạy kiểm tra SEO. Bản production yêu cầu `https://11local.vn`.
-- `chay-thu.cmd` hoặc `node build.mjs --preview` rồi `node serve.mjs` mở bản xem thử ở `http://localhost:4173`. Bản preview chặn crawl, có `noindex,nofollow` và không có sitemap.
+- `node build.mjs --preview` rồi `node serve.mjs` mở bản xem thử ở `http://localhost:4173`. Bản preview chặn crawl, có `noindex,nofollow` và không có sitemap.
 - `node check-seo.mjs` kiểm tra lại bản production trong `dist/`. Có thể truyền đường dẫn tới thư mục `dist` đã giải nén.
 
 Các trang chính gồm `/`, `/food/`, `/ship/`, `/ho-tro/`, `/dieu-khoan/`, `/chinh-sach-quyen-rieng-tu/`, `/xoa-tai-khoan/` và các trang chính sách `/quy-che-hoat-dong/`, `/giai-quyet-khieu-nai/`, `/chinh-sach-gia/`, `/thanh-toan-hoan-tien/`, `/dieu-kien-han-che-dich-vu/`, `/giao-hang-cham-dut-dich-vu/`, `/uu-tien-hien-thi/`. Đường dẫn `/dieu-khoan-su-dung/` vẫn phục vụ trực tiếp, giữ `noindex,nofollow` như trên VPS và nằm ngoài sitemap.
@@ -20,39 +22,55 @@ Các trang chính gồm `/`, `/food/`, `/ship/`, `/ho-tro/`, `/dieu-khoan/`, `/c
 | `contactEmail`, `contactPhone` | Kênh liên hệ hiện trên trang Hỗ trợ |
 | `companyName`, `companyAddress`, `legalRepresentative`, `taxCode`, `businessLicenseNo`, `issuedDate`, `issuedPlace` | Thông tin chủ quản hiện ở footer mọi trang. Hotline và email dùng `contactPhone`, `contactEmail` |
 | `moitCertificateEnabled`, `moitCertificateUrl` | Biểu tượng "Đã thông báo Bộ Công Thương" ở footer. Mặc định tắt |
-| `privacyHtml`, `termsHtml` | Nội dung pháp lý HTML đã duyệt, nếu có bản thay thế |
 
 Chỉnh trang trong `src/pages.mjs`, hình ảnh trong `src/img/`, giao diện trong `src/site.css`. Các logo, font và màu chuẩn nằm trong `assets/`.
 
-Nội dung 7 trang chính sách nằm trong `src/policies.mjs`, soạn theo `terms-20261216-v4` và `privacy-20261216-v4` của 11Ship. Chỗ chưa chốt ghi `[Đang cập nhật]`. Trang ưu tiên hiển thị mô tả cách 11Food sắp xếp quán và món, cần sửa khi app đổi cách sắp xếp.
+Nội dung 7 trang chính sách nằm trong `src/policies.mjs`, soạn theo `terms-20261216-v4` và `privacy-20261216-v4` của 11Ship. Các trang này không tự đổi theo Điều khoản, cần sửa tay khi Điều khoản đổi. Chỗ chưa chốt ghi `[Đang cập nhật]`. Trang ưu tiên hiển thị mô tả cách 11Food sắp xếp quán và món, cần sửa khi app đổi cách sắp xếp.
+
+## Điền mã số thuế, ngày cấp, nơi cấp
+
+Trong `site.config.json`, thay `[Đang cập nhật]` ở `taxCode`, `issuedDate`, `issuedPlace` (và `businessLicenseNo`, `legalRepresentative` nếu đã có) bằng thông tin đúng trên giấy đăng ký. Để chuỗi rỗng thì dòng đó bị ẩn ở footer. Sau đó chạy `npm run landing:build`.
+
+## Đổi Điều khoản hoặc Quyền riêng tư
+
+Chỉ có một nguồn, dùng chung cho backend và landing:
+
+- `apps/backend/src/platform/legal/terms-content.json`
+- `apps/backend/src/platform/legal/privacy-content.json`
+
+Mỗi file có `version`, `updatedAt` và `sections` (mỗi mục có `id`, `title`, `paragraphs`). Không chép nội dung sang `apps/landing`.
+
+1. Sửa file JSON. Đổi nội dung đã công bố thì đổi `version` và `updatedAt`.
+2. Đổi `version` kéo theo việc đồng bộ app, web và cấu hình server. `tests/deploy/consent-sync.test.mjs` liệt kê các chỗ phải khớp; chạy `node scripts/legal/official-legal.mjs --write` để sinh lại bản cho web app.
+3. Chạy `npm run build`, `npm run landing:build`, `npm run landing:test`, `npm run deploy:test`.
 
 ## Bật biểu tượng Bộ Công Thương
 
 1. Tải ảnh biểu tượng chính thức từ tài khoản tại online.gov.vn và lưu thành `src/img/moit-da-thong-bao.png`.
 2. Trong `site.config.json`, đặt `moitCertificateUrl` là link hồ sơ trên online.gov.vn (bắt đầu bằng `https://`) và `moitCertificateEnabled` là `true`.
-3. Chạy `node build.mjs --production`. Build báo lỗi nếu thiếu ảnh hoặc link.
+3. Chạy `npm run landing:build`. Build báo lỗi nếu thiếu ảnh hoặc link.
 
 ## Đóng gói
 
-Chạy từ thư mục dự án với Python 3.9+ và Node 20+:
+Chạy trong `apps/landing` với Python 3.9+ và Node 20+:
 
 ```powershell
 python package-release.py
-Get-FileHash -Algorithm SHA256 D:/11Landing.zip
+Get-FileHash -Algorithm SHA256 11Landing.zip
 ```
 
-Lệnh build lại production, đóng gói đúng một thư mục `dist/` ở gốc ZIP, giải nén thử, đối chiếu từng tệp và kiểm tra lại SEO trước khi thay ZIP tại `D:\11Landing.zip`.
+Lệnh build lại production, đóng gói đúng một thư mục `dist/` ở gốc ZIP, giải nén thử, đối chiếu từng tệp và kiểm tra lại SEO trước khi thay ZIP tại `apps/landing/11Landing.zip`.
 
 ## Triển khai VPS sau khi Owner phê duyệt
 
-Gói chứa Điều khoản sử dụng `terms-20261114-v3` và Chính sách quyền riêng tư `privacy-20261114-v3` theo bản được Owner phê duyệt trong [PR #340](https://github.com/trungtn87/11ship/pull/340). Lần kiểm tra ngày 03/12/2026 thấy `/dieu-khoan/` và `/chinh-sach-quyen-rieng-tu/` trên VPS còn phục vụ bản cũ. Bước 4 đối chiếu HTML trả về ở cả bốn URL pháp lý với gói để xác nhận Nginx đang phục vụ đúng bản vừa triển khai.
+Gói build từ nguồn pháp lý của repo (hiện là `terms-20261216-v4` và `privacy-20261216-v4`). Lần kiểm tra ngày 03/12/2026 thấy `/dieu-khoan/` và `/chinh-sach-quyen-rieng-tu/` trên VPS còn phục vụ bản cũ. Bước 4 đối chiếu HTML trả về ở cả bốn URL pháp lý với gói để xác nhận Nginx đang phục vụ đúng bản vừa triển khai.
 
 1. Dùng `sudo nginx -T` xác nhận server block HTTPS của `11local.vn`, document root thực tế và các location `/t/`, `/track/`, `/v1/public/tracking/`. Ghi lại kết quả kiểm tra bằng một liên kết tracking hợp lệ để đối chiếu sau triển khai. Giữ liên kết riêng tư.
 2. Nếu thiếu quy tắc chặn release, sao lưu cấu hình Nginx ra ngoài web root rồi chèn hai location `/releases` từ `nginx/11-landing.conf.example` vào server block HTTPS đang chạy. Giữ cấu hình TLS và tracking hiện có. Chạy `sudo nginx -t && sudo systemctl reload nginx` sau khi sửa. Nếu reload hoặc kiểm tra tuyến lỗi, khôi phục file cấu hình đã sao lưu, chạy `nginx -t` rồi reload lại.
 3. Upload gói sau khi được phép. Thay `SSH_USER@VPS_HOST` bằng tài khoản/máy chủ đã được cấp quyền.
 
 ```powershell
-scp D:/11Landing.zip SSH_USER@VPS_HOST:~/11Landing.zip
+scp 11Landing.zip SSH_USER@VPS_HOST:~/11Landing.zip
 ssh SSH_USER@VPS_HOST
 ```
 

@@ -1,0 +1,117 @@
+{
+  "version": "privacy-20261216-v4",
+  "updatedAt": "16/12/2026",
+  "sections": [
+    {
+      "id": "don-vi",
+      "title": "1. Đơn vị xử lý và phạm vi",
+      "paragraphs": [
+        "Đơn vị vận hành 11Food và 11Ship quyết định mục đích và cách xử lý dữ liệu cá nhân để cung cấp dịch vụ kết nối. Trong chính sách này, “chúng tôi” chỉ đơn vị vận hành đó.",
+        "Chính sách này áp dụng khi bạn đăng ký trên web, dùng 11Food để đặt món hoặc quản lý quán, dùng 11Ship để nhận và giao đơn, hoặc liên hệ hỗ trợ. Mục 8 hướng dẫn bạn thực hiện quyền đối với dữ liệu. Mục 12 nêu cách liên hệ kể cả khi bạn chưa có tài khoản."
+      ]
+    },
+    {
+      "id": "thu-thap",
+      "title": "2. Những dữ liệu có thể được xử lý",
+      "paragraphs": [
+        "Dữ liệu tài khoản có thể gồm họ tên, số điện thoại, email, ảnh đại diện, mật khẩu đã băm, thông tin xác minh OTP, vai trò, trạng thái tài khoản, phiên đăng nhập và thông tin thiết bị cần thiết để bảo mật.",
+        "Khách hàng/đơn hàng: tên và số liên lạc của người nhận, địa chỉ, điểm ghim trên bản đồ, món đã chọn, ghi chú, phí, trạng thái, thời điểm, phương thức thanh toán và lịch sử giao nhận.",
+        "Chủ quán: thông tin liên hệ, địa chỉ và vị trí quán, thực đơn, hình ảnh, giờ nhận đơn, hồ sơ xét duyệt và dữ liệu phục vụ quản trị đơn. Tên, địa chỉ, hình ảnh, thực đơn và thông tin liên hệ mà quán công khai có thể được người xem trang quán nhìn thấy.",
+        "Shipper: hồ sơ cá nhân, biển số xe, trạng thái nhận đơn, địa điểm lấy/giao, vị trí phục vụ ghép đơn và theo dõi giao hàng, thông tin tài khoản ngân hàng khi cần đối soát và thanh toán.",
+        "Để kiểm tra phí dịch vụ của quán và shipper, chúng tôi ghi nhận số dư, khoản nạp, phí đã trừ, khoản chờ xử lý và yêu cầu nhận lại số dư. Dữ liệu chuyển khoản có thể gồm mã giao dịch, số tiền, thời điểm, nội dung chuyển khoản và thông tin ngân hàng cần thiết để đối chiếu hoặc hoàn trả.",
+        "Dữ liệu hỗ trợ có thể gồm tin nhắn trong đơn, đánh giá, hình ảnh đính kèm phản ánh, thông báo và lịch sử đồng ý theo phiên bản.",
+        "An ninh hệ thống: nhật ký thao tác, sự kiện đăng nhập, mã nhận dạng thiết bị và thông tin kỹ thuật cần thiết để phát hiện truy cập trái phép, chống gian lận, kiểm toán và khắc phục sự cố."
+      ]
+    },
+    {
+      "id": "muc-dich",
+      "title": "3. Mục đích và căn cứ xử lý",
+      "paragraphs": [
+        "Chúng tôi dùng thông tin tài khoản và thiết bị để đăng nhập, xác minh vai trò, bảo vệ tài khoản và phòng chống gian lận. Thông tin đơn hàng giúp các bên báo giá, kết nối, liên lạc, giao nhận và xử lý phản ánh.",
+        "Chúng tôi ghi nhận giá trị hàng hóa, cước và số tiền thu hộ (COD) để các bên kiểm tra đơn và giải quyết sai lệch. Những dữ liệu này không xác nhận việc nền tảng nhận tiền. Chúng tôi dùng dữ liệu nạp, trừ và hoàn phí để xác định số dư phí dịch vụ, lập chứng từ và thực hiện nghĩa vụ kế toán, thuế.",
+        "Dữ liệu được xử lý khi có sự đồng ý của bạn hoặc trong trường hợp pháp luật cho phép xử lý không cần sự đồng ý, trong phạm vi cần thiết cho mục đích tương ứng.",
+        "Những mục đích không cần thiết để cung cấp dịch vụ như tiếp thị, cá nhân hóa tùy chọn hoặc chia sẻ cho quảng cáo phải được thông báo và, khi pháp luật yêu cầu, có lựa chọn đồng ý riêng. Không xem việc tích Điều khoản sử dụng là sự đồng ý cho mọi mục đích xử lý dữ liệu."
+      ]
+    },
+    {
+      "id": "vi-tri",
+      "title": "4. Dữ liệu vị trí và tính riêng tư khi giao hàng",
+      "paragraphs": [
+        "Khách hàng có thể cấp quyền hoặc tự chọn điểm giao trên bản đồ. Chủ quán có thể ghim vị trí quán. Shipper có thể cấp quyền vị trí khi bật nhận đơn hoặc đang thực hiện giao hàng để nền tảng ghép đơn, tính quãng đường, chỉ đường và cập nhật tiến trình.",
+        "Vị trí từ dịch vụ định vị là dữ liệu cá nhân nhạy cảm. Khi shipper bật nhận đơn hoặc đang giao hàng, vị trí có thể tiếp tục được cập nhật khi ứng dụng chạy nền nếu thiết bị và quyền đã cấp cho phép. Bạn có thể đổi quyền trong cài đặt thiết bị. Tắt quyền có thể làm gián đoạn ghép đơn, chỉ đường hoặc cập nhật hành trình.",
+        "Người có liên kết theo dõi đơn có thể thấy tiến độ và phần vị trí được chia sẻ. Chỉ gửi liên kết cho người liên quan. Việc lộ liên kết, địa chỉ hoặc số điện thoại có thể khiến bạn bị theo dõi, làm phiền hoặc bị giả mạo liên hệ."
+      ]
+    },
+    {
+      "id": "chia-se",
+      "title": "5. Chia sẻ dữ liệu và nhà cung cấp dịch vụ",
+      "paragraphs": [
+        "Trong một đơn hàng, quán, khách và shipper chỉ được tiếp cận những thông tin cần thiết để xác nhận, chuẩn bị, giao, nhận và xử lý sự cố của đơn. Thông tin tài khoản ngân hàng của shipper không được công khai cho khách hàng hoặc quán.",
+        "Nhân sự được phân quyền chỉ được tiếp cận dữ liệu cần cho công việc. Các nhà cung cấp dịch vụ kỹ thuật có thể xử lý số điện thoại để gửi OTP, tọa độ để hiển thị bản đồ, mã thiết bị để gửi thông báo hoặc dữ liệu cần thiết để lưu trữ và vận hành hệ thống. Ngân hàng và bên hỗ trợ đối chiếu giao dịch có thể xử lý thông tin chuyển khoản phí dịch vụ.",
+        "Khi bạn mở Messenger hoặc Zalo, dịch vụ đó xử lý nội dung bạn gửi theo chính sách riêng. Để hỏi về bên xử lý, nơi lưu trữ hoặc việc chuyển dữ liệu ra nước ngoài, hãy liên hệ theo mục 12. Việc chuyển dữ liệu ra nước ngoài phải tuân thủ pháp luật Việt Nam.",
+        "Nền tảng chỉ cung cấp dữ liệu cho cơ quan có thẩm quyền theo yêu cầu hợp pháp. Không sử dụng thông tin nhận từ đơn hàng để bán, phát tán hoặc phục vụ mục đích trái pháp luật."
+      ]
+    },
+    {
+      "id": "bao-ve",
+      "title": "6. Biện pháp bảo vệ và xử lý sự cố",
+      "paragraphs": [
+        "Áp dụng các biện pháp kỹ thuật và tổ chức phù hợp như giới hạn quyền truy cập, bảo vệ phiên đăng nhập, băm mật khẩu, kiểm soát thao tác tài chính và lưu vết hoạt động quản trị. Biện pháp bảo mật thực tế sẽ được kiểm thử và rà soát theo mức độ rủi ro.",
+        "Không có hệ thống nào tuyệt đối không có rủi ro. Khi phát hiện sự cố ảnh hưởng dữ liệu cá nhân, đơn vị vận hành sẽ đánh giá, khắc phục và thông báo cho cá nhân/cơ quan có thẩm quyền theo thời hạn và nội dung pháp luật áp dụng, đặc biệt với dữ liệu vị trí.",
+        "Người dùng cần bảo vệ mật khẩu, OTP và thiết bị; thông báo kịp thời nếu nghi ngờ tài khoản bị chiếm dụng."
+      ]
+    },
+    {
+      "id": "luu-tru",
+      "title": "7. Lưu trữ, thời hạn và xóa dữ liệu",
+      "paragraphs": [
+        "Thông tin hồ sơ được lưu trong thời gian cần để duy trì tài khoản. Dữ liệu đơn, phí dịch vụ và lịch sử đồng ý được giữ để thực hiện giao dịch, xử lý khiếu nại và đáp ứng nghĩa vụ lưu trữ theo luật. Bạn có thể hỏi thời hạn lưu của từng loại dữ liệu qua kênh ở mục 12.",
+        "Khi người dùng yêu cầu xóa tài khoản, hệ thống xử lý quyền đăng nhập và dữ liệu không còn căn cứ lưu giữ; hồ sơ đơn, tài chính, khiếu nại hoặc chứng từ có nghĩa vụ bảo lưu sẽ được giữ theo phạm vi/thời hạn pháp luật cho phép và hạn chế truy cập.",
+        "Hết thời hạn lưu hoặc mục đích xử lý, dữ liệu phải được xóa, hủy hoặc áp dụng biện pháp khác theo pháp luật. Việc rút lại đồng ý không tự động xóa những dữ liệu vẫn phải lưu trên căn cứ pháp luật độc lập."
+      ]
+    },
+    {
+      "id": "quyen",
+      "title": "8. Quyền của người có dữ liệu",
+      "paragraphs": [
+        "Người dùng có thể yêu cầu biết, truy cập, xem, chỉnh sửa, cung cấp bản sao, rút lại sự đồng ý, phản đối hoặc hạn chế xử lý, yêu cầu xóa dữ liệu và các quyền khác trong phạm vi, điều kiện và thời hạn pháp luật quy định.",
+        "Để xem hoặc sửa họ tên hiển thị, mở Tài khoản → Thông tin cá nhân. Với dữ liệu khác, hãy dùng kênh ở mục 12, nêu dữ liệu cần xem hoặc sửa và mã đơn nếu liên quan. Chúng tôi có thể yêu cầu xác minh danh tính trước khi cung cấp hoặc thay đổi dữ liệu.",
+        "Để yêu cầu xóa dữ liệu tài khoản, dùng quy trình xác minh OTP trong ứng dụng. Khóa tài khoản bằng mật khẩu trên web chỉ ngăn đăng nhập và kết thúc các phiên đang mở. Nếu không truy cập được tài khoản, bạn vẫn có thể liên hệ theo mục 12."
+      ]
+    },
+    {
+      "id": "quyen-rieng",
+      "title": "9. Sự đồng ý và lựa chọn riêng",
+      "paragraphs": [
+        "Khi đăng ký, bạn có thể đọc cả hai văn bản trước khi xác nhận. Việc chấp thuận điều khoản không đồng nghĩa với việc bạn đồng ý cho mọi mục đích sử dụng dữ liệu.",
+        "Với hoạt động cần sự đồng ý riêng, chúng tôi sẽ nêu rõ mục đích và xin ý kiến trước khi xử lý. Bạn có thể rút lại sự đồng ý hoặc yêu cầu hạn chế xử lý qua kênh ở mục 12. Hãy nêu rõ mục đích hoặc loại dữ liệu liên quan. Việc rút lại sự đồng ý không ảnh hưởng đến tính hợp pháp của hoạt động xử lý đã diễn ra trước đó.",
+        "Bạn vẫn có thể sử dụng các chức năng không phụ thuộc vào dữ liệu mà bạn từ chối cung cấp."
+      ]
+    },
+    {
+      "id": "tre-em",
+      "title": "10. Dữ liệu của người chưa thành niên",
+      "paragraphs": [
+        "Việc tạo tài khoản, xử lý dữ liệu của người chưa thành niên và giao dịch liên quan phải đáp ứng yêu cầu về độ tuổi và sự đồng ý của chủ thể hoặc người đại diện theo pháp luật khi cần thiết.",
+        "Khi cần xác minh quyền đại diện, chúng tôi sẽ yêu cầu thông tin phù hợp trước khi xử lý yêu cầu liên quan đến trẻ em."
+      ]
+    },
+    {
+      "id": "cap-nhat",
+      "title": "11. Cập nhật chính sách và phiên bản",
+      "paragraphs": [
+        "Khi thay đổi mục đích hoặc cách xử lý dữ liệu quan trọng, hệ thống công khai phiên bản mới, thời điểm áp dụng và gửi thông báo phù hợp; nếu pháp luật yêu cầu, xin lại đồng ý trước khi xử lý theo mục đích mới.",
+        "Các lần đồng ý, nếu có, được lưu theo thời điểm và phiên bản chính sách tương ứng. Phiên bản này áp dụng cho người dùng chấp thuận chính sách mới, không xóa lịch sử chấp thuận các phiên bản trước đó."
+      ]
+    },
+    {
+      "id": "lien-he",
+      "title": "12. Liên hệ và giải quyết khiếu nại về dữ liệu",
+      "paragraphs": [
+        "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Khi phản ánh việc sử dụng dữ liệu, hãy nêu sự việc, thời điểm và yêu cầu của bạn. Không gửi mật khẩu, OTP, mã PIN hoặc ảnh chứng từ chưa che thông tin không liên quan.",
+        "Chúng tôi tiếp nhận yêu cầu, xác minh thông tin cần thiết, kiểm tra việc xử lý dữ liệu và thông báo kết quả hoặc lý do chưa thể đáp ứng trong thời hạn luật định.",
+        "Người dùng có quyền khiếu nại hoặc yêu cầu cơ quan nhà nước có thẩm quyền xử lý theo pháp luật Việt Nam nếu cho rằng dữ liệu của mình bị sử dụng trái quy định."
+      ]
+    }
+  ]
+}

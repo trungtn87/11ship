@@ -19,6 +19,8 @@
     "build": "npm run build --workspace apps/backend",
     "build:admin-web": "node scripts/admin-web-build.mjs",
     "build:admin-web:design": "node scripts/admin-web-build.mjs --design",
+    "landing:build": "node apps/landing/build.mjs --production",
+    "landing:test": "node --test \"tests/landing/*.test.mjs\"",
     "admin-web:test": "node --test \"tests/admin-web/*.test.mjs\"",
     "build:ui-foundation": "node scripts/client-web-build.mjs ui-foundation --design",
     "build:early-web": "node scripts/client-web-build.mjs early-web",

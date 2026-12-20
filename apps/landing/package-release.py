@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
-ARCHIVE = ROOT.with_suffix(".zip")
+ARCHIVE = ROOT / "11Landing.zip"
 PUBLIC_ASSETS = {
     "brand": {".png"},
     "fonts": {".woff2", ".txt"},

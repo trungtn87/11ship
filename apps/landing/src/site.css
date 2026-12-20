@@ -172,7 +172,7 @@ footer{background:#121212;color:#dedede;padding:24px 0 21px;font-size:13px}
 .toc-mobile{display:none;background:#fff;border:1px solid #e5e5e0;border-radius:16px}
 .toc-mobile summary{padding:14px 16px;cursor:pointer;font-weight:800}
 .toc-mobile nav{padding:0 10px 12px}
-.legal-reading,.legal-approved{max-width:74ch;padding:42px 46px;background:#fff;border:1px solid #e8e8e4;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+.legal-reading{max-width:74ch;padding:42px 46px;background:#fff;border:1px solid #e8e8e4;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.06)}
 .legal-reading{margin:0}
 .legal-sec{scroll-margin-top:96px}
 .legal-sec+.legal-sec{margin-top:30px;padding-top:30px;border-top:1px solid #ecece8}
@@ -239,7 +239,7 @@ footer{background:#121212;color:#dedede;padding:24px 0 21px;font-size:13px}
  .faq-main{padding-top:28px}.faq-filters{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.filter-pill{flex:none}
  .direct-support{align-items:flex-start;flex-direction:column}.direct-support .btn{width:100%}
  .legal-head{padding-top:28px}.legal-tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 -18px;padding:0 18px}.legal-tabs a{font-size:13px;padding:0 12px}
- .legal-main,.delete-main{padding-top:24px}.legal-reading,.legal-approved{padding:22px 20px}.legal-sec+.legal-sec{margin-top:24px;padding-top:24px}.legal-sec h2{font-size:18px}.legal-sec p{font-size:15px}
+ .legal-main,.delete-main{padding-top:24px}.legal-reading{padding:22px 20px}.legal-sec+.legal-sec{margin-top:24px;padding-top:24px}.legal-sec h2{font-size:18px}.legal-sec p{font-size:15px}
  .delete-grid{grid-template-columns:1fr}.delete-grid li{padding:22px}.delete-num{width:46px;height:46px}
  .back-to-top span{display:none}
 }
@@ -261,7 +261,7 @@ footer{background:#121212;color:#dedede;padding:24px 0 21px;font-size:13px}
  .wrap,.legal-grid{display:block;max-width:none;padding:0}
  .legal-head,.legal-main{padding:0;border:0}
  .legal-title-row{display:block}
- .legal-reading,.legal-approved{max-width:none;padding:0;border:0}
+ .legal-reading{max-width:none;padding:0;border:0}
  h1,h2{break-after:avoid;page-break-after:avoid}
  p{orphans:3;widows:3}
  .legal-sec,.complaint{break-inside:avoid;page-break-inside:avoid}
