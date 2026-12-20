@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { foldTerm } from '../../apps/backend/src/merchants/menu/menu-moderation-policy';
 import { MenuImageJanitor } from '../../apps/backend/src/merchants/menu/menu-image-janitor';
+import { SHOP_ACTIVATED_EVENT_TYPE, SHOP_SETUP_AUDIT_ACTIONS } from '../../apps/backend/src/merchants/shop-setup/shop-setup-constants';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, count, createAdminMember, enrollAndLogin, sessionCookies, SessionLogin, startAdminApp, SystemAccount } from './support/admin-fixtures';
 import { eventually } from './support/async-helpers';
 import { holdRowLock } from './support/lock-fixtures';
 import { AuthApp, createServiceArea, dataOf, startAuthApp } from './support/auth-fixtures';
-import { createCategory, createItem, discoveryDishes, getMenu, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
+import { createCategory, createItem, createItemWithPicture, discoveryDishes, getMenu, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { completeSetup, createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
@@ -681,6 +682,32 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     const replay = await approveAs(first, pending, key);
     expect(replay.status).toBe(403);
     expect(adminErrorCode(replay)).toBe('ADMIN_FORBIDDEN');
+  });
+
+  const activationState = async (shopId: string): Promise<{ activated: boolean; audits: number; events: number }> => ({
+    activated: (await count(owners.pool, 'SELECT 1 FROM app.shops WHERE shop_id = $1::uuid AND activated_at IS NOT NULL', [shopId])) === 1,
+    audits: await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = $2`, [shopId, SHOP_SETUP_AUDIT_ACTIONS.autoActivated]),
+    events: await count(owners.pool, `SELECT 1 FROM app.outbox_events WHERE resource_id = $1 AND event_type = $2`, [shopId, SHOP_ACTIVATED_EVENT_TYPE]),
+  });
+
+  it.each(['approve', 'reject'] as const)('quán mới chỉ có một món chờ duyệt, Admin %s: chỉ duyệt mới kích hoạt quán, chạy lại cùng khoá không kích hoạt lần nữa', async (action) => {
+    await setSwitch(true);
+    await addTerm('WATCH', 'rượu');
+    const who = await createShopOwner(owners);
+    await completeSetup(owners, who, { dish: false });
+    const created = await createItemWithPicture(owners, who.token, dish(`Ốc rượu kích hoạt ${action}`));
+    expect(created.status).toBe(201);
+    const item = dataOf(created).item as Record<string, unknown>;
+    expect(item).toMatchObject({ status: 'HIDDEN', moderation_state: 'PENDING_REVIEW' });
+    expect(await activationState(who.shopId)).toEqual({ activated: false, audits: 0, events: 0 });
+
+    const key = randomUUID();
+    const body = { expected_version: Number(item.version), ...(action === 'reject' ? { reason: 'Không phù hợp' } : {}) };
+    const expected = action === 'approve' ? { activated: true, audits: 1, events: 1 } : { activated: false, audits: 0, events: 0 };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expect((await adminPost(`/menu-moderation/items/${String(item.item_id)}/${action}`, body, key)).status).toBe(200);
+      expect(await activationState(who.shopId)).toEqual(expected);
+    }
   });
 
   it('quản lý từ khoá: thêm trùng không tạo thêm, xoá có audit, chưa đăng nhập bị chặn', async () => {

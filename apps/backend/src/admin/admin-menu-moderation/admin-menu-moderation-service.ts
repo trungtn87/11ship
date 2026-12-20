@@ -10,6 +10,7 @@ import { MENU_ITEM_CHANGED_EVENT_TYPE, MENU_EVENT_SCHEMA_VERSION, MENU_RESOURCE_
 import { MenuModerationFlow } from '../../merchants/menu/menu-moderation-flow';
 import { MenuModerationRepository, PendingListRow, TermRow } from '../../merchants/menu/menu-moderation-repository';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
+import { ShopActivation } from '../../merchants/shop-setup/shop-activation';
 import { MenuItemRow, MenuRepository } from '../../merchants/menu/menu-repository';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
@@ -70,6 +71,7 @@ export class AdminMenuModerationService {
     private readonly moderation: MenuModerationRepository,
     private readonly shops: ShopRepository,
     private readonly flow: MenuModerationFlow,
+    private readonly activation: ShopActivation,
     private readonly audit: AuditWriter,
     private readonly outbox: OutboxWriter,
     @Inject(APP_CONFIG) appConfig: AppConfig,
@@ -154,6 +156,9 @@ export class AdminMenuModerationService {
         resourceVersion: decided.version,
         payload: { shop_id: decided.shopId, item_id: itemId, version: decided.version },
       });
+      if (action === 'approve') {
+        await this.activation.reconcile(context, decided.shopId, meta.requestId, 'menu_change');
+      }
       return { status: 200, replayGuard: guardOf(known.userId), payload: itemView(decided, true) };
     });
   }
