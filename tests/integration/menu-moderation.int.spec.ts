@@ -5,7 +5,7 @@ import { MenuImageJanitor } from '../../apps/backend/src/merchants/menu/menu-ima
 import { AdminApp, adminData, AdminResponse, count, sessionCookies } from './support/admin-fixtures';
 import { startAdminApp } from './support/admin-fixtures';
 import { AuthApp, createServiceArea, dataOf, startAuthApp } from './support/auth-fixtures';
-import { createCategory, createItem, discoveryDishes, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
+import { createCategory, createItem, discoveryDishes, getMenu, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { completeSetup, createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
@@ -56,7 +56,7 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
 
   const addTerm = async (kind: 'BANNED' | 'WATCH', term: string): Promise<void> => {
     await owners.pool.query(
-      `INSERT INTO app.menu_moderation_terms (term_id, kind, term, folded_term, created_by, created_at) VALUES ($1::uuid, $2, $3, $5, $4::uuid, clock_timestamp())`,
+      `INSERT INTO app.menu_moderation_terms (term_id, kind, term, folded_term, created_by, created_at) VALUES ($1::uuid, $2, $3, $5, $4::uuid, clock_timestamp()) ON CONFLICT (kind, folded_term) DO NOTHING`,
       [randomUUID(), kind, term, system.account.userId, foldTerm(term)],
     );
   };
@@ -203,14 +203,135 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(found).not.toContain('Sò điệp cần sa');
   });
 
-  it('ảnh của bản đang chờ duyệt không bị dọn khi chưa gắn vào món', async () => {
-    const upload = await uploadImage(owners, owner.token, { content_type: 'image/jpeg', data_base64: jpegBase64(31) });
-    const imageId = String(dataOf(upload).image_id);
-    const item = await created('Ốc rượu vang', { image_id: imageId });
-    expect(item).toMatchObject({ moderation_state: 'PENDING_REVIEW' });
-    await owners.pool.query("UPDATE app.menu_images SET created_at = now() - interval '25 hours' WHERE image_id = $1::uuid", [imageId]);
+  const freshOwner = async (): Promise<ShopOwner> => {
+    const fresh = await createShopOwner(owners);
+    await completeSetup(owners, fresh, { categoryId: category });
+    return fresh;
+  };
+
+  const createFor = async (who: ShopOwner, name: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
+    const response = await createItem(owners, who.token, dish(name, extra));
+    expect(response.status).toBe(201);
+    return dataOf(response).item as Record<string, unknown>;
+  };
+
+  const menuOf = async (who: ShopOwner): Promise<Record<string, unknown>[]> => dataOf(await getMenu(owners, who.token)).items as Record<string, unknown>[];
+
+  const reviewNotices = async (): Promise<number> => count(owners.pool, `SELECT 1 FROM app.ops_notifications WHERE kind = 'MENU_REVIEW'`);
+
+  it('lấy dữ liệu từ API rồi chỉ đổi giá khi đang có bản chờ: bản chờ được giữ, không thêm lịch sử hay thông báo', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const first = await createFor(who, 'Ốc nướng muối ớt');
+    const itemId = String(first.item_id);
+    const renamed = await updateItem(owners, who.token, itemId, { ...dish('Ốc nướng rượu'), expected_version: Number(first.version) });
+    expect(dataOf(renamed).item).toMatchObject({ name: 'Ốc nướng muối ớt', moderation_state: 'PENDING_REVIEW' });
+    const noticesBefore = await reviewNotices();
+    const historyBefore = await revisions(itemId);
+    expect(historyBefore.map((row) => row.review_state)).toEqual(['APPROVED', 'PENDING_REVIEW']);
+
+    const shown = (await menuOf(who)).find((entry) => entry.item_id === itemId) as Record<string, unknown>;
+    const repriced = await updateItem(owners, who.token, itemId, {
+      name: shown.name,
+      price_vnd: 77000,
+      category_id: shown.category_id,
+      image_id: shown.image_id,
+      expected_version: Number(shown.version),
+    });
+    expect(repriced.status).toBe(200);
+    expect(dataOf(repriced).item).toMatchObject({ name: 'Ốc nướng muối ớt', price_vnd: 77000, moderation_state: 'PENDING_REVIEW', status: 'VISIBLE' });
+    const historyAfter = await revisions(itemId);
+    expect(historyAfter.map((row) => [row.revision_id, row.review_state])).toEqual(historyBefore.map((row) => [row.revision_id, row.review_state]));
+    expect(await reviewNotices()).toBe(noticesBefore);
+  });
+
+  it('đổi đồng thời tên và giá bị chờ hoặc từ chối: menu công khai vẫn thấy bản đang bán với giá cũ, revision giữ đề xuất', async () => {
+    await addTerm('WATCH', 'rượu');
+    await addTerm('BANNED', 'cần sa');
+    for (const [label, proposed] of [['WATCH', 'Ốc rượu'], ['BANNED', 'Ốc cần sa']] as const) {
+      const who = await freshOwner();
+      const live = await createFor(who, `Ốc ${label} thường`, { price_vnd: 50000 });
+      const itemId = String(live.item_id);
+      const response = await updateItem(owners, who.token, itemId, { ...dish(proposed, { price_vnd: 90000 }), expected_version: Number(live.version) });
+      expect(response.status).toBe(200);
+      expect(dataOf(response).item).toMatchObject({ name: `Ốc ${label} thường`, price_vnd: 50000, status: 'VISIBLE' });
+      const publicItems = ((dataOf(await publicShop(owners, who.shopId)).categories ?? []) as { items: { name: string; price_vnd: number }[] }[]).flatMap((entry) => entry.items);
+      expect(publicItems).toContainEqual(expect.objectContaining({ name: `Ốc ${label} thường`, price_vnd: 50000 }));
+      expect(publicItems.map((entry) => entry.name)).not.toContain(proposed);
+      const latest = (await revisions(itemId)).at(-1);
+      expect(latest).toMatchObject({ name: proposed, price_vnd: 90000, category_id: category, review_state: label === 'WATCH' ? 'PENDING_REVIEW' : 'REJECTED' });
+    }
+  });
+
+  it('ý định hiển thị của bản chờ theo trạng thái thực tế dù sửa rồi ẩn hay ẩn rồi sửa, và đồng bộ khi ẩn hoặc bật lại', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const a = await createFor(who, 'Ốc xào bơ');
+    const renamed = await updateItem(owners, who.token, String(a.item_id), { ...dish('Ốc rượu bơ'), expected_version: Number(a.version) });
+    const afterRename = dataOf(renamed).item as Record<string, unknown>;
+    const pendingOf = async (itemId: string): Promise<Record<string, unknown>> => (await revisions(itemId)).find((row) => row.review_state === 'PENDING_REVIEW') as Record<string, unknown>;
+    expect((await pendingOf(String(a.item_id))).intended_visible).toBe(true);
+    const hidden = await itemAction(owners, who.token, String(a.item_id), 'hide', Number(afterRename.version));
+    expect(hidden.status).toBe(200);
+    expect((await pendingOf(String(a.item_id))).intended_visible).toBe(false);
+    const hiddenItem = dataOf(hidden).item as Record<string, unknown>;
+    const shown = await itemAction(owners, who.token, String(a.item_id), 'show', Number(hiddenItem.version));
+    expect(shown.status).toBe(200);
+    expect((await pendingOf(String(a.item_id))).intended_visible).toBe(true);
+
+    const b = await createFor(who, 'Ốc hấp sả');
+    const hiddenFirst = dataOf(await itemAction(owners, who.token, String(b.item_id), 'hide', Number(b.version))).item as Record<string, unknown>;
+    const editedWhileHidden = await updateItem(owners, who.token, String(b.item_id), { ...dish('Ốc rượu sả'), expected_version: Number(hiddenFirst.version) });
+    expect(editedWhileHidden.status).toBe(200);
+    expect((await pendingOf(String(b.item_id))).intended_visible).toBe(false);
+  });
+
+  it('bật lại món đang chờ duyệt tăng phiên bản: yêu cầu cũ cùng phiên bản bị từ chối, chạy lại cùng khóa không thêm sự kiện hay thông báo', async () => {
+    await addTerm('BANNED', 'cần sa');
+    const who = await freshOwner();
+    await createFor(who, 'Ốc cần sa luộc');
+    const pending = await createFor(who, 'Ốc luộc sạch');
+    const itemId = String(pending.item_id);
+    expect(pending).toMatchObject({ moderation_state: 'PENDING_REVIEW', status: 'HIDDEN' });
+    const hidden = dataOf(await itemAction(owners, who.token, itemId, 'hide', Number(pending.version))).item as Record<string, unknown>;
+    const version = Number(hidden.version);
+    const eventsOf = (): Promise<number> => count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1`, [itemId]);
+
+    const key = randomUUID();
+    const first = await itemAction(owners, who.token, itemId, 'show', version, key);
+    expect(first.status).toBe(200);
+    expect(dataOf(first).item).toMatchObject({ status: 'HIDDEN', moderation_state: 'PENDING_REVIEW', version: version + 1 });
+    const eventsAfter = await eventsOf();
+    const noticesAfter = await reviewNotices();
+
+    const second = await itemAction(owners, who.token, itemId, 'show', version, randomUUID());
+    expect(second.status).toBe(409);
+
+    const replay = await itemAction(owners, who.token, itemId, 'show', version, key);
+    expect(replay.status).toBe(200);
+    expect(dataOf(replay).item).toEqual(dataOf(first).item);
+    expect(await eventsOf()).toBe(eventsAfter);
+    expect(await reviewNotices()).toBe(noticesAfter);
+  });
+
+  it('ảnh mới trong bản chờ không bị dọn và là ảnh duy nhất trong bản chờ, ảnh đang bán vẫn giữ nguyên', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const oldImage = String(dataOf(await uploadImage(owners, who.token, { content_type: 'image/jpeg', data_base64: jpegBase64(31) })).image_id);
+    const newImage = String(dataOf(await uploadImage(owners, who.token, { content_type: 'image/jpeg', data_base64: jpegBase64(32) })).image_id);
+    const orphan = String(dataOf(await uploadImage(owners, who.token, { content_type: 'image/jpeg', data_base64: jpegBase64(33) })).image_id);
+    const live = await createFor(who, 'Ốc sốt trứng muối', { image_id: oldImage });
+    const itemId = String(live.item_id);
+    const edited = await updateItem(owners, who.token, itemId, { ...dish('Ốc sốt rượu', { image_id: newImage }), expected_version: Number(live.version) });
+    expect(dataOf(edited).item).toMatchObject({ image_id: oldImage, moderation_state: 'PENDING_REVIEW' });
+    const held = await owners.pool.query(`SELECT image_id FROM app.menu_item_revisions WHERE review_state = 'PENDING_REVIEW' AND item_id = $1::uuid`, [itemId]);
+    expect(held.rows).toEqual([{ image_id: newImage }]);
+    expect((await owners.pool.query('SELECT 1 FROM app.menu_items WHERE image_id = $1::uuid', [newImage])).rowCount).toBe(0);
+
+    await owners.pool.query("UPDATE app.menu_images SET created_at = now() - interval '25 hours' WHERE image_id = ANY($1::uuid[])", [[oldImage, newImage, orphan]]);
     await owners.running.app.get(MenuImageJanitor).runOnce();
-    expect((await owners.pool.query('SELECT 1 FROM app.menu_images WHERE image_id = $1::uuid', [imageId])).rowCount).toBe(1);
+    const left = await owners.pool.query<{ image_id: string }>('SELECT image_id FROM app.menu_images WHERE image_id = ANY($1::uuid[])', [[oldImage, newImage, orphan]]);
+    expect(left.rows.map((row) => row.image_id).sort()).toEqual([oldImage, newImage].sort());
   });
 
   it('cơ sở dữ liệu không cho món chưa duyệt nội dung ở trạng thái VISIBLE, nên khám phá, xếp hạng, độ sẵn sàng của quán và đặt hàng không bao giờ thấy món Chờ duyệt hay Từ chối', async () => {

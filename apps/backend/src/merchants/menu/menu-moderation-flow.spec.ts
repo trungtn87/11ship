@@ -35,6 +35,7 @@ function revision(overrides: Partial<RevisionRow> = {}): RevisionRow {
     description: null,
     imageId: null,
     priceVnd: 100000,
+    categoryId: CATEGORY,
     intendedVisible: true,
     reviewState: 'PENDING_REVIEW',
     suspectReason: 'x',
@@ -45,8 +46,8 @@ function revision(overrides: Partial<RevisionRow> = {}): RevisionRow {
   };
 }
 
-function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?: boolean; pending?: RevisionRow; visibleCount?: number; limit?: number } = {}) {
-  const log = { patches: [] as ItemPatch[], inserted: [] as { state: unknown }[], revisions: [] as NewRevision[], legacyUpdates: 0, statusSets: [] as string[], superseded: 0, intents: [] as boolean[], decided: [] as unknown[] };
+function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?: boolean; pending?: RevisionRow; visibleCount?: number; limit?: number; intentChanges?: boolean } = {}) {
+  const log = { patches: [] as ItemPatch[], inserted: [] as { state: unknown }[], revisions: [] as NewRevision[], legacyUpdates: 0, statusSets: [] as string[], superseded: 0, touches: 0, intents: [] as boolean[], decided: [] as unknown[] };
   const settings = { isEnabledIn: async () => options.enabled ?? true };
   const menu = {
     countVisibleItems: async () => options.visibleCount ?? 0,
@@ -60,6 +61,10 @@ function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?:
     },
     updateItemFields: async (_c: unknown, current: MenuItemRow) => {
       log.legacyUpdates += 1;
+      return { ...current, version: current.version + 1 };
+    },
+    touchItem: async (_c: unknown, current: MenuItemRow) => {
+      log.touches += 1;
       return { ...current, version: current.version + 1 };
     },
     setItemStatus: async (_c: unknown, current: MenuItemRow, status: string) => {
@@ -76,6 +81,7 @@ function build(options: { enabled?: boolean; terms?: ModerationTerms; rejected?:
     },
     setPendingIntent: async (_c: unknown, _id: string, value: boolean) => {
       log.intents.push(value);
+      return options.intentChanges ?? true;
     },
     insertRevision: async (_c: unknown, r: NewRevision) => {
       log.revisions.push(r);
@@ -171,9 +177,9 @@ describe('sửa món', () => {
   it('món đang hiện đổi tên bị nghi ngờ: giữ bản đang hiện, bản mới chờ duyệt', async () => {
     const { flow, log } = build();
     const result = await flow.update({} as never, SHOP, item(), fields({ name: 'Rượu ốc' }), true);
-    expect(log.patches[0]).toEqual({ priceVnd: 120000, categoryId: CATEGORY, moderationState: 'PENDING_REVIEW', moderationReason: 'Chứa từ cần xem: rượu' });
+    expect(log.patches[0]).toEqual({ moderationState: 'PENDING_REVIEW', moderationReason: 'Chứa từ cần xem: rượu' });
     expect(result.item).toMatchObject({ name: 'Ốc hương', status: 'VISIBLE', moderationState: 'PENDING_REVIEW' });
-    expect(log.revisions[0]).toMatchObject({ name: 'Rượu ốc', reviewState: 'PENDING_REVIEW' });
+    expect(log.revisions[0]).toMatchObject({ name: 'Rượu ốc', reviewState: 'PENDING_REVIEW', priceVnd: 120000, categoryId: CATEGORY });
     expect(log.superseded).toBe(1);
     expect(result.notice).toBeDefined();
   });
@@ -191,11 +197,49 @@ describe('sửa món', () => {
     expect(result.item).toMatchObject({ name: 'Ốc hương', status: 'VISIBLE', moderationState: 'REJECTED' });
   });
 
-  it('sửa tiếp chỉ giá khi đã có bản chờ: không tạo bản duyệt mới', async () => {
-    const { flow, log } = build({ pending: revision({ name: 'Rượu ốc', description: null, imageId: null }) });
-    await flow.update({} as never, SHOP, item(), fields({ name: 'Rượu ốc', priceVnd: 7 }), true);
+  it('lấy dữ liệu API (vẫn là bản đang hiện) rồi chỉ đổi giá khi đã có bản chờ: giữ bản chờ, không thông báo', async () => {
+    const { flow, log } = build({ pending: revision({ name: 'Rượu ốc' }) });
+    const result = await flow.update({} as never, SHOP, item(), fields({ name: 'Ốc hương', priceVnd: 7 }), true);
     expect(log.revisions).toEqual([]);
+    expect(log.superseded).toBe(0);
     expect(log.patches).toEqual([{ priceVnd: 7, categoryId: CATEGORY }]);
+    expect(result.notice).toBeUndefined();
+    expect(result.item).toMatchObject({ priceVnd: 7, moderationState: 'APPROVED' });
+  });
+
+  it('gửi lại đúng nội dung và giá đang chờ: không ghi gì', async () => {
+    const { flow, log } = build({ pending: revision({ name: 'Rượu ốc', priceVnd: 120000 }) });
+    const current = item();
+    const result = await flow.update({} as never, SHOP, current, fields({ name: 'Rượu ốc' }), true);
+    expect(result.item).toBe(current);
+    expect(log.patches).toEqual([]);
+    expect(log.revisions).toEqual([]);
+    expect(log.superseded).toBe(0);
+  });
+
+  it('đổi đồng thời tên và giá bị chờ: món đang bán giữ nguyên tên, giá, danh mục; revision giữ đề xuất đủ', async () => {
+    const other = '55555555-5555-4555-8555-555555555555';
+    const { flow, log } = build();
+    const result = await flow.update({} as never, SHOP, item({ priceVnd: 50000 }), fields({ name: 'Rượu ốc', priceVnd: 90000, categoryId: other }), true);
+    expect(log.patches).toEqual([{ moderationState: 'PENDING_REVIEW', moderationReason: 'Chứa từ cần xem: rượu' }]);
+    expect(result.item).toMatchObject({ name: 'Ốc hương', priceVnd: 50000, categoryId: CATEGORY, status: 'VISIBLE' });
+    expect(log.revisions[0]).toMatchObject({ name: 'Rượu ốc', priceVnd: 90000, categoryId: other, reviewState: 'PENDING_REVIEW' });
+  });
+
+  it('đổi đồng thời tên và giá bị từ chối bởi từ cấm: món đang bán giữ nguyên giá', async () => {
+    const { flow, log } = build();
+    const result = await flow.update({} as never, SHOP, item({ priceVnd: 50000 }), fields({ name: 'cần sa', priceVnd: 90000 }), true);
+    expect(result.item).toMatchObject({ name: 'Ốc hương', priceVnd: 50000, moderationState: 'REJECTED' });
+    expect(log.revisions[0]).toMatchObject({ priceVnd: 90000, reviewState: 'REJECTED' });
+  });
+
+  it('ý định hiển thị của bản chờ theo trạng thái thực tế của món đã duyệt', async () => {
+    const hidden = build();
+    await hidden.flow.update({} as never, SHOP, item({ status: 'HIDDEN' }), fields({ name: 'Rượu ốc' }), true);
+    expect(hidden.log.revisions[0]).toMatchObject({ intendedVisible: false });
+    const shown = build();
+    await shown.flow.update({} as never, SHOP, item(), fields({ name: 'Rượu ốc' }), true);
+    expect(shown.log.revisions[0]).toMatchObject({ intendedVisible: true });
   });
 
   it('món chưa từng duyệt được sửa sạch: duyệt tự động và hiện nếu có chỗ', async () => {
@@ -229,9 +273,23 @@ describe('bật lại món đã ẩn', () => {
     const { flow, log } = build();
     const current = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
     const result = await flow.show({} as never, SHOP, current, true, noRoom);
-    expect(result.item).toBe(current);
+    expect(result.item).toMatchObject({ version: current.version + 1, status: 'HIDDEN', moderationState: 'PENDING_REVIEW' });
     expect(result.notice).toBeUndefined();
     expect(log.revisions).toEqual([]);
+    expect(log.intents).toEqual([true]);
+    expect(log.touches).toBe(1);
+  });
+
+  it('đang chờ duyệt và ý định hiện đã bật sẵn: không đổi phiên bản', async () => {
+    const { flow, log } = build({ intentChanges: false });
+    const current = item({ status: 'HIDDEN', moderationState: 'PENDING_REVIEW', contentApproved: false });
+    expect((await flow.show({} as never, SHOP, current, true, noRoom)).item).toBe(current);
+    expect(log.touches).toBe(0);
+  });
+
+  it('món đã duyệt đang ẩn có bản chờ: bật lại đồng bộ ý định của bản chờ', async () => {
+    const { flow, log } = build();
+    await flow.show({} as never, SHOP, item({ status: 'HIDDEN' }), true, room);
     expect(log.intents).toEqual([true]);
   });
 
@@ -249,9 +307,10 @@ describe('ẩn món', () => {
     expect(log.intents).toEqual([false]);
   });
 
-  it('món đã duyệt: không chạm lịch sử', async () => {
+  it('món đã duyệt có bản chờ: đồng bộ ý định ẩn của bản chờ, không thêm lịch sử', async () => {
     const { flow, log } = build();
     await flow.hide({} as never, item());
-    expect(log.intents).toEqual([]);
+    expect(log.intents).toEqual([false]);
+    expect(log.revisions).toEqual([]);
   });
 });

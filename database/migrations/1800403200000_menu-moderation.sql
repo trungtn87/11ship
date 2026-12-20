@@ -15,6 +15,7 @@ CREATE TABLE app.menu_item_revisions (
   description text,
   image_id uuid,
   price_vnd integer NOT NULL,
+  category_id uuid,
   intended_visible boolean NOT NULL,
   review_state text NOT NULL,
   suspect_reason text,

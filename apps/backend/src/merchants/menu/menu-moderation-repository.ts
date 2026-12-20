@@ -15,6 +15,7 @@ export interface RevisionRow {
   readonly description: string | null;
   readonly imageId: string | null;
   readonly priceVnd: number;
+  readonly categoryId: string | null;
   readonly intendedVisible: boolean;
   readonly reviewState: RevisionState;
   readonly suspectReason: string | null;
@@ -30,6 +31,7 @@ export interface NewRevision {
   readonly description: string | null;
   readonly imageId: string | null;
   readonly priceVnd: number;
+  readonly categoryId: string | null;
   readonly intendedVisible: boolean;
   readonly reviewState: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
   readonly suspectReason: string | null;
@@ -44,6 +46,7 @@ export interface RawRevision {
   description: string | null;
   image_id: string | null;
   price_vnd: number;
+  category_id: string | null;
   intended_visible: boolean;
   review_state: RevisionState;
   suspect_reason: string | null;
@@ -52,7 +55,7 @@ export interface RawRevision {
   created_ms: string;
 }
 
-export const REVISION_COLUMNS = `revision_id, item_id, revision_no, name, description, image_id, price_vnd, intended_visible, review_state, suspect_reason, reviewer_type, reject_reason, floor(extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms`;
+export const REVISION_COLUMNS = `revision_id, item_id, revision_no, name, description, image_id, price_vnd, category_id, intended_visible, review_state, suspect_reason, reviewer_type, reject_reason, floor(extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms`;
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 
 export function toRevision(row: RawRevision): RevisionRow {
@@ -64,6 +67,7 @@ export function toRevision(row: RawRevision): RevisionRow {
     description: row.description,
     imageId: row.image_id,
     priceVnd: row.price_vnd,
+    categoryId: row.category_id,
     intendedVisible: row.intended_visible,
     reviewState: row.review_state,
     suspectReason: row.suspect_reason,
@@ -108,20 +112,21 @@ export class MenuModerationRepository {
     );
   }
 
-  async setPendingIntent(context: TransactionContext, itemId: string, intendedVisible: boolean): Promise<void> {
-    await context.query(
+  async setPendingIntent(context: TransactionContext, itemId: string, intendedVisible: boolean): Promise<boolean> {
+    const result = await context.query(
       `UPDATE app.menu_item_revisions SET intended_visible = $2::boolean WHERE item_id = $1::uuid AND review_state = 'PENDING_REVIEW' AND intended_visible <> $2::boolean`,
       [itemId, intendedVisible],
     );
+    return result.rowCount === 1;
   }
 
   async insertRevision(context: TransactionContext, revision: NewRevision): Promise<void> {
     const decided = revision.reviewState !== 'PENDING_REVIEW';
     const result = await context.query(
-      `INSERT INTO app.menu_item_revisions (revision_id, item_id, revision_no, name, description, image_id, price_vnd, intended_visible, review_state, suspect_reason, reviewer_type, reviewed_at, reject_reason, created_at)
+      `INSERT INTO app.menu_item_revisions (revision_id, item_id, revision_no, name, description, image_id, price_vnd, category_id, intended_visible, review_state, suspect_reason, reviewer_type, reviewed_at, reject_reason, created_at)
        SELECT $1::uuid, $2::uuid, COALESCE((SELECT max(revision_no) FROM app.menu_item_revisions WHERE item_id = $2::uuid), 0) + 1,
-              $3, $4::text, $5::uuid, $6::integer, $7::boolean, $8, $9::text, CASE WHEN $10::boolean THEN 'SYSTEM' END, CASE WHEN $10::boolean THEN ${CLOCK} END, $11::text, ${CLOCK}`,
-      [revision.revisionId, revision.itemId, revision.name, revision.description, revision.imageId, revision.priceVnd, revision.intendedVisible, revision.reviewState, revision.suspectReason, decided, revision.rejectReason],
+              $3, $4::text, $5::uuid, $6::integer, $12::uuid, $7::boolean, $8, $9::text, CASE WHEN $10::boolean THEN 'SYSTEM' END, CASE WHEN $10::boolean THEN ${CLOCK} END, $11::text, ${CLOCK}`,
+      [revision.revisionId, revision.itemId, revision.name, revision.description, revision.imageId, revision.priceVnd, revision.intendedVisible, revision.reviewState, revision.suspectReason, decided, revision.rejectReason, revision.categoryId],
     );
     if (result.rowCount !== 1) {
       throw new TechnicalError('internal', 'Revision was not written');

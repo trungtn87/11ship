@@ -5,7 +5,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { ItemInsertState, ItemPatch, MenuItemRow, MenuRepository } from './menu-repository';
 import { evaluateSubmission, ModerationVerdict } from './menu-moderation-policy';
-import { MenuModerationRepository, NewRevision } from './menu-moderation-repository';
+import { MenuModerationRepository, NewRevision, RevisionRow } from './menu-moderation-repository';
 import { MenuItemFields } from './menu-validation';
 import { randomUUID } from 'node:crypto';
 
@@ -26,6 +26,7 @@ interface Content {
   readonly description: string | null;
   readonly imageId: string | null;
   readonly priceVnd: number;
+  readonly categoryId: string;
 }
 
 function insertStateOf(verdict: ModerationVerdict): ItemInsertState {
@@ -76,7 +77,7 @@ export class MenuModerationFlow {
       await requireRoom();
     }
     const item = await this.menu.insertItem(context, itemId, shopId, fields, insertStateOf(verdict));
-    const notice = await this.#record(context, item, { name: fields.name, description: fields.description ?? null, imageId: fields.imageId, priceVnd: fields.priceVnd }, verdict, true);
+    const notice = await this.#record(context, item, { name: fields.name, description: fields.description ?? null, imageId: fields.imageId, priceVnd: fields.priceVnd, categoryId: fields.categoryId }, verdict, true);
     return notice === undefined ? { item } : { item, notice };
   }
 
@@ -90,19 +91,21 @@ export class MenuModerationFlow {
       const item = await this.menu.patchItem(context, current, { ...fieldsPatch(fields), moderationState: 'APPROVED', moderationReason: null, contentApproved: true });
       return { item };
     }
-    const pending = await this.moderation.pendingRevision(context, current.itemId);
-    const latest = pending ?? { name: current.name, description: current.description ?? null, imageId: current.imageId };
-    const description = fields.description === undefined ? latest.description : fields.description;
+    const description = fields.description === undefined ? (current.description ?? null) : fields.description;
     const priceAndCategory: ItemPatch = { priceVnd: fields.priceVnd, categoryId: fields.categoryId };
-    if (fields.name === latest.name && fields.imageId === latest.imageId && description === latest.description) {
+    if (fields.name === current.name && fields.imageId === current.imageId && description === (current.description ?? null)) {
       return { item: await this.menu.patchItem(context, current, priceAndCategory) };
     }
-    const content: Content = { name: fields.name, description, imageId: fields.imageId, priceVnd: fields.priceVnd };
+    const pending = await this.moderation.pendingRevision(context, current.itemId);
+    if (pending !== undefined && sameSubmission(pending, fields, description)) {
+      return { item: current };
+    }
+    const content: Content = { name: fields.name, description, imageId: fields.imageId, priceVnd: fields.priceVnd, categoryId: fields.categoryId };
     const verdict = await this.#judge(context, shopId, content.name, description);
     await this.moderation.supersedePending(context, current.itemId);
-    const intended = current.contentApproved || (pending?.intendedVisible ?? true);
+    const intended = current.contentApproved ? current.status === 'VISIBLE' : (pending?.intendedVisible ?? true);
     const contentPatch: ItemPatch = { ...priceAndCategory, name: content.name, description, imageId: content.imageId };
-    let patch: ItemPatch = { ...(current.contentApproved && verdict.outcome !== 'AUTO_APPROVE' ? priceAndCategory : contentPatch), ...judgedPatch(verdict) };
+    let patch: ItemPatch = { ...(current.contentApproved && verdict.outcome !== 'AUTO_APPROVE' ? {} : contentPatch), ...judgedPatch(verdict) };
     if (verdict.outcome === 'AUTO_APPROVE' && !current.contentApproved && intended && (await this.hasVisibleRoom(context, shopId))) {
       patch = { ...patch, status: 'VISIBLE' };
     }
@@ -116,6 +119,7 @@ export class MenuModerationFlow {
       if (current.status !== 'VISIBLE') {
         await requireRoom();
       }
+      await this.moderation.setPendingIntent(context, current.itemId, true);
       return { item: await this.menu.setItemStatus(context, current, 'VISIBLE') };
     }
     if (!enabled) {
@@ -124,8 +128,8 @@ export class MenuModerationFlow {
       return { item: await this.menu.patchItem(context, current, { status: 'VISIBLE', moderationState: 'APPROVED', moderationReason: null, contentApproved: true }) };
     }
     if (current.moderationState === 'PENDING_REVIEW') {
-      await this.moderation.setPendingIntent(context, current.itemId, true);
-      return { item: current };
+      const changed = await this.moderation.setPendingIntent(context, current.itemId, true);
+      return { item: changed ? await this.menu.touchItem(context, current) : current };
     }
     const description = current.description ?? null;
     const verdict = await this.#judge(context, shopId, current.name, description);
@@ -134,14 +138,12 @@ export class MenuModerationFlow {
     }
     const patch: ItemPatch = verdict.outcome === 'AUTO_APPROVE' ? { ...judgedPatch(verdict), status: 'VISIBLE' } : judgedPatch(verdict);
     const item = await this.menu.patchItem(context, current, patch);
-    const notice = await this.#record(context, item, { name: current.name, description, imageId: current.imageId, priceVnd: current.priceVnd }, verdict, true);
+    const notice = await this.#record(context, item, { name: current.name, description, imageId: current.imageId, priceVnd: current.priceVnd, categoryId: current.categoryId }, verdict, true);
     return notice === undefined ? { item } : { item, notice };
   }
 
   async hide(context: TransactionContext, current: MenuItemRow): Promise<MenuItemRow> {
-    if (!current.contentApproved) {
-      await this.moderation.setPendingIntent(context, current.itemId, false);
-    }
+    await this.moderation.setPendingIntent(context, current.itemId, false);
     return this.menu.setItemStatus(context, current, 'HIDDEN');
   }
 
@@ -158,6 +160,7 @@ export class MenuModerationFlow {
       description: content.description,
       imageId: content.imageId,
       priceVnd: content.priceVnd,
+      categoryId: content.categoryId,
       intendedVisible,
       reviewState: verdict.outcome === 'AUTO_APPROVE' ? 'APPROVED' : verdict.outcome === 'REJECT' ? 'REJECTED' : 'PENDING_REVIEW',
       suspectReason: verdict.outcome === 'NEEDS_REVIEW' ? verdict.reason : null,
@@ -166,6 +169,16 @@ export class MenuModerationFlow {
     await this.moderation.insertRevision(context, revision);
     return verdict.outcome === 'NEEDS_REVIEW' ? { revisionId: revision.revisionId, itemId: item.itemId, itemName: content.name, reason: verdict.reason } : undefined;
   }
+}
+
+function sameSubmission(revision: RevisionRow, fields: MenuItemFields, description: string | null): boolean {
+  return (
+    revision.name === fields.name &&
+    revision.imageId === fields.imageId &&
+    revision.description === description &&
+    revision.priceVnd === fields.priceVnd &&
+    revision.categoryId === fields.categoryId
+  );
 }
 
 function fieldsPatch(fields: MenuItemFields): ItemPatch {

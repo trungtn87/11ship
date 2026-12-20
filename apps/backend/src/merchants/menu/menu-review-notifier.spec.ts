@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
+import { redactDetail } from '../../admin/ops/ops-redact';
 import { MenuReviewNotifier } from './menu-review-notifier';
 
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const notice = { revisionId: 'r-1', itemId: 'i-1', itemName: 'Ốc rượu', reason: 'Chứa từ cần xem: rượu' };
 
 function build(engineOverrides: Record<string, unknown> = {}) {
@@ -65,5 +67,22 @@ describe('thông báo Discord khi món vào Chờ duyệt', () => {
     expect(content.title.length).toBeLessThanOrEqual(120);
     expect(content.impact.length).toBeLessThanOrEqual(200);
     expect(content.detail.length).toBeLessThanOrEqual(300);
+  });
+
+  it('cắt ở biên emoji không làm hỏng ký tự, cả trước và sau khi che dữ liệu', async () => {
+    const { notifier, calls } = build();
+    await notifier.notify('Quán Ốc', { ...notice, itemName: 'Pho '.repeat(25) + 'abc🍜 special' });
+    const title = ((calls[0] as unknown[])[3] as Record<string, string>).title;
+    expect(title.length).toBeLessThanOrEqual(120);
+    expect(title).not.toMatch(LONE_SURROGATE);
+    expect(title.endsWith('…')).toBe(true);
+
+    await notifier.notify('Quán Ốc', { ...notice, itemName: 'Pho '.repeat(48) + 'a🍜 end' });
+    const content = (calls[1] as unknown[])[3] as Record<string, string>;
+    const redacted = redactDetail(content) as Record<string, string>;
+    for (const value of Object.values(redacted)) {
+      expect(String(value)).not.toMatch(LONE_SURROGATE);
+    }
+    expect(redacted.detail?.length).toBeLessThanOrEqual(200);
   });
 });
