@@ -15,7 +15,7 @@ import { SHIPPER_SEARCH_RADIUS_M } from '../../orders-delivery/shipping-policy/s
 import { EligibilityParametersRepository } from '../../orders-delivery/shipping-policy/eligibility-parameters-repository';
 import { ShippingFeePolicyRepository } from '../../orders-delivery/shipping-policy/shipping-fee-policy-repository';
 import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
-import { RANKING_KEYS, REMEMBER_PHONE_KEYS } from '../system-settings/system-settings-constants';
+import { MENU_MODERATION_KEYS, RANKING_KEYS, REMEMBER_PHONE_KEYS } from '../system-settings/system-settings-constants';
 import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { AdminConfigRepository, CONFIG_AUDIT_ACTIONS, ConfigGroupKey } from './admin-config-repository';
@@ -59,6 +59,7 @@ export class AdminConfigService {
       const settings = await this.settings.readAll(context);
       const ranking = await this.settings.readAll(context, RANKING_KEYS);
       const rememberPhone = await this.settings.readAll(context, REMEMBER_PHONE_KEYS);
+      const menuModeration = await this.settings.readAll(context, MENU_MODERATION_KEYS);
       const otpPolicy = await this.otpPolicy.read(context);
       const walletRows = await this.wallet.readAll(context);
       const eligibility = await this.eligibility.read(context);
@@ -183,6 +184,16 @@ export class AdminConfigService {
           rememberPhone.map((row): Value => ({ key: row.key, label: 'Ghi nhớ số điện thoại đăng nhập', value: row.value })),
           [],
           { kind: 'REMEMBER_PHONE', system_only: true, path: '/v1/admin/system-settings/remember-phone', note: 'Bật: app 11Food và 11Ship nhớ số điện thoại đã đăng nhập thành công và điền sẵn ở lần mở sau. Tắt: như cũ.' },
+        ),
+        group(
+          'menu_moderation',
+          'Kiểm duyệt món trước khi hiển thị',
+          'M03',
+          menuModeration.reduce((sum, row) => sum + row.version, 0),
+          maxMs(menuModeration.map((row) => row.updatedAtMs)),
+          menuModeration.map((row): Value => ({ key: row.key, label: 'Kiểm duyệt món trước khi hiển thị', value: row.value })),
+          [],
+          { kind: 'MENU_MODERATION', system_only: true, path: '/v1/admin/system-settings/menu-moderation', note: 'Bật: món mới và món sửa tên, ảnh, mô tả được lọc từ cấm, tự duyệt hoặc chờ Admin duyệt. Tắt: món hiện ngay như cũ; món đang chờ duyệt vẫn không hiện cho đến khi Admin xử lý.' },
         ),
         group(
           'map_gps',

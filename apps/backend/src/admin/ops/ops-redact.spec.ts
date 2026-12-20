@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { maskPhone, redactDetail, redactText } from './ops-redact';
+import { clipUnicode, maskPhone, redactDetail, redactText } from './ops-redact';
 
 describe('M13 redaction (design sections 2, 8, 11)', () => {
   it('removes a Discord webhook, bearer token, JWT and key=value secrets', () => {
@@ -48,5 +48,14 @@ describe('M13 redaction (design sections 2, 8, 11)', () => {
     const big: Record<string, string> = {};
     for (let i = 0; i < 30; i += 1) big[`k${i}`] = 'v'.repeat(190);
     expect(JSON.stringify(redactDetail(big)).length).toBeLessThan(4200);
+  });
+});
+
+describe('clipUnicode', () => {
+  it('never splits a surrogate pair at the cut', () => {
+    const text = `${'a'.repeat(118)}🍜tail`;
+    const clipped = clipUnicode(text, 120);
+    expect(clipped).toBe(`${'a'.repeat(118)}…`);
+    expect(clipUnicode('short', 120)).toBe('short');
   });
 });

@@ -27,6 +27,18 @@ export function maskPhone(raw: string): string {
   return digits.length >= 3 ? `+84••••••${digits.slice(-3)}` : '+84•••';
 }
 
+export function clipUnicode(text: string, maxLength: number): string {
+  if (text.length <= maxLength) {
+    return text;
+  }
+  let end = Math.max(0, maxLength - 1);
+  const last = end === 0 ? 0 : text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) {
+    end -= 1;
+  }
+  return `${text.slice(0, end)}…`;
+}
+
 export function redactText(input: unknown, maxLength: number = MAX_TEXT): string {
   let text = typeof input === 'string' ? input : input === undefined || input === null ? '' : String(input);
   text = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
@@ -41,7 +53,7 @@ export function redactText(input: unknown, maxLength: number = MAX_TEXT): string
     .replace(PHONE, (m) => maskPhone(m))
     .replace(LONG_TOKEN, (m) => (UUID.test(m) ? m : REDACTED));
   text = text.trim();
-  return text.length > maxLength ? `${text.slice(0, Math.max(0, maxLength - 1))}…` : text;
+  return clipUnicode(text, maxLength);
 }
 
 function redactValue(value: unknown, key: string, depth: number): unknown {

@@ -29,3 +29,11 @@ export const MENU_LIMITS = Object.freeze({
   items_max: MENU_ITEMS_MAX_PER_SHOP,
   image_max_bytes: MENU_IMAGE_MAX_BYTES,
 });
+
+export const MENU_MODERATION_STATES = ['APPROVED', 'PENDING_REVIEW', 'REJECTED'] as const;
+export type MenuModerationState = (typeof MENU_MODERATION_STATES)[number];
+export const MENU_TERM_KINDS = ['BANNED', 'WATCH'] as const;
+export type MenuTermKind = (typeof MENU_TERM_KINDS)[number];
+export const MENU_TERM_MAX_LENGTH = 60;
+export const MENU_MODERATION_REASON_MAX_LENGTH = 500;
+export const MENU_REVIEW_NOTICE_KIND = 'MENU_REVIEW';

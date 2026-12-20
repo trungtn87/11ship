@@ -13,6 +13,10 @@ import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
+  MENU_MODERATION_ENABLED,
+  MENU_MODERATION_KEYS,
+  MENU_MODERATION_SETTING_ACTION,
+  MENU_MODERATION_SETTINGS_GROUP,
   OTP_PASSWORD_RESET_ENABLED,
   OTP_REGISTRATION_ENABLED,
   PHONE_VERIFICATION_KEYS,
@@ -32,7 +36,7 @@ import {
   SystemSettingKey,
 } from './system-settings-constants';
 import { SettingState, SystemSettingsRepository } from './system-settings-repository';
-import { PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody } from './system-settings-validation';
+import { MenuModerationSettingBody, PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -115,6 +119,28 @@ export class SystemSettingsService {
       payload: async (context) => {
         const states = await this.settings.readAll(context, RANKING_KEYS);
         return { version: groupVersion(states), ranking_enabled: states[0]?.value ?? false };
+      },
+    });
+  }
+
+  updateMenuModeration(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: MenuModerationSettingBody,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+  ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: MENU_MODERATION_SETTINGS_GROUP,
+      operationId: MENU_MODERATION_SETTING_ACTION,
+      action: MENU_MODERATION_SETTING_ACTION,
+      keys: MENU_MODERATION_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: { [MENU_MODERATION_ENABLED]: body.menuModerationEnabled },
+      reason: body.reason,
+      payload: async (context) => {
+        const states = await this.settings.readAll(context, MENU_MODERATION_KEYS);
+        return { version: groupVersion(states), menu_moderation_enabled: states[0]?.value ?? false };
       },
     });
   }

@@ -15,6 +15,7 @@ import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, 
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { hideDish } from './support/m10-menu';
+import { updateItem } from './support/menu-fixtures';
 import { liftOrderPlacementLimits } from './support/order-limits';
 
 liftOrderPlacementLimits();
@@ -312,6 +313,40 @@ describe('M10 — food orders', () => {
     await hideDish(app, gone.itemId, 'DELETED');
     for (const dish of [hidden, gone]) {
       expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', checkout([line(pho, 1), line(dish, 1)])))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
+    }
+  });
+
+  it('a dish waiting for review or rejected by moderation can be neither put in the cart nor sent', async () => {
+    const setting = `INSERT INTO app.system_settings (setting_key, bool_value, version, updated_by, updated_at) VALUES ('menu_moderation_enabled', true, 1, $1::uuid, clock_timestamp())`;
+    const term = (kind: string, text: string): Promise<unknown> =>
+      app.pool.query(`INSERT INTO app.menu_moderation_terms (term_id, kind, term, folded_term, created_by, created_at) VALUES ($1::uuid, $2, $3, $3, $4::uuid, clock_timestamp())`, [randomUUID(), kind, text, alice.userId]);
+    await app.pool.query(setting, [alice.userId]);
+    try {
+      await term('WATCH', 'chokiemduyet');
+      await term('BANNED', 'camkiemduyet');
+      const live = await newDish(app, shop.token, 'Món đang bán thường', 20_000);
+      const rejected = await newDish(app, shop.token, 'Món camkiemduyet', 20_000);
+      const waiting = await newDish(app, shop.token, 'Món chokiemduyet', 20_000);
+      const states = await app.pool.query<{ item_id: string; status: string; moderation_state: string }>('SELECT item_id, status, moderation_state FROM app.menu_items WHERE item_id = ANY($1::uuid[]) ORDER BY name', [[rejected.itemId, waiting.itemId]]);
+      expect(states.rows.map((row) => [row.status, row.moderation_state])).toEqual([['HIDDEN', 'REJECTED'], ['HIDDEN', 'PENDING_REVIEW']]);
+      for (const dish of [rejected, waiting]) {
+        expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', checkout([line(pho, 1), line(dish, 1)])))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
+      }
+      expect(refused(await asCustomer(bob, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: waiting.itemId, quantity: 1 }] }))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
+      const row = await app.pool.query<{ category_id: string }>('SELECT category_id FROM app.menu_items WHERE item_id = $1::uuid', [live.itemId]);
+      ok(await asCustomer(bob, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: live.itemId, quantity: 1 }] }));
+      for (const proposed of ['Món chokiemduyet mới', 'Món camkiemduyet mới']) {
+        const current = await app.pool.query<{ version: string }>('SELECT version::text FROM app.menu_items WHERE item_id = $1::uuid', [live.itemId]);
+        const edit = await updateItem(app, shop.token, live.itemId, { name: proposed, price_vnd: 99_000, category_id: row.rows[0]?.category_id, image_id: null, expected_version: Number(current.rows[0]?.version) });
+        expect(edit.status).toBe(200);
+        const cart = ok(await asCustomer(bob, 'GET', '/customers/me/cart')).cart as Json;
+        expect(cart.lines[0]).toMatchObject({ price_vnd: 20_000, available: true, issue: null });
+        expect(cart.items_total_vnd).toBe(20_000);
+      }
+      ok(await asCustomer(bob, 'DELETE', '/customers/me/cart'));
+    } finally {
+      await app.pool.query(`DELETE FROM app.menu_moderation_terms WHERE term IN ('chokiemduyet', 'camkiemduyet')`);
+      await app.pool.query(`DELETE FROM app.system_settings WHERE setting_key = 'menu_moderation_enabled'`);
     }
   });
 
