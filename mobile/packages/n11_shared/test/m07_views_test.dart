@@ -609,6 +609,57 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('call confirm box: SENDER pays and proposes a fee, shows the proposal and the sender total', (WidgetTester tester) async {
+      await mount(tester, CustomerCallScreen(source: SampleCustomerDeliverySource()));
+      await fillCallForm(tester, payer: 'Người gửi trả', fee: '10000000', cod: '200000');
+      await tap(tester, key('m07-c-submit'));
+      expect(find.text('Xác nhận gọi shipper?'), findsOneWidget);
+      expect(find.text('Bên trả phí: Người gửi'), findsOneWidget);
+      expect(find.text('Bạn đề xuất cước ship: 10.000.000đ (tài xế có thể đồng ý hoặc đề xuất mức khác)'), findsOneWidget);
+      expect(find.text('Tổng người nhận trả: 200.000đ (Người gửi trả: 10.000.000đ ship)'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('call confirm box: RECIPIENT pays and proposes a fee, shows the proposal and keeps the recipient total', (WidgetTester tester) async {
+      await mount(tester, CustomerCallScreen(source: SampleCustomerDeliverySource()));
+      await fillCallForm(tester, payer: 'Người nhận trả', fee: '25000', cod: '200000');
+      await tap(tester, key('m07-c-submit'));
+      expect(find.text('Bên trả phí: Người nhận'), findsOneWidget);
+      expect(find.text('Bạn đề xuất cước ship: 25.000đ (tài xế có thể đồng ý hoặc đề xuất mức khác)'), findsOneWidget);
+      expect(find.text('Tổng người nhận trả: 225.000đ (200.000đ COD + 25.000đ ship)'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('call confirm box: no proposed fee says the fee is agreed with the driver', (WidgetTester tester) async {
+      final AddressBookController book = AddressBookController(api: _StaticCallAddressApi(const <DeliveryAddress>[_pinnedPickup, _pinnedDropoff]));
+      addTearDown(book.dispose);
+      await book.load();
+      await mount(tester, CustomerCallScreen(source: SampleCustomerDeliverySource(), addresses: book));
+      await tap(tester, key('m07-c-sender-edit'));
+      await tester.enterText(key('m07-c-sender-phone'), '0901234567');
+      await tap(tester, find.text('Xong'));
+      await tester.ensureVisible(key('m07-c-pickup-addr'));
+      await tester.tap(key('m07-c-pickup-addr'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('pick-saved-call-pickup'));
+      await tester.pumpAndSettle();
+      await tap(tester, key('m07-c-dropoff-row'));
+      await tester.enterText(key('m07-c-recip-name'), 'Người nhận A');
+      await tester.enterText(key('m07-c-recip-phone'), '0987654321');
+      await tester.ensureVisible(key('m07-c-dropoff-addr'));
+      await tester.tap(key('m07-c-dropoff-addr'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('pick-saved-call-dropoff'));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Xong'));
+      await tester.enterText(key('m07-c-goods'), 'Hộp quà');
+      await tap(tester, key('m07-c-submit'));
+      expect(find.text('Xác nhận gọi shipper?'), findsOneWidget);
+      expect(find.text('Cước ship: thỏa thuận với tài xế'), findsOneWidget);
+      expect(find.textContaining('Bạn đề xuất cước ship'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('CustomerCallScreen: maps goods chips to goodsDescription and note', (WidgetTester tester) async {
       final _RecordingCustomerSource source = _RecordingCustomerSource();
       await mount(tester, CustomerCallScreen(source: source));
@@ -969,4 +1020,64 @@ Future<void> tapSharedAddress(WidgetTester tester, String fieldKey, String text)
   await tester.enterText(find.byKey(const Key('location-address-text')), text);
   await tester.tap(find.byKey(const Key('location-save')));
   await tester.pumpAndSettle();
+}
+
+Future<void> fillCallForm(WidgetTester tester, {required String payer, required String fee, required String cod}) async {
+  await tap(tester, key('m07-c-sender-edit'));
+  await tester.enterText(key('m07-c-sender-phone'), '0901234567');
+  await tap(tester, find.text('Xong'));
+  await tapSharedAddress(tester, 'm07-c-pickup-addr', 'Số 1 Phố Huế');
+  await tap(tester, key('m07-c-dropoff-row'));
+  await tester.enterText(key('m07-c-recip-name'), 'Người nhận A');
+  await tester.enterText(key('m07-c-recip-phone'), '0987654321');
+  await tapSharedAddress(tester, 'm07-c-dropoff-addr', 'Số 10 Phố Trúc');
+  await tap(tester, find.text('Xong'));
+  await tester.enterText(key('m07-c-goods'), 'Hộp quà');
+  await tap(tester, find.text('Thu hộ tiền hàng (COD)'));
+  await tester.enterText(key('m07-c-cod-amount'), cod);
+  await tap(tester, find.text(payer));
+  await tester.enterText(key('m07-c-fee-amount'), fee);
+  await settle(tester);
+}
+
+const DeliveryAddress _pinnedPickup = DeliveryAddress(
+  id: 'call-pickup',
+  label: AddressLabel.home,
+  recipientName: 'Nguyễn An',
+  contactPhone: '+84912345678',
+  addressText: '12 Phố Huế',
+  deliveryNote: null,
+  latitude: 22.67,
+  longitude: 106.26,
+  version: 1,
+);
+
+const DeliveryAddress _pinnedDropoff = DeliveryAddress(
+  id: 'call-dropoff',
+  label: AddressLabel.office,
+  recipientName: 'Trần Bình',
+  contactPhone: '+84912345679',
+  addressText: '30 Phố Trúc',
+  deliveryNote: null,
+  latitude: 22.68,
+  longitude: 106.27,
+  version: 1,
+);
+
+class _StaticCallAddressApi implements AddressApi {
+  const _StaticCallAddressApi(this.rows);
+  final List<DeliveryAddress> rows;
+
+  @override
+  Future<List<DeliveryAddress>> list() async => rows;
+  @override
+  Future<DeliveryAddress> create(AddressInput input, {required String key}) => throw UnsupportedError('read only');
+  @override
+  Future<DeliveryAddress> update(String id, AddressInput input, {required int expectedVersion, required String key}) => throw UnsupportedError('read only');
+  @override
+  Future<String?> delete(String id, {required String key}) => throw UnsupportedError('read only');
+  @override
+  Future<void> setDefault(String id, {required String key}) => throw UnsupportedError('read only');
+  @override
+  Future<void> setDefaultKind(String id, AddressDefaultKind kind, bool enabled, {required String key}) => throw UnsupportedError('read only');
 }
