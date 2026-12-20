@@ -10,6 +10,7 @@ import { ActivationPage } from './activation-view.js';
 import { AdminCatalogApi, CATALOG_BASE, createCatalogSource } from '../core/catalog-api.js';
 import { AdminFinanceApi, createFinanceAdminSource, FINANCE_BASE } from '../core/finance-api.js';
 import { AdminFinanceOpsApi, createFinanceOpsSource } from '../core/finance-ops-api.js';
+import { AdminModerationApi, createModerationSource } from '../core/moderation-api.js';
 import { AdminShopApi, createShopSource, SHOPS_BASE } from '../core/shops-api.js';
 import { AdminShipperApi, createShipperSource, SHIPPERS_BASE } from '../core/shippers-api.js';
 import { AdminOrderApi, createOrderSource } from '../core/orders-api.js';
@@ -178,6 +179,10 @@ function startAdmin(host: HTMLElement): void {
       refresh: () => controller.refreshSession(),
     }),
     new ComplianceSource(new ComplianceApi(fetchTransport(window.fetch.bind(window), { base: '/v1' })), {
+      csrf: () => controller.sessionCsrf,
+      refresh: () => controller.refreshSession(),
+    }),
+    createModerationSource(new AdminModerationApi(fetchTransport(window.fetch.bind(window), { base: '/v1' })), {
       csrf: () => controller.sessionCsrf,
       refresh: () => controller.refreshSession(),
     }),

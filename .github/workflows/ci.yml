@@ -391,6 +391,14 @@ jobs:
           path: .test-results/admin-group-shots
           retention-days: 14
 
+      - name: Upload Admin Web menu moderation screenshots
+        if: ${{ always() && hashFiles('.test-results/admin-moderation-shots/*.webp') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-moderation-shots
+          path: .test-results/admin-moderation-shots
+          retention-days: 14
+
       - name: Upload shop withdrawal and bank review screenshots
         if: ${{ always() && hashFiles('.test-results/admin-finance-shots/shop-*.webp') != '' }}
         uses: actions/upload-artifact@v4

@@ -36,7 +36,7 @@ const SPA_ROUTES: readonly RegExp[] = Object.freeze([
   /^\/activate$/,
   /^\/(?:reports|overview)$/,
   /^\/operations\/(?:orders|deliveries|notifications|compliance)$/,
-  /^\/catalog\/categories$/,
+  /^\/catalog\/(?:categories|moderation)$/,
   /^\/system\/zones$/,
   new RegExp(`^/system/zones/${UUID}$`),
   /^\/operations\/shops$/,

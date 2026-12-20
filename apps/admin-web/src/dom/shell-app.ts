@@ -47,6 +47,8 @@ import { CatalogController } from '../core/catalog-controller.js';
 import { CatalogView } from './catalog-view.js';
 import { NOT_WIRED_SHIPPERS, ShipperFilter, ShipperSource } from '../core/shippers.js';
 import { NOT_WIRED_SHOPS, ShopSource } from '../core/shops.js';
+import { NOT_WIRED_MODERATION, ModerationSource } from '../core/moderation.js';
+import { ModerationView } from './moderation-view.js';
 import { ShopDetailView, ShopHost, ShopListMemory, ShopListView } from './shops-view.js';
 import { ShipperDetailView, ShipperHost, ShipperListView, WalletParametersView } from './shippers-view.js';
 import { NOT_WIRED_SHIPPING, ShippingPolicySource } from '../core/shipping-policy.js';
@@ -177,6 +179,7 @@ export class ShellApp implements ShellHost {
     private readonly chat: OrderChatSource = NOT_WIRED_CHAT,
     private readonly shopFinanceOps: FinanceOpsSource = NOT_WIRED_FINANCE_OPS,
     private readonly compliance?: ComplianceSource,
+    private readonly moderation: ModerationSource = NOT_WIRED_MODERATION,
   ) {}
 
   mount(parts: { readonly layout: ShellLayout; readonly role: AdminRole }): void {
@@ -472,6 +475,9 @@ export class ShellApp implements ShellHost {
         return;
       case 'categories':
         this.#categories(content);
+        return;
+      case 'moderation':
+        this.#moderationPage(content);
         return;
       case 'shops':
         this.#shopList(content, route);
@@ -1034,6 +1040,24 @@ export class ShellApp implements ShellHost {
       home: () => this.go({ name: 'home' }),
       memory: this.#shopMemory,
     };
+  }
+
+  #moderationPage(content: HTMLElement): void {
+    const view = new ModerationView(content, {
+      source: this.moderation,
+      config: this.config,
+      newKey: this.newKey,
+      onSessionLost: () => this.onSessionLost(),
+      onForbidden: () => {
+        if (this.#role === 'ADMIN') {
+          this.#loadGrants(true);
+        }
+      },
+      login: () => this.history.restart(),
+      home: () => this.go({ name: 'home' }),
+    });
+    this.#unsubscribe = () => view.dispose();
+    void view.load();
   }
 
   #shopList(content: HTMLElement, route: Extract<Route, { name: 'shops' }>): void {

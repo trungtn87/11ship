@@ -47,6 +47,10 @@ function pendingView(row: PendingListRow, shopName: string): JsonObject {
     suspect_reason: row.suspectReason,
     item_version: row.itemVersion,
     created_at: iso(row.createdAtMs),
+    live:
+      row.live === null
+        ? null
+        : { name: row.live.name, description: row.live.description, image_id: row.live.imageId, price_vnd: row.live.priceVnd, category_id: row.live.categoryId, category_name: row.live.categoryName },
   };
 }
 

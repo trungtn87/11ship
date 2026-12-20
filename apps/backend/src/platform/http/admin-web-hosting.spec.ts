@@ -72,6 +72,7 @@ describe('administration web hosting: what a path may resolve to', () => {
       '/activate/',
       '/catalog/categories',
       '/catalog/categories/',
+      '/catalog/moderation',
       '/invitations',
       '/invitations/',
       '/invitations/new',

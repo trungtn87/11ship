@@ -634,6 +634,35 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(await eventCount(itemId)).toBe(events + 1);
   });
 
+  it('pending trả live = null cho món mới chưa từng được duyệt', async () => {
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const fresh = await createFor(who, 'Ốc rượu món mới');
+    expect((await pendingEntry(String(fresh.item_id))).live).toBeNull();
+  });
+
+  it('pending trả live đúng bản đang bán của món có bản sửa chờ, không bị bản chờ đè', async () => {
+    await addTerm('WATCH', 'rượu');
+    const other = await createCategory(owners.pool, 'Nhóm bản chờ', 'ACTIVE', 3);
+    const who = await freshOwner();
+    const oldImage = String(dataOf(await uploadImage(owners, who.token, { content_type: 'image/jpeg', data_base64: jpegBase64(41) })).image_id);
+    const newImage = String(dataOf(await uploadImage(owners, who.token, { content_type: 'image/jpeg', data_base64: jpegBase64(42) })).image_id);
+    const selling = await createFor(who, 'Ốc đang bán', { image_id: oldImage, description: 'Mô tả đang bán', price_vnd: 50000 });
+    const itemId = String(selling.item_id);
+    await updateItem(owners, who.token, itemId, { ...dish('Ốc rượu đề xuất', { image_id: newImage, description: 'Mô tả đề xuất', price_vnd: 90000, category_id: other }), expected_version: Number(selling.version) });
+    const entry = await pendingEntry(itemId);
+    expect(entry).toMatchObject({ name: 'Ốc rượu đề xuất', description: 'Mô tả đề xuất', image_id: newImage, price_vnd: 90000, category_id: other });
+    expect(entry.live).toEqual({ name: 'Ốc đang bán', description: 'Mô tả đang bán', image_id: oldImage, price_vnd: 50000, category_id: category, category_name: 'Ốc kiểm duyệt' });
+  });
+
+  it('pending từ chối Admin không có quyền quản lý thực đơn', async () => {
+    const viewer = await catalogAdmin(false);
+    await admin.clearLimits();
+    const denied = await admin.call('GET', '/menu-moderation/pending', { basePath: BASE, cookies: sessionCookies(viewer.login) });
+    expect(denied.status).toBe(403);
+    expect(adminErrorCode(denied)).toBe('ADMIN_FORBIDDEN');
+  });
+
   async function catalogAdmin(canManage: boolean): Promise<{ account: SystemAccount; login: SessionLogin }> {
     const account = await createAdminMember(admin);
     await admin.pool.query(
