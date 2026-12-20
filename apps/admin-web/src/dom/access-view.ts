@@ -229,8 +229,8 @@ export class AccessView {
         fixed('Cấu hình', 'Xem: mọi ADMIN. Sửa: chỉ SYSTEM (quyết định của Owner 17/10/2026).'),
         rightRow('Báo cáo và xuất dữ liệu', ['report.read', 'report.export'], 'Xuất tách khỏi xem.'),
         rightRow('Nhật ký', ['audit.read']),
-        rightRow('Hành chính', ['compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read', 'compliance.approve', 'compliance.rules.manage', 'compliance.documents.read', 'compliance.documents.write'],
-          'Kế toán ngoài chỉ cấp xem tài liệu và nhóm liên quan. Cấp thêm xem hồ sơ sẽ mở toàn bộ kho thuộc nhóm được phép.'),
+        rightRow('Hành chính', ['compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read', 'compliance.approve', 'compliance.rules.manage', 'compliance.documents.read', 'compliance.documents.write', 'compliance.export'],
+          'Kế toán ngoài chỉ cấp xem tài liệu và nhóm liên quan. Cấp thêm xem hồ sơ sẽ mở toàn bộ kho thuộc nhóm được phép. Báo cáo cần xem Hành chính, tài chính Hành chính, ví, báo cáo, quán và tài xế. Xuất cần cả hai quyền xuất báo cáo.'),
       ),
       h('div', { class: 'form-actions' }, save, ...this.#accountButtons(admin)),
     );

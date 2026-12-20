@@ -40,6 +40,7 @@ import { ShopModule } from '../../merchants/shop/shop.module';
 import { ShopSetupCoreModule } from '../../merchants/shop-setup/shop-setup-core.module';
 import { AdminDeliveryController } from '../admin-deliveries/admin-delivery.controller';
 import { ComplianceController } from '../compliance/compliance.controller';
+import { ComplianceReportService } from '../compliance/report-service';
 import { DocumentService } from '../compliance/document-service';
 import { CalendarService } from '../compliance/calendar-service';
 import { CalendarRepository } from '../compliance/calendar-repository';
@@ -271,6 +272,7 @@ export class AdminAuthModule implements NestModule {
         AdminAccessService,
         CalendarService,
         DocumentService,
+        ComplianceReportService,
         CalendarRepository,
         CalendarRunner,
         ComplianceService,

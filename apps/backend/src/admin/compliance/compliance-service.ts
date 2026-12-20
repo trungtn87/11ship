@@ -11,6 +11,7 @@ import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { ComplianceRepository } from './compliance-repository';
 import { AFTER, applyChange, BEFORE, Change, FIELDS, planning } from './compliance-validation';
 import { todayInVietnam } from './calendar-engine';
+import { mayReport } from './report-model';
 import { CalendarRepository } from './calendar-repository';
 
 @Injectable()
@@ -39,6 +40,7 @@ export class ComplianceService {
       return {
         version: snapshot.version, effective_at: snapshot.effective_at, status: snapshot.status, profile,
         fields, planning: planned, today: todayInVietnam(rights.nowMs),
+        can_report: mayReport(rights),
         can_manage: version === undefined && rights.has('compliance.manage'),
         checklist: Object.entries(checklist).map(([key, label]) => ({
           key, label, done: snapshot.completed.includes(key), after: Object.hasOwn(AFTER, key),

@@ -1,3 +1,4 @@
+import { ComplianceReportView } from './compliance-report-view.js';
 import { DocumentsView } from './documents-view.js';
 import { CalendarView } from './calendar-view.js';
 import { Company, ComplianceSource, STATUS, Update } from '../core/compliance-api.js';
@@ -17,7 +18,7 @@ export interface Host {
 }
 
 const CHOICE: Record<string, string> = { '': 'Chưa rõ', YES: 'Có', NO: 'Không' };
-const PAGES = { tasks: 'Việc thành lập', profile: 'Hồ sơ doanh nghiệp', history: 'Lịch sử', calendar: 'Lịch nghĩa vụ', catalog: 'Quy tắc', documents: 'Kho tài liệu' };
+const PAGES = { tasks: 'Việc thành lập', profile: 'Hồ sơ doanh nghiệp', history: 'Lịch sử', calendar: 'Lịch nghĩa vụ', catalog: 'Quy tắc', documents: 'Kho tài liệu', reports: 'Báo cáo & đối chiếu' };
 type Section = keyof typeof PAGES;
 
 function action(text: string, run: () => void) {
@@ -74,8 +75,10 @@ export class ComplianceView {
   }
 
   private render(data: Company): void {
+    if (this.page === 'reports' && !data.can_report) this.page = 'tasks';
     const tabs = h('nav', { class: 'tabs', 'aria-label': 'Hành chính' });
     for (const page of Object.keys(PAGES) as Section[]) {
+      if (page === 'reports' && !data.can_report) continue;
       if (page === 'documents' && !this.host.documents) continue;
       const active = page === this.page;
       const tab = h('button', { type: 'button', class: active ? 'tab tab-active' : 'tab',
@@ -96,7 +99,9 @@ export class ComplianceView {
     this.panel.replaceChildren(header, caption, tabs, this.notice, this.body);
     this.body.inert = false;
     this.body.replaceChildren();
-    if (this.page === 'documents') {
+    if (this.page === 'reports') {
+      void new ComplianceReportView(this.body, this.source, this.host, data.today).load();
+    } else if (this.page === 'documents') {
       void new DocumentsView(this.body, this.source, this.host).load();
     } else if (this.page === 'calendar' || this.page === 'catalog') {
       void new CalendarView(this.body, this.source, this.host, this.page === 'catalog').load();
