@@ -22,7 +22,7 @@ const extraRows = (report: Report): Cell[][] => (report.extra === undefined ? []
 
 export function renderExport(format: 'csv' | 'xlsx', report: Report, period: Period, basis: string, madeAt: string): Buffer {
   const table = tableRows(report);
-  const meta = info(report, period, basis, madeAt, report.rows.length);
+  const meta = info(report, period, basis, madeAt, report.rows.length + (report.extra?.rows.length ?? 0));
   if (format === 'csv') {
     return buildCsv([...meta, [], ['Tổng hợp'], ...summaryRows(report), [], ['Chi tiết'], ...table, ...(report.extra === undefined ? [] : [[], [report.extra.title], ...extraRows(report)])]);
   }

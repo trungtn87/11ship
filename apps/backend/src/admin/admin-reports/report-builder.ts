@@ -8,9 +8,9 @@ import { OrderReportReader } from '../../orders-delivery/orders/order-report-rea
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
 import { AppError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
+import { DriverLedgerLine, DriverLedgerSums, WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
-import { AccountReportReader } from './account-report-reader';
+import { AccountReportReader, ShipperAssignmentLine, ShipperTotals, ShopOrderLine, ShopOrderTotals } from './account-report-reader';
 
 export const REPORT_KINDS = ['deliveries', 'shops', 'shippers', 'quality', 'money'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
@@ -69,10 +69,28 @@ const LEDGER_KIND_LABEL: Record<string, string> = {
   ADJUSTMENT_DEBIT: 'Điều chỉnh giảm',
 };
 
+const shopTotalsOf = (orders: readonly ShopOrderLine[]): ShopOrderTotals => ({
+  orders: orders.length,
+  completed: orders.filter((o) => o.status === 'COMPLETED').length,
+  completedItemsVnd: orders.reduce((sum, o) => sum + (o.status === 'COMPLETED' ? o.itemsVnd : 0), 0),
+  platformFeeVnd: orders.reduce((sum, o) => sum + (o.platformFeeVnd ?? 0), 0),
+});
+
+const shipperTotalsOf = (lines: readonly ShipperAssignmentLine[]): ShipperTotals => ({
+  accepted: lines.length,
+  completed: lines.filter((l) => l.status === 'COMPLETED').length,
+  completedFeeVnd: lines.reduce((sum, l) => sum + (l.status === 'COMPLETED' ? (l.feeVnd ?? 0) : 0), 0),
+});
+
+const ledgerSumsOf = (ledger: readonly DriverLedgerLine[]): DriverLedgerSums => {
+  const sum = (...kinds: string[]): number => ledger.reduce((total, e) => total + (kinds.includes(e.kind) ? e.deltaVnd : 0), 0);
+  return { topupVnd: sum('TOPUP'), commissionVnd: -sum('COMMISSION_DEBIT'), withdrawalVnd: -sum('WITHDRAWAL_DEBIT'), adjustmentNetVnd: sum('ADJUSTMENT_CREDIT', 'ADJUSTMENT_DEBIT') };
+};
+
 const percent = (numerator: number, denominator: number): number | null => (denominator === 0 ? null : Math.round((numerator / denominator) * 1000) / 10);
 
-export function requiredRights(kind: ReportKind): readonly string[] {
-  return kind === 'money' ? [PERMISSION_REPORT_READ, FINANCE_PERMISSION_READ] : [PERMISSION_REPORT_READ];
+export function requiredRights(kind: ReportKind, account?: ReportAccount): readonly string[] {
+  return kind === 'money' || account?.type === 'driver' ? [PERMISSION_REPORT_READ, FINANCE_PERMISSION_READ] : [PERMISSION_REPORT_READ];
 }
 
 const REPORT_APPS: Record<ReportKind, readonly ('SHOP' | 'DRIVER')[]> = {
@@ -105,13 +123,13 @@ export class ReportBuilder {
 
   async buildAccount(context: TransactionContext, account: ReportAccount, period: Period, basis: ReportBasis, rights: AdminRights, limit: number): Promise<Report> {
     const kind: ReportKind = account.type === 'shop' ? 'shops' : 'shippers';
-    for (const key of requiredRights(kind)) {
+    for (const key of requiredRights(kind, account)) {
       rights.require(key);
     }
     if (!mayReadReportData(kind, rights)) {
       throw new AppError('ADMIN_FORBIDDEN');
     }
-    return account.type === 'shop' ? this.#shopAccount(context, account.id, period, basis, limit) : this.#shipperAccount(context, account.id, period, rights, limit);
+    return account.type === 'shop' ? this.#shopAccount(context, account.id, period, basis, limit) : this.#shipperAccount(context, account.id, period, limit);
   }
 
   async build(context: TransactionContext, kind: ReportKind, period: Period, basis: ReportBasis, rights: AdminRights, limit: number): Promise<Report> {
@@ -233,13 +251,13 @@ export class ReportBuilder {
       throw new AppError('SHOP_NOT_FOUND');
     }
     const orders = await this.accounts.shopOrders(context, shopId, basis, period.fromMs, period.toMs, limit + 1);
-    const totals = await this.accounts.shopOrderTotals(context, shopId, basis, period.fromMs, period.toMs);
+    const totals = orders.length <= limit ? shopTotalsOf(orders) : await this.accounts.shopOrderTotals(context, shopId, basis, period.fromMs, period.toMs);
     const arrearsVnd = await this.accounts.shopArrears(context, shopId);
     const settlements = await this.accounts.shopSettlements(context, shopId, period.fromMs, period.toMs, limit + 1);
     return {
       kind: 'shops',
       title: `${REPORT_TITLE.shops}: ${shop.name}`,
-      basisLabel: basis === 'created' ? 'Theo ngày tạo đơn' : 'Theo ngày kết thúc đơn',
+      basisLabel: basis === 'created' ? 'Theo ngày tạo đơn (khác ended_at của app quán)' : 'Theo ngày kết thúc đơn',
       accountLabel: `Quán ${shop.name} (${shopId})`,
       accountToken: shopId.slice(0, 8),
       summary: [
@@ -273,27 +291,26 @@ export class ReportBuilder {
         ],
         rows: settlements.slice(0, limit).map((s) => ({ cells: [s.month, s.accruedVnd, s.arrearsInVnd, s.fromMainVnd, s.fromPromoVnd, s.arrearsOutVnd, s.settledAt] })),
       },
-      truncated: orders.length > limit || settlements.length > limit,
-      notes: ['Chỉ gồm dữ liệu của đúng một quán.', 'Tiền hàng lấy từ đơn; phí ship từ delivery hoàn tất của đơn; phí nền tảng từ phí phát sinh theo đơn; bảng đối soát lấy các lần chốt phí trong kỳ.'],
+      truncated: orders.length + settlements.length > limit,
+      notes: ['Chỉ gồm dữ liệu của đúng một quán.', 'Mốc thời gian của cột "Tiền quán nhận" theo ngày tạo đơn (khi chọn mốc tạo), khác với ended_at mà app quán dùng cho doanh thu.', 'Tiền hàng lấy từ đơn; phí ship từ delivery hoàn tất của đơn; phí nền tảng từ phí phát sinh theo đơn; bảng đối soát lấy các lần chốt phí trong kỳ.'],
     };
   }
 
-  async #shipperAccount(context: TransactionContext, driverId: string, period: Period, rights: AdminRights, limit: number): Promise<Report> {
+  async #shipperAccount(context: TransactionContext, driverId: string, period: Period, limit: number): Promise<Report> {
     const identity = (await this.drivers.identitiesOf(context, [driverId])).get(driverId);
     if (identity === undefined) {
       throw new AppError('DRIVER_NOT_FOUND');
     }
     const lines = await this.accounts.shipperAssignments(context, driverId, period.fromMs, period.toMs, limit + 1);
-    const totals = await this.accounts.shipperTotals(context, driverId, period.fromMs, period.toMs);
-    const sums = await this.wallets.driverLedgerSums(context, driverId, period.fromMs, period.toMs);
     const ledger = await this.wallets.driverLedger(context, driverId, period.fromMs, period.toMs, limit + 1);
+    const totals = lines.length <= limit ? shipperTotalsOf(lines) : await this.accounts.shipperTotals(context, driverId, period.fromMs, period.toMs);
+    const sums = ledger.length <= limit ? ledgerSumsOf(ledger) : await this.wallets.driverLedgerSums(context, driverId, period.fromMs, period.toMs);
     const commissions = await this.wallets.commissionDebits(context, lines.slice(0, limit).map((line) => line.assignmentId));
-    const label = rights.canReviewShippers ? `Shipper ${identity.shipperCode} - ${identity.fullName}` : `Shipper ${identity.shipperCode}`;
     return {
       kind: 'shippers',
       title: `${REPORT_TITLE.shippers}: ${identity.shipperCode}`,
       basisLabel: 'Theo ngày shipper nhận đơn; sổ cái theo ngày ghi sổ',
-      accountLabel: label,
+      accountLabel: `Shipper ${identity.shipperCode}`,
       accountToken: identity.shipperCode,
       summary: [
         { key: 'accepted', label: 'Lần nhận đơn trong kỳ', value: totals.accepted, format: 'count' },
@@ -323,8 +340,8 @@ export class ReportBuilder {
         ],
         rows: ledger.slice(0, limit).map((e) => ({ cells: [e.createdAt, LEDGER_KIND_LABEL[e.kind] ?? e.kind, e.deltaVnd, e.balanceAfterVnd] })),
       },
-      truncated: lines.length > limit || ledger.length > limit,
-      notes: ['Chỉ gồm dữ liệu của đúng một shipper.', 'Phí ship từ delivery; phí nền tảng, nạp, hoàn và điều chỉnh từ sổ cái phí dịch vụ.'],
+      truncated: lines.length + ledger.length > limit,
+      notes: ['Chỉ gồm dữ liệu của đúng một shipper.', 'Không có họ tên shipper trong báo cáo theo tài khoản.', 'Phí ship từ delivery; phí nền tảng, nạp, hoàn và điều chỉnh từ sổ cái phí dịch vụ.'],
     };
   }
 

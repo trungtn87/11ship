@@ -27,6 +27,8 @@ describe('renderExport with an account report', () => {
     expect(account).toContain('Đối soát công nợ');
     expect(account).toContain('Tháng phí');
     expect(account).toContain('2026-11');
+    expect(plain).toMatch(/^Số dòng,1$/m);
+    expect(account).toMatch(/^Số dòng,2$/m);
     expect(account.indexOf('ORD-1')).toBeLessThan(account.indexOf('Đối soát công nợ'));
   });
 

@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { AccountReportReader } from '../../apps/backend/src/admin/admin-reports/account-report-reader';
 import { AdminReportService } from '../../apps/backend/src/admin/admin-reports/admin-report-service';
+import { WalletReportReader } from '../../apps/backend/src/finance/wallet/wallet-report-reader';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, startAdminApp } from './support/admin-fixtures';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';
@@ -34,6 +36,11 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     expect((await changeGrant(admin, system, 'grant', who.userId, key, version)).status).toBe(200);
     versions.set(`${who.userId}:${key}`, version + 1);
   };
+  const revoke = async (who: ActivatedAdmin, key: string): Promise<void> => {
+    const version = versions.get(`${who.userId}:${key}`) ?? 0;
+    expect((await changeGrant(admin, system, 'revoke', who.userId, key, version)).status).toBe(200);
+    versions.set(`${who.userId}:${key}`, version + 1);
+  };
   const create = (body: Record<string, unknown>, key: string = randomUUID()) => postAs(admin, full.login, '/reports/exports', body, key);
   const base = (extra: Record<string, unknown>) => ({ format: 'csv', range: 'custom', from: day, to: day, ...extra });
   const runAll = async (): Promise<void> => {
@@ -42,6 +49,7 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     }
   };
   const jobs = async (): Promise<number> => Number((await admin.pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.report_export_jobs WHERE requested_by = $1::uuid', [full.userId])).rows[0]?.n);
+  const rowsLine = (text: string): number => Number(/^Số dòng,(\d+)/m.exec(text)?.[1]);
   const finish = async (body: Record<string, unknown>): Promise<{ id: string; job: Json; text: string }> => {
     const created = await create(body);
     expect(created.status).toBe(200);
@@ -129,6 +137,36 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     }
   }
 
+  async function bulkLedger(driverId: string, count: number, offsetMs = 4 * 3_600_000): Promise<void> {
+    const at = new Date(dayStart(day) + offsetMs).toISOString();
+    const client = await admin.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE app.driver_wallets DISABLE TRIGGER USER');
+      await client.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER USER');
+      const wallet = await client.query<{ wallet_id: string; seq: string; balance: string }>(
+        `SELECT w.wallet_id::text AS wallet_id, COALESCE((SELECT max(sequence_no) FROM app.wallet_ledger_entries WHERE wallet_id = w.wallet_id), 0)::text AS seq, w.balance_vnd::text AS balance FROM app.driver_wallets w WHERE w.driver_id = $1::uuid`,
+        [driverId],
+      );
+      const row = wallet.rows[0] as { wallet_id: string; seq: string; balance: string };
+      await client.query(
+        `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at)
+         SELECT gen_random_uuid(), $1::uuid, $2::int + g, 'ADJUSTMENT_CREDIT', 1, $3::bigint + g, $4::timestamptz FROM generate_series(1, $5::int) AS g`,
+        [row.wallet_id, row.seq, row.balance, at, count],
+      );
+      await client.query('UPDATE app.driver_wallets SET balance_vnd = balance_vnd + $2::bigint WHERE wallet_id = $1::uuid', [row.wallet_id, count]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ALTER TABLE app.driver_wallets ENABLE TRIGGER USER');
+      await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER USER');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function seedWallet(driverId: string, amount: number): Promise<void> {
     const walletId = randomUUID();
     const at = new Date(dayStart(day) + 4 * 3_600_000).toISOString();
@@ -156,7 +194,7 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     system = await systemSession(admin);
     hash = await new Argon2idPasswordHasher().hash(ADMIN_PASSWORD);
     full = await activatedAdmin(admin, system, [permission('DRIVER', { view: true, review: true }), permission('SHOP')], `Tài khoản báo cáo ${tag}`);
-    for (const key of ['report.read', 'report.export']) {
+    for (const key of ['report.read', 'report.export', 'wallet.read']) {
       await grant(full, key);
     }
     shopA = await createActiveShopFor(admin.pool, await newUser());
@@ -234,7 +272,11 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     expect(a.text).toContain(`DA${tag}`);
     expect(a.text).toContain('15000');
     expect(a.text).toContain('250000');
+    expect(a.text).not.toContain('Fixture driver');
     expect(a.text).not.toContain(`DB${tag}`);
+    expect(a.job.row_count).toBe(rowsLine(a.text));
+    const audited = await admin.pool.query<{ rows: string }>(`SELECT metadata->>'rows' AS rows FROM app.audit_logs WHERE action = 'admin.report.export.download.v1' AND resource_id = $1 ORDER BY occurred_at DESC LIMIT 1`, [a.id]);
+    expect(Number(audited.rows[0]?.rows)).toBe(rowsLine(a.text));
     expect(a.text).not.toContain('90000');
     const b = await finish(base({ kind: 'shippers', driver_id: driverB }));
     expect(b.text).toContain(`DB${tag}`);
@@ -294,8 +336,17 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     expect([first.status, again.status]).toEqual([200, 200]);
     expect(String(adminData(again).job_id)).toBe(String(adminData(first).job_id));
     const other = await create(base({ kind: 'shops', shop_id: shopB }), key);
-    expect(other.status).toBeGreaterThanOrEqual(400);
-    expect(await jobs()).toBe(before + 1);
+    expect([other.status, adminErrorCode(other)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+    const shipperKey = randomUUID();
+    expect((await create(base({ kind: 'shippers', driver_id: driverA }), shipperKey)).status).toBe(200);
+    const otherShipper = await create(base({ kind: 'shippers', driver_id: driverB }), shipperKey);
+    expect([otherShipper.status, adminErrorCode(otherShipper)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+    const aggregateKey = randomUUID();
+    expect((await create(base({ kind: 'shops' }), aggregateKey)).status).toBe(200);
+    const narrowed = await create(base({ kind: 'shops', shop_id: shopA }), aggregateKey);
+    expect([narrowed.status, adminErrorCode(narrowed)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+    expect(await jobs()).toBe(before + 3);
+    await purgeExportJobs(admin.pool, [full.userId]);
     await runAll();
 
     const parallel = await Promise.all([create(base({ kind: 'shops', shop_id: shopA })), create(base({ kind: 'shops', shop_id: shopB })), create(base({ kind: 'shops', shop_id: shopA }), key)]);
@@ -310,7 +361,7 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     expect(twinIds[0]).toBe(twinIds[1]);
     expect((await admin.pool.query('SELECT 1 FROM app.report_export_jobs WHERE job_id = $1::uuid', [twinIds[0]])).rowCount).toBe(1);
     await runAll();
-    for (const id of [...ids, ...twinIds]) {
+    for (const id of [ids[0], ids[1], twinIds[0]]) {
       const state = await admin.pool.query<{ state: string }>('SELECT state FROM app.report_export_jobs WHERE job_id = $1::uuid', [id]);
       expect(state.rows[0]?.state).toBe('DONE');
     }
@@ -353,5 +404,94 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     const interrupted = await admin.pool.query<{ state: string; error_code: string | null }>('SELECT state, error_code FROM app.report_export_jobs WHERE job_id = $1::uuid', [stuckId]);
     expect(interrupted.rows[0]).toEqual({ state: 'FAILED', error_code: 'INTERRUPTED' });
     expect((await admin.pool.query('SELECT 1 FROM app.report_export_files WHERE job_id = $1::uuid', [stuckId])).rowCount).toBe(0);
+  });
+
+  it('shipper account export needs wallet.read at create, replay, run and download; the aggregate shipper report does not', async () => {
+    const limited = await activatedAdmin(admin, system, [permission('DRIVER'), permission('SHOP')], `Xuất không ví ${tag}`);
+    await grant(limited, 'report.read');
+    await grant(limited, 'report.export');
+    const as = (body: Record<string, unknown>, key: string = randomUUID()) => postAs(admin, limited.login, '/reports/exports', body, key);
+    const fetchJob = async (id: string): Promise<Json> => ((adminData(await getAs(admin, limited.login, '/reports/exports')) as Json).items as Json[]).find((item) => item.job_id === id) as Json;
+    try {
+      const refused = await as(base({ kind: 'shippers', driver_id: driverA }));
+      expect([refused.status, adminErrorCode(refused)]).toEqual([403, 'ADMIN_FORBIDDEN']);
+      expect((await as(base({ kind: 'shippers' }))).status).toBe(200);
+      expect((await as(base({ kind: 'shops', shop_id: shopA }))).status).toBe(200);
+      await purgeExportJobs(admin.pool, [limited.userId]);
+
+      await grant(limited, 'wallet.read');
+      const key = randomUUID();
+      const made = await as(base({ kind: 'shippers', driver_id: driverA }), key);
+      expect(made.status).toBe(200);
+      const madeId = String(adminData(made).job_id);
+      await revoke(limited, 'wallet.read');
+      const replay = await as(base({ kind: 'shippers', driver_id: driverA }), key);
+      expect([replay.status, adminErrorCode(replay)]).toEqual([403, 'ADMIN_FORBIDDEN']);
+      await runAll();
+      const run = await fetchJob(madeId);
+      expect([run.state, run.error_code, run.file_name]).toEqual(['FAILED', 'PERMISSION_REVOKED', null]);
+      expect((await admin.pool.query('SELECT 1 FROM app.report_export_files WHERE job_id = $1::uuid', [madeId])).rowCount).toBe(0);
+
+      await grant(limited, 'wallet.read');
+      const second = await as(base({ kind: 'shippers', driver_id: driverA }));
+      const secondId = String(adminData(second).job_id);
+      await runAll();
+      expect((await fetchJob(secondId)).state).toBe('DONE');
+      expect((await getAs(admin, limited.login, `/reports/exports/${secondId}/download`)).status).toBe(200);
+      await revoke(limited, 'wallet.read');
+      const blocked = await getAs(admin, limited.login, `/reports/exports/${secondId}/download`);
+      expect([blocked.status, adminErrorCode(blocked)]).toEqual([403, 'ADMIN_FORBIDDEN']);
+    } finally {
+      await purgeExportJobs(admin.pool, [limited.userId]);
+    }
+  });
+
+  it('the row cap counts both tables together: 20000 rows pass, 20001 fail with no file, while each table stays under the cap', async () => {
+    const userId = await newUser();
+    const driverC = await createDriverFor(admin.pool, userId, { status: 'ACTIVE' });
+    await seedAssignment(driverC, shopA, `DC${tag}`, 9_000);
+    await seedWallet(driverC, 1);
+    await bulkLedger(driverC, 19_998);
+    const exact = await finish(base({ kind: 'shippers', driver_id: driverC }));
+    expect([exact.job.state, exact.job.error_code, exact.job.row_count]).toEqual(['DONE', null, 20_000]);
+    expect(rowsLine(exact.text)).toBe(20_000);
+    await bulkLedger(driverC, 1, 5 * 3_600_000);
+    const over = await finish(base({ kind: 'shippers', driver_id: driverC }));
+    expect([over.job.state, over.job.error_code, over.job.file_name, over.text]).toEqual(['FAILED', 'TOO_MANY_ROWS', null, '']);
+    expect((await admin.pool.query('SELECT 1 FROM app.report_export_files WHERE job_id = $1::uuid', [over.id])).rowCount).toBe(0);
+  });
+
+  it('totals come from the rows that were read: a write that commits between the reads changes neither the summary nor the row count', async () => {
+    const accounts = admin.running.app.get(AccountReportReader, { strict: false });
+    const wallets = admin.running.app.get(WalletReportReader, { strict: false });
+    const shopRead = accounts.shopOrders.bind(accounts);
+    const shopSpy = jest.spyOn(accounts, 'shopOrders').mockImplementation(async (...args) => {
+      const rows = await shopRead(...args);
+      await seedOrder(shopA, `W${tag}`, 'COMPLETED', 1_000_000, null);
+      return rows;
+    });
+    try {
+      const shop = await finish(base({ kind: 'shops', shop_id: shopA }));
+      expect([shop.job.state, shop.job.error_code]).toEqual(['DONE', null]);
+      expect(shop.text).not.toContain(`W${tag}`);
+      expect(shop.text).toMatch(/Số đơn trong kỳ,2\b/);
+      expect(shop.text).not.toContain('1000000');
+    } finally {
+      shopSpy.mockRestore();
+    }
+    const ledgerRead = wallets.driverLedger.bind(wallets);
+    const ledgerSpy = jest.spyOn(wallets, 'driverLedger').mockImplementation(async (...args) => {
+      const rows = await ledgerRead(...args);
+      await bulkLedger(driverB, 1, 6 * 3_600_000);
+      return rows;
+    });
+    try {
+      const shipper = await finish(base({ kind: 'shippers', driver_id: driverB }));
+      expect(shipper.job.state).toBe('DONE');
+      expect(shipper.text).toMatch(/Điều chỉnh \(ròng\),90000\b/);
+      expect(rowsLine(shipper.text)).toBe(shipper.job.row_count);
+    } finally {
+      ledgerSpy.mockRestore();
+    }
   });
 });
