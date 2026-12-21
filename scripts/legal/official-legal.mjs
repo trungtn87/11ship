@@ -5,39 +5,15 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const GENERATED_PATH = 'apps/client-shared/src/legal-official.ts';
 
-const decodeEntities = (text) =>
-  text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-
-function parseTerms(source) {
-  const match = /const sections: readonly TermsSection\[\] = (\[[\s\S]*?\n\]);/.exec(source);
-  if (!match) throw new Error('terms-page.ts: sections literal not found');
-  const version = /TERMS_PAGE_VERSION = '([^']+)'/.exec(source)?.[1];
-  if (!version) throw new Error('terms-page.ts: TERMS_PAGE_VERSION not found');
-  return { version, sections: JSON.parse(match[1]).map(({ title, paragraphs }) => ({ title, paragraphs })) };
-}
-
-function parsePrivacy(source) {
-  const version = /PRIVACY_PAGE_VERSION = '([^']+)'/.exec(source)?.[1];
-  if (!version) throw new Error('privacy-page.ts: PRIVACY_PAGE_VERSION not found');
-  const sections = [];
-  const sectionRe = /<section id="[^"]*"><h2>([^<]*)<\/h2>([\s\S]*?)<\/section>/g;
-  let match;
-  while ((match = sectionRe.exec(source)) !== null) {
-    const paragraphs = [];
-    const paragraphRe = /<p>([^<]*)<\/p>/g;
-    let paragraph;
-    while ((paragraph = paragraphRe.exec(match[2])) !== null) paragraphs.push(decodeEntities(paragraph[1]));
-    if (paragraphs.length !== (match[2].match(/<p[\s>]/g) ?? []).length) throw new Error(`privacy-page.ts: a paragraph of "${match[1]}" does not parse`);
-    sections.push({ title: decodeEntities(match[1]), paragraphs });
-  }
-  if (sections.length !== (source.match(/<section id=/g) ?? []).length) throw new Error('privacy-page.ts: a section does not parse');
-  return { version, sections };
+function parseContent(root, name) {
+  const { version, sections } = JSON.parse(readFileSync(join(root, `apps/backend/src/platform/legal/${name}-content.json`), 'utf8'));
+  return { version, sections: sections.map(({ title, paragraphs }) => ({ title, paragraphs })) };
 }
 
 export function readOfficialLegal(root = DEFAULT_ROOT) {
   return {
-    terms: parseTerms(readFileSync(join(root, 'apps/backend/src/platform/legal/terms-page.ts'), 'utf8')),
-    privacy: parsePrivacy(readFileSync(join(root, 'apps/backend/src/platform/legal/privacy-page.ts'), 'utf8')),
+    terms: parseContent(root, 'terms'),
+    privacy: parseContent(root, 'privacy'),
   };
 }
 

@@ -7,13 +7,10 @@ import { generateWebLegalSource, GENERATED_PATH } from '../../scripts/legal/offi
 const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 const policyDart = read('mobile/packages/n11_shared/lib/src/account/legal_policy_draft.dart');
 const session = read('mobile/packages/n11_shared/lib/src/account/session_controller.dart');
-const termsPage = read('apps/backend/src/platform/legal/terms-page.ts');
-const privacyPage = read('apps/backend/src/platform/legal/privacy-page.ts');
+const termsContent = JSON.parse(read('apps/backend/src/platform/legal/terms-content.json'));
+const privacyContent = JSON.parse(read('apps/backend/src/platform/legal/privacy-content.json'));
 const doc = read('docs/current/M01-terms-page-20261112.md');
 const env = read('ops/vinahost/production.env.example');
-
-const decodeEntities = (text) =>
-  text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 function parseDartSections(name) {
   const start = policyDart.indexOf(`const List<LegalPolicySection> ${name} = <LegalPolicySection>[`);
@@ -44,30 +41,6 @@ function parseDartSections(name) {
   return sections;
 }
 
-function parseTermsSections() {
-  const match = /const sections: readonly TermsSection\[\] = (\[[\s\S]*?\n\]);/.exec(termsPage);
-  assert.ok(match, 'terms sections literal not found');
-  return JSON.parse(match[1]).map(({ title, paragraphs }) => ({ title, paragraphs }));
-}
-
-function parsePrivacySections() {
-  const sections = [];
-  const sectionRe = /<section id="[^"]*"><h2>([^<]*)<\/h2>([\s\S]*?)<\/section>/g;
-  let match;
-  while ((match = sectionRe.exec(privacyPage)) !== null) {
-    const paragraphs = [];
-    const paragraphRe = /<p>([^<]*)<\/p>/g;
-    let paragraph;
-    while ((paragraph = paragraphRe.exec(match[2])) !== null) {
-      paragraphs.push(decodeEntities(paragraph[1]));
-    }
-    assert.equal(paragraphs.length, (match[2].match(/<p[\s>]/g) ?? []).length, 'every paragraph of a privacy section must parse');
-    sections.push({ title: decodeEntities(match[1]), paragraphs });
-  }
-  assert.equal(sections.length, (privacyPage.match(/<section id=/g) ?? []).length, 'every privacy section must parse');
-  return sections;
-}
-
 function assertSameSections(dart, backend, label) {
   assert.deepStrictEqual(
     backend.map((s) => ({ title: s.title, paragraphs: s.paragraphs })),
@@ -78,8 +51,8 @@ function assertSameSections(dart, backend, label) {
 
 const dartTerms = parseDartSections('kTermsPolicySections');
 const dartPrivacy = parseDartSections('kPrivacyPolicySections');
-const backendTerms = parseTermsSections();
-const backendPrivacy = parsePrivacySections();
+const backendTerms = termsContent.sections;
+const backendPrivacy = privacyContent.sections;
 
 const dartConst = (name) => {
   const match = new RegExp(`const String ${name} = '([^']+)';`).exec(policyDart);
@@ -127,8 +100,8 @@ describe('consent texts and versions', () => {
     const privacy = /kConsentPrivacyVersion = '([^']+)'/.exec(session)?.[1];
     assert.equal(dartConst('kTermsPolicyVersion'), terms);
     assert.equal(dartConst('kPrivacyPolicyVersion'), privacy);
-    assert.equal(/TERMS_PAGE_VERSION = '([^']+)'/.exec(termsPage)?.[1], terms);
-    assert.equal(/PRIVACY_PAGE_VERSION = '([^']+)'/.exec(privacyPage)?.[1], privacy);
+    assert.equal(termsContent.version, terms);
+    assert.equal(privacyContent.version, privacy);
   });
 
   it('the browser copy of the official texts is generated from the backend pages and is up to date', () => {

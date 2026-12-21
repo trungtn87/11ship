@@ -180,6 +180,9 @@ jobs:
         if: ${{ failure() && steps.build.conclusion == 'failure' }}
         run: node scripts/annotate-log.js Build .test-results/build.log 60
 
+      - name: Landing build, SEO and legal version check
+        run: npm run landing:build && npm run landing:test
+
       - name: Test SMS inbox tool (compiled backend, real listener and private state)
         id: testsms
         shell: bash
