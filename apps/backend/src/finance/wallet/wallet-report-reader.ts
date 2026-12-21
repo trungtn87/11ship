@@ -34,6 +34,20 @@ export interface DriverLedgerSums {
   readonly adjustmentNetVnd: number;
 }
 
+export interface DriverTripLine {
+  readonly deliveryCode: string;
+  readonly acceptedAt: string;
+  readonly endedAt: string | null;
+  readonly status: string;
+  readonly feeVnd: number | null;
+  readonly commissionVnd: number | null;
+}
+
+export interface DriverStatement {
+  readonly trips: DriverTripLine[];
+  readonly ledger: DriverLedgerLine[];
+}
+
 export interface PendingTopups {
   readonly count: number;
   readonly requestedVnd: number;
@@ -81,26 +95,32 @@ export class WalletReportReader {
     });
   }
 
-  async commissionDebits(context: TransactionContext, assignmentIds: readonly string[]): Promise<Map<string, number>> {
-    if (assignmentIds.length === 0) {
-      return new Map();
-    }
-    const result = await context.query<{ assignment_id: string; amount: string }>(
-      `SELECT commission_assignment_id::text AS assignment_id, (-delta_vnd)::text AS amount FROM app.wallet_ledger_entries WHERE entry_kind = 'COMMISSION_DEBIT' AND commission_assignment_id = ANY($1::uuid[])`,
-      [assignmentIds],
-    );
-    return new Map(result.rows.map((row) => [row.assignment_id, whole(row.amount)]));
-  }
-
-  async driverLedger(context: TransactionContext, driverId: string, fromMs: number, toMs: number, limit: number): Promise<DriverLedgerLine[]> {
-    const result = await context.query<{ created: string; kind: string; delta: string; balance: string }>(
-      `SELECT to_char(l.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS created, l.entry_kind AS kind, l.delta_vnd::text AS delta, l.balance_after_vnd::text AS balance
-         FROM app.wallet_ledger_entries l JOIN app.driver_wallets w ON w.wallet_id = l.wallet_id
-        WHERE w.driver_id = $1::uuid AND l.created_at >= to_timestamp($2::bigint / 1000.0) AND l.created_at < to_timestamp($3::bigint / 1000.0)
-        ORDER BY l.created_at, l.sequence_no LIMIT $4::int`,
+  async driverStatement(context: TransactionContext, driverId: string, fromMs: number, toMs: number, limit: number): Promise<DriverStatement> {
+    const inVn = (column: string): string => `to_char(${column} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS')`;
+    const inPeriod = (column: string): string => `${column} >= to_timestamp($2::bigint / 1000.0) AND ${column} < to_timestamp($3::bigint / 1000.0)`;
+    const result = await context.query<{ trips: Array<Record<string, string | null>>; ledger: Array<Record<string, string>> }>(
+      `WITH trips AS (
+         SELECT a.assignment_id, a.accepted_at, d.code, ${inVn('a.accepted_at')} AS accepted, ${inVn('a.ended_at')} AS ended, a.status, d.fee_vnd::text AS fee,
+                (SELECT (-c.delta_vnd)::text FROM app.wallet_ledger_entries c WHERE c.commission_assignment_id = a.assignment_id AND c.entry_kind = 'COMMISSION_DEBIT') AS commission
+           FROM app.delivery_assignments a
+           JOIN app.deliveries d ON d.delivery_id = a.delivery_id
+          WHERE a.driver_id = $1::uuid AND ${inPeriod('a.accepted_at')}
+          ORDER BY a.accepted_at, a.assignment_id LIMIT $4::int
+       ), entries AS (
+         SELECT l.created_at, l.sequence_no, ${inVn('l.created_at')} AS created, l.entry_kind AS kind, l.delta_vnd::text AS delta, l.balance_after_vnd::text AS balance
+           FROM app.wallet_ledger_entries l JOIN app.driver_wallets w ON w.wallet_id = l.wallet_id
+          WHERE w.driver_id = $1::uuid AND ${inPeriod('l.created_at')}
+          ORDER BY l.created_at, l.sequence_no LIMIT $4::int
+       )
+       SELECT (SELECT COALESCE(json_agg(t ORDER BY t.accepted_at, t.assignment_id), '[]'::json) FROM trips t) AS trips,
+              (SELECT COALESCE(json_agg(e ORDER BY e.created_at, e.sequence_no), '[]'::json) FROM entries e) AS ledger`,
       [driverId, fromMs, toMs, limit],
     );
-    return result.rows.map((row) => ({ createdAt: row.created, kind: row.kind, deltaVnd: whole(row.delta), balanceAfterVnd: whole(row.balance) }));
+    const row = result.rows[0];
+    return {
+      trips: (row?.trips ?? []).map((trip) => ({ deliveryCode: trip.code as string, acceptedAt: trip.accepted as string, endedAt: trip.ended as string | null, status: trip.status as string, feeVnd: trip.fee === null ? null : whole(trip.fee), commissionVnd: trip.commission === null ? null : whole(trip.commission) })),
+      ledger: (row?.ledger ?? []).map((entry) => ({ createdAt: entry.created as string, kind: entry.kind as string, deltaVnd: whole(entry.delta), balanceAfterVnd: whole(entry.balance) })),
+    };
   }
 
   async driverLedgerSums(context: TransactionContext, driverId: string, fromMs: number, toMs: number): Promise<DriverLedgerSums> {

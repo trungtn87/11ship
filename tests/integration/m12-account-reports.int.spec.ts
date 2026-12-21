@@ -2,8 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { AccountReportReader } from '../../apps/backend/src/admin/admin-reports/account-report-reader';
 import { AdminReportService } from '../../apps/backend/src/admin/admin-reports/admin-report-service';
-import { WalletReportReader } from '../../apps/backend/src/finance/wallet/wallet-report-reader';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, startAdminApp } from './support/admin-fixtures';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { ActivatedAdmin, activatedAdmin, changeGrant, getAs, permission, postAs, purgeDeliveriesOfShops, purgeExportJobs, purgeGrants } from './support/m12-fixtures';
@@ -103,9 +104,10 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     }
   }
 
-  async function seedAssignment(driverId: string, shopId: string, code: string, feeVnd: number): Promise<void> {
+  async function seedAssignment(driverId: string, shopId: string, code: string, feeVnd: number, status: 'ACTIVE' | 'COMPLETED' = 'COMPLETED'): Promise<string> {
     const at = new Date(dayStart(day) + 2 * 3_600_000).toISOString();
     const deliveryId = randomUUID();
+    const assignmentId = randomUUID();
     const client = await admin.pool.connect();
     try {
       await client.query('BEGIN');
@@ -123,8 +125,8 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
       );
       await client.query(
         `INSERT INTO app.delivery_assignments (assignment_id, delivery_id, driver_id, status, accepted_at, commission_vnd, commission_policy, ended_at, end_actor, version, created_at, updated_at)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, 'COMPLETED', $4::timestamptz, 1000, 'COMMISSION_V1', $4::timestamptz, 'SHIPPER', 1, $4::timestamptz, $4::timestamptz)`,
-        [randomUUID(), deliveryId, driverId, at],
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $5::text, $4::timestamptz, 1000, 'COMMISSION_V1', CASE WHEN $5::text = 'ACTIVE' THEN NULL ELSE $4::timestamptz END, CASE WHEN $5::text = 'ACTIVE' THEN NULL ELSE 'SHIPPER' END, 1, $4::timestamptz, $4::timestamptz)`,
+        [assignmentId, deliveryId, driverId, at, status],
       );
       await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
       await client.query('ALTER TABLE app.delivery_assignments ENABLE TRIGGER USER');
@@ -135,6 +137,60 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     } finally {
       client.release();
     }
+    return assignmentId;
+  }
+
+  async function completeWithCommission(driverId: string, assignmentId: string, bookedAtMs: number): Promise<void> {
+    const at = new Date(bookedAtMs).toISOString();
+    const tables = ['delivery_assignments', 'driver_wallets', 'wallet_holds', 'wallet_ledger_entries'];
+    const client = await admin.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const table of tables) await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
+      await client.query(`UPDATE app.delivery_assignments SET status = 'COMPLETED', ended_at = COALESCE(ended_at, accepted_at), end_actor = 'SHIPPER' WHERE assignment_id = $1::uuid`, [assignmentId]);
+      const wallet = await client.query<{ wallet_id: string; seq: string; balance: string }>(
+        `UPDATE app.driver_wallets w SET balance_vnd = balance_vnd - 1000 WHERE w.driver_id = $1::uuid
+         RETURNING w.wallet_id::text AS wallet_id, (SELECT max(sequence_no) FROM app.wallet_ledger_entries WHERE wallet_id = w.wallet_id)::text AS seq, w.balance_vnd::text AS balance`,
+        [driverId],
+      );
+      const row = wallet.rows[0] as { wallet_id: string; seq: string; balance: string };
+      await client.query(`INSERT INTO app.wallet_holds (hold_id, wallet_id, purpose, amount_vnd, status, commission_assignment_id, created_at, updated_at, resolved_at) VALUES ($1::uuid, $2::uuid, 'COMMISSION', 1000, 'CAPTURED', $3::uuid, $4::timestamptz, $4::timestamptz, $4::timestamptz)`, [randomUUID(), row.wallet_id, assignmentId, at]);
+      await client.query(
+        `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, commission_assignment_id, created_at)
+         VALUES ($1::uuid, $2::uuid, $3::int + 1, 'COMMISSION_DEBIT', -1000, $4::bigint, $5::uuid, $6::timestamptz)`,
+        [randomUUID(), row.wallet_id, row.seq, row.balance, assignmentId, at],
+      );
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      for (const table of tables) await client.query(`ALTER TABLE app.${table} ENABLE TRIGGER USER`);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  function afterLedgerRead(write: () => Promise<void>): { fired: () => boolean; restore: () => void } {
+    const transactions = admin.running.app.get(TransactionManager, { strict: false });
+    const run = transactions.withTransaction.bind(transactions);
+    let fired = false;
+    const spy = jest.spyOn(transactions, 'withTransaction').mockImplementation((work) =>
+      run((context) =>
+        work({
+          isActive: true,
+          query: async (text: string, values?: readonly unknown[]) => {
+            const result = await context.query(text, values);
+            if (!fired && text.includes('app.wallet_ledger_entries')) {
+              fired = true;
+              await write();
+            }
+            return result;
+          },
+        } as TransactionContext),
+      ),
+    );
+    return { fired: () => fired, restore: () => spy.mockRestore() };
   }
 
   async function bulkLedger(driverId: string, count: number, offsetMs = 4 * 3_600_000): Promise<void> {
@@ -214,8 +270,28 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     await seedWallet(driverB, 90_000);
   });
 
+  async function purgeCommissions(): Promise<void> {
+    const mine = 'SELECT a.assignment_id FROM app.delivery_assignments a JOIN app.deliveries d ON d.delivery_id = a.delivery_id WHERE d.shop_id = ANY($1::uuid[])';
+    const tables = ['wallet_ledger_entries', 'wallet_holds'];
+    const client = await admin.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const table of tables) await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
+      for (const table of tables) await client.query(`DELETE FROM app.${table} WHERE commission_assignment_id IN (${mine})`, [shopIds]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      for (const table of tables) await client.query(`ALTER TABLE app.${table} ENABLE TRIGGER USER`);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   afterAll(async () => {
     try {
+      await purgeCommissions();
       await purgeDeliveriesOfShops(admin.pool, shopIds);
       const client = await admin.pool.connect();
       try {
@@ -346,7 +422,6 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     const narrowed = await create(base({ kind: 'shops', shop_id: shopA }), aggregateKey);
     expect([narrowed.status, adminErrorCode(narrowed)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
     expect(await jobs()).toBe(before + 3);
-    await purgeExportJobs(admin.pool, [full.userId]);
     await runAll();
 
     const parallel = await Promise.all([create(base({ kind: 'shops', shop_id: shopA })), create(base({ kind: 'shops', shop_id: shopB })), create(base({ kind: 'shops', shop_id: shopA }), key)]);
@@ -361,7 +436,7 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     expect(twinIds[0]).toBe(twinIds[1]);
     expect((await admin.pool.query('SELECT 1 FROM app.report_export_jobs WHERE job_id = $1::uuid', [twinIds[0]])).rowCount).toBe(1);
     await runAll();
-    for (const id of [ids[0], ids[1], twinIds[0]]) {
+    for (const id of [...ids, ...twinIds]) {
       const state = await admin.pool.query<{ state: string }>('SELECT state FROM app.report_export_jobs WHERE job_id = $1::uuid', [id]);
       expect(state.rows[0]?.state).toBe('DONE');
     }
@@ -450,8 +525,9 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     const userId = await newUser();
     const driverC = await createDriverFor(admin.pool, userId, { status: 'ACTIVE' });
     await seedAssignment(driverC, shopA, `DC${tag}`, 9_000);
+    await seedAssignment(driverC, shopA, `DD${tag}`, 9_000);
     await seedWallet(driverC, 1);
-    await bulkLedger(driverC, 19_998);
+    await bulkLedger(driverC, 19_997);
     const exact = await finish(base({ kind: 'shippers', driver_id: driverC }));
     expect([exact.job.state, exact.job.error_code, exact.job.row_count]).toEqual(['DONE', null, 20_000]);
     expect(rowsLine(exact.text)).toBe(20_000);
@@ -463,7 +539,6 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
 
   it('totals come from the rows that were read: a write that commits between the reads changes neither the summary nor the row count', async () => {
     const accounts = admin.running.app.get(AccountReportReader, { strict: false });
-    const wallets = admin.running.app.get(WalletReportReader, { strict: false });
     const shopRead = accounts.shopOrders.bind(accounts);
     const shopSpy = jest.spyOn(accounts, 'shopOrders').mockImplementation(async (...args) => {
       const rows = await shopRead(...args);
@@ -479,19 +554,42 @@ describe('Account-scoped report exports (one shop or one shipper)', () => {
     } finally {
       shopSpy.mockRestore();
     }
-    const ledgerRead = wallets.driverLedger.bind(wallets);
-    const ledgerSpy = jest.spyOn(wallets, 'driverLedger').mockImplementation(async (...args) => {
-      const rows = await ledgerRead(...args);
-      await bulkLedger(driverB, 1, 6 * 3_600_000);
-      return rows;
-    });
+    const hook = afterLedgerRead(() => bulkLedger(driverB, 1, 6 * 3_600_000));
     try {
       const shipper = await finish(base({ kind: 'shippers', driver_id: driverB }));
       expect(shipper.job.state).toBe('DONE');
       expect(shipper.text).toMatch(/Điều chỉnh \(ròng\),90000\b/);
       expect(rowsLine(shipper.text)).toBe(shipper.job.row_count);
+      expect(hook.fired()).toBe(true);
     } finally {
-      ledgerSpy.mockRestore();
+      hook.restore();
     }
+  });
+
+  it('a trip completed with its commission right after the ledger was read cannot split the file; trips go by acceptance date, the ledger by booking date', async () => {
+    const driverD = await createDriverFor(admin.pool, await newUser(), { status: 'ACTIVE' });
+    await seedWallet(driverD, 50_000);
+    const later = await seedAssignment(driverD, shopA, `DL${tag}`, 7_000);
+    await completeWithCommission(driverD, later, dayStart(day) + 3 * DAY);
+    const racing = await seedAssignment(driverD, shopA, `DR${tag}`, 8_000, 'ACTIVE');
+    const line = (text: string, code: string): string[] => (text.split(/\r?\n/).find((row) => row.startsWith(`${code},`)) ?? '').split(',').slice(3);
+    const debits = (text: string): number => text.split(/\r?\n/).filter((row) => row.includes(',Phí nền tảng,-1000,')).length;
+
+    const hook = afterLedgerRead(() => completeWithCommission(driverD, racing, dayStart(day) + 6 * 3_600_000));
+    try {
+      const during = await finish(base({ kind: 'shippers', driver_id: driverD }));
+      expect([during.job.state, during.job.error_code, hook.fired()]).toEqual(['DONE', null, true]);
+      expect(line(during.text, `DR${tag}`)).toEqual(['ACTIVE', '8000', '']);
+      expect(line(during.text, `DL${tag}`)).toEqual(['COMPLETED', '7000', '1000']);
+      expect(debits(during.text)).toBe(0);
+      expect(during.text).toMatch(/Phí nền tảng đã thu \(sổ cái trong kỳ\),0\b/);
+    } finally {
+      hook.restore();
+    }
+
+    const after = await finish(base({ kind: 'shippers', driver_id: driverD }));
+    expect(line(after.text, `DR${tag}`)).toEqual(['COMPLETED', '8000', '1000']);
+    expect(debits(after.text)).toBe(1);
+    expect(after.text).toMatch(/Phí nền tảng đã thu \(sổ cái trong kỳ\),1000\b/);
   });
 });
