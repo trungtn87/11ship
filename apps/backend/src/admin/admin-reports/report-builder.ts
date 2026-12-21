@@ -8,9 +8,9 @@ import { OrderReportReader } from '../../orders-delivery/orders/order-report-rea
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
 import { AppError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { DriverLedgerLine, DriverLedgerSums, WalletReportReader } from '../../finance/wallet/wallet-report-reader';
+import { DriverLedgerLine, DriverLedgerSums, DriverTripLine, WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
-import { AccountReportReader, ShipperAssignmentLine, ShipperTotals, ShopOrderLine, ShopOrderTotals } from './account-report-reader';
+import { AccountReportReader, ShipperTotals, ShopOrderLine, ShopOrderTotals } from './account-report-reader';
 
 export const REPORT_KINDS = ['deliveries', 'shops', 'shippers', 'quality', 'money'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
@@ -76,7 +76,7 @@ const shopTotalsOf = (orders: readonly ShopOrderLine[]): ShopOrderTotals => ({
   platformFeeVnd: orders.reduce((sum, o) => sum + (o.platformFeeVnd ?? 0), 0),
 });
 
-const shipperTotalsOf = (lines: readonly ShipperAssignmentLine[]): ShipperTotals => ({
+const shipperTotalsOf = (lines: readonly DriverTripLine[]): ShipperTotals => ({
   accepted: lines.length,
   completed: lines.filter((l) => l.status === 'COMPLETED').length,
   completedFeeVnd: lines.reduce((sum, l) => sum + (l.status === 'COMPLETED' ? (l.feeVnd ?? 0) : 0), 0),
@@ -301,11 +301,9 @@ export class ReportBuilder {
     if (identity === undefined) {
       throw new AppError('DRIVER_NOT_FOUND');
     }
-    const lines = await this.accounts.shipperAssignments(context, driverId, period.fromMs, period.toMs, limit + 1);
-    const ledger = await this.wallets.driverLedger(context, driverId, period.fromMs, period.toMs, limit + 1);
+    const { trips: lines, ledger } = await this.wallets.driverStatement(context, driverId, period.fromMs, period.toMs, limit + 1);
     const totals = lines.length <= limit ? shipperTotalsOf(lines) : await this.accounts.shipperTotals(context, driverId, period.fromMs, period.toMs);
     const sums = ledger.length <= limit ? ledgerSumsOf(ledger) : await this.wallets.driverLedgerSums(context, driverId, period.fromMs, period.toMs);
-    const commissions = await this.wallets.commissionDebits(context, lines.slice(0, limit).map((line) => line.assignmentId));
     return {
       kind: 'shippers',
       title: `${REPORT_TITLE.shippers}: ${identity.shipperCode}`,
@@ -329,7 +327,7 @@ export class ReportBuilder {
         { key: 'fee', label: 'Phí ship', format: 'vnd' },
         { key: 'commission', label: 'Phí nền tảng đã thu', format: 'vnd' },
       ],
-      rows: lines.slice(0, limit).map((l) => ({ cells: [l.deliveryCode, l.acceptedAt, l.endedAt, l.status, l.feeVnd, commissions.get(l.assignmentId) ?? null] })),
+      rows: lines.slice(0, limit).map((l) => ({ cells: [l.deliveryCode, l.acceptedAt, l.endedAt, l.status, l.feeVnd, l.commissionVnd] })),
       extra: {
         title: 'Sổ cái phí dịch vụ (nạp, hoàn, phí nền tảng, điều chỉnh)',
         columns: [

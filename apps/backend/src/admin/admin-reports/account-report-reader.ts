@@ -45,15 +45,6 @@ export interface ShopSettlementLine {
   readonly settledAt: string;
 }
 
-export interface ShipperAssignmentLine {
-  readonly assignmentId: string;
-  readonly deliveryCode: string;
-  readonly acceptedAt: string;
-  readonly endedAt: string | null;
-  readonly status: string;
-  readonly feeVnd: number | null;
-}
-
 export interface ShipperTotals {
   readonly accepted: number;
   readonly completed: number;
@@ -104,18 +95,6 @@ export class AccountReportReader {
       [shopId, fromMs, toMs, limit],
     );
     return result.rows.map((row) => ({ month: row.month as string, accruedVnd: whole(row.accrued), arrearsInVnd: whole(row.arrears_in), fromMainVnd: whole(row.from_main), fromPromoVnd: whole(row.from_promo), arrearsOutVnd: whole(row.arrears_out), settledAt: row.settled as string }));
-  }
-
-  async shipperAssignments(context: TransactionContext, driverId: string, fromMs: number, toMs: number, limit: number): Promise<ShipperAssignmentLine[]> {
-    const result = await context.query<Record<string, string | null>>(
-      `SELECT a.assignment_id::text AS assignment_id, d.code, ${inVn('a.accepted_at')} AS accepted, ${inVn('a.ended_at')} AS ended, a.status, d.fee_vnd::text AS fee
-         FROM app.delivery_assignments a
-         JOIN app.deliveries d ON d.delivery_id = a.delivery_id
-        WHERE a.driver_id = $1::uuid AND ${between('a.accepted_at', '$2', '$3')}
-        ORDER BY a.accepted_at, a.assignment_id LIMIT $4::int`,
-      [driverId, fromMs, toMs, limit],
-    );
-    return result.rows.map((row) => ({ assignmentId: row.assignment_id as string, deliveryCode: row.code as string, acceptedAt: row.accepted as string, endedAt: row.ended, status: row.status as string, feeVnd: nullable(row.fee) }));
   }
 
   async shipperTotals(context: TransactionContext, driverId: string, fromMs: number, toMs: number): Promise<ShipperTotals> {
