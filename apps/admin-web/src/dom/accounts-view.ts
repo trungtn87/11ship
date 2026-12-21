@@ -131,8 +131,10 @@ export class UsersView {
     this.#role.addEventListener('change', emit);
     this.#status.addEventListener('change', emit);
     this.#refresh.addEventListener('click', () => this.#hooks.refresh());
-    const toolbar = h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#role, this.#status, this.#refresh);
-    root.replaceChildren(h('section', { class: 'content content-wide', 'aria-labelledby': 'users-title' }, pageHead('Người dùng', 'Quản lý tài khoản khách hàng, chủ quán và shipper', 'users-title'), toolbar, this.#hint, this.#results));
+    const toolbar = h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#role, this.#status);
+    this.#refresh.setAttribute('aria-label', 'Làm mới');
+    const layout = h('label', { class: 'user-layout' }, h('input', { type: 'checkbox' }), 'Xem dạng bảng');
+    root.replaceChildren(h('section', { class: 'content content-wide', 'aria-labelledby': 'users-title' }, pageHead('Người dùng', 'Quản lý tài khoản khách hàng, chủ quán và shipper', 'users-title', this.#refresh), h('div', { class: 'user-list' }, toolbar, layout, this.#hint, this.#results)));
   }
 
   #read(): UserFilter {
@@ -177,18 +179,27 @@ export class UsersView {
         return tableCard(caption, columns, { panel: failurePanel(state.failure, { retry: () => this.#hooks.retry(), login: () => this.#hooks.login(), home: () => this.#hooks.home() }, state.retryAfterSec) });
       case 'rows': {
         const card = tableCard(caption, columns, { rows: state.rows.map((row) => this.#row(row)) });
+        const cards = h('ul', { class: 'user-cards', 'aria-label': caption }, ...state.rows.map((row) => this.#card(row)));
+        const count = h('p', { class: 'user-count', role: 'status' }, `Đang hiển thị ${state.rows.length.toLocaleString('vi-VN')} tài khoản`);
         if (state.nextCursor === null) {
-          return card;
+          return h('div', {}, card, cards, count);
         }
         const more = secondary(state.loadingMore === true ? 'Đang tải…' : 'Tải thêm');
         more.disabled = state.loadingMore === true || !this.#hooks.wired;
         more.addEventListener('click', () => this.#hooks.loadMore());
-        return h('div', {}, card, h('div', { class: 'more' }, more));
+        return h('div', {}, card, cards, count, h('div', { class: 'more' }, more));
       }
     }
   }
 
-  #row(row: UserRow): HTMLElement {
+  #identity(row: UserRow): HTMLElement {
+    const parts = row.fullName?.trim().split(/\s+/) ?? [];
+    const initials = parts.filter((_, index) => index === 0 || index === parts.length - 1).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase('vi');
+    const avatar = h('span', { class: 'user-initials', 'aria-hidden': 'true' }, initials || icon('user', 18));
+    return h('span', { class: 'user-identity' }, avatar, h('span', { title: row.fullName ?? 'Chưa có tên' }, row.fullName ?? 'Chưa có tên'));
+  }
+
+  #open(row: UserRow): HTMLElement {
     const open = h('a', { href: formatRoute({ name: 'user', id: row.id }), class: 'table-link', 'aria-label': `Xem ${row.fullName ?? row.phoneMasked}` }, 'Xem');
     open.addEventListener('click', (event) => {
       if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -196,15 +207,27 @@ export class UsersView {
         this.#hooks.open(row.id);
       }
     });
+    return open;
+  }
+
+  #card(row: UserRow): HTMLElement {
+    return h('li', {},
+      h('div', { class: 'user-card-head' }, this.#identity(row), statusBadge(row.status, USER_STATUS_LABEL[row.status])),
+      h('div', { class: 'user-card-info' }, row.phoneMasked, roleChips(row.roles)),
+      h('div', { class: 'user-card-foot' }, `Ngày tạo ${formatDateVn(row.createdAt)}`, this.#open(row)),
+    );
+  }
+
+  #row(row: UserRow): HTMLElement {
     return h(
       'tr',
       {},
-      cell('Họ tên', row.fullName === null ? h('span', { class: 'muted' }, 'Chưa có tên') : row.fullName),
+      cell('Họ tên', this.#identity(row)),
       cell('Số điện thoại', row.phoneMasked),
       cell('Vai trò', roleChips(row.roles)),
       cell('Trạng thái', statusBadge(row.status, USER_STATUS_LABEL[row.status])),
       cell('Ngày tạo', formatDateVn(row.createdAt)),
-      h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, open),
+      h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, this.#open(row)),
     );
   }
 }

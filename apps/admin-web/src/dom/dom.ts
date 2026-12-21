@@ -61,12 +61,11 @@ export function authPage(card: HTMLElement): HTMLElement {
   const aside = h(
     'aside',
     { class: 'auth-aside', 'aria-label': 'Khu vực quản trị' },
-    h('span', { class: 'auth-tile' }, h('img', { class: 'auth-logo', src: '/logo-11-ui.png', alt: '11' })),
+    h('div', { class: 'auth-brand' }, h('span', { class: 'auth-tile' }, h('img', { class: 'auth-logo', src: '/logo-11-ui.png', alt: '' })), '11 Admin'),
     h(
       'div',
       { class: 'auth-intro' },
-      h('span', { class: 'auth-badge' }, 'ADMIN'),
-      h('p', { class: 'auth-title' }, 'Quản trị hệ sinh thái 11'),
+      h('p', { class: 'auth-title' }, 'Quản trị ', h('span', {}, 'hệ sinh thái ', h('strong', {}, '11'))),
       h('p', { class: 'auth-text' }, 'Khu vực dành riêng cho quản trị viên. Không dành cho khách hàng, chủ quán hay shipper.'),
     ),
     h('p', { class: 'auth-slogan' }, '11 — Cần là có'),
@@ -112,6 +111,40 @@ export function field(label: string, id: string, input: HTMLInputElement, extra?
 
 export function primary(label: string, type: 'submit' | 'button' = 'submit'): HTMLButtonElement {
   return h('button', { type, class: 'btn btn-primary' }, label);
+}
+
+const drawerTriggers = new WeakMap<HTMLElement, HTMLElement>();
+
+export function renderDrawer(drawer: HTMLElement, ...content: HTMLElement[]): void {
+  const trigger = document.activeElement;
+  if (trigger instanceof HTMLElement && trigger.matches('.table-action')) {
+    drawerTriggers.set(drawer, trigger);
+  }
+  drawer.replaceChildren(...content);
+  drawer.tabIndex = -1;
+  drawer.focus({ preventScroll: true });
+  drawer.scrollIntoView({ block: 'start' });
+}
+
+export function closeDrawer(drawer: HTMLElement): void {
+  drawer.hidden = true;
+  drawer.replaceChildren();
+  drawerTriggers.get(drawer)?.focus();
+  drawerTriggers.delete(drawer);
+}
+
+export function advancedFilters(...fields: (HTMLInputElement | HTMLSelectElement)[]): HTMLElement {
+  const summary = h('summary');
+  const update = (): number => {
+    const count = fields.filter((field) => field.value.trim() !== '' && field.value !== 'ALL').length;
+    summary.textContent = count === 0 ? 'Bộ lọc nâng cao' : `Bộ lọc nâng cao (${String(count)})`;
+    return count;
+  };
+  const expanded = update() > 0 || !window.matchMedia?.('(max-width: 760px)').matches;
+  const panel = h('details', { class: 'advanced-filters', open: expanded }, summary, h('div', { class: 'toolbar toolbar-filters' }, ...fields));
+  panel.addEventListener('input', update);
+  panel.addEventListener('change', update);
+  return panel;
 }
 
 export function secondary(label: string): HTMLButtonElement {

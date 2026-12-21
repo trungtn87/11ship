@@ -18,7 +18,7 @@ import {
 } from '../core/orders.js';
 import { OrderChatSource } from '../core/order-chat.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
+import { closeDrawer, formatDateTime, h, message, primary, renderDrawer, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
 import { OrderChatPanel } from './order-chat-panel.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
@@ -250,11 +250,11 @@ export class OrderListView {
       return;
     }
     if (read.kind === 'not-wired') {
-      this.#drawer.replaceChildren(notWiredPanel(read.reason));
+      renderDrawer(this.#drawer, this.#closeBar('Đơn hàng'), notWiredPanel(read.reason));
       return;
     }
     if (read.kind === 'not-found') {
-      this.#drawer.replaceChildren(this.#closeBar('Đơn hàng'), emptyPanel('Không tìm thấy', 'Đơn này không còn hoặc bạn không có quyền xem.'));
+      renderDrawer(this.#drawer, this.#closeBar('Đơn hàng'), emptyPanel('Không tìm thấy', 'Đơn này không còn hoặc bạn không có quyền xem.'));
       return;
     }
     if (read.kind === 'failed') {
@@ -263,11 +263,10 @@ export class OrderListView {
       } else if (read.failure === 'forbidden') {
         this.host.onForbidden();
       }
-      this.#drawer.replaceChildren(this.#closeBar('Đơn hàng'), failurePanel(read.failure, { retry: () => void this.open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
+      renderDrawer(this.#drawer, this.#closeBar('Đơn hàng'), failurePanel(read.failure, { retry: () => void this.open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
       return;
     }
-    this.#drawer.replaceChildren(...this.#detail(read.order, note));
-    this.#drawer.focus();
+    renderDrawer(this.#drawer, ...this.#detail(read.order, note));
     this.#chat?.start();
   }
 
@@ -277,8 +276,7 @@ export class OrderListView {
     close.addEventListener('click', () => {
       this.#openId = undefined;
       this.#dropChat();
-      this.#drawer.hidden = true;
-      this.#drawer.replaceChildren();
+      closeDrawer(this.#drawer);
     });
     return h('header', { class: 'drawer-head' }, h('h2', { class: 'subtitle' }, title), close);
   }

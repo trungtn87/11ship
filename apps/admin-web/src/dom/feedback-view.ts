@@ -30,7 +30,7 @@ import {
 } from '../core/feedback.js';
 import { formatVnd } from '../core/deliveries.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
+import { closeDrawer, advancedFilters, formatDateTime, h, message, primary, renderDrawer, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
@@ -129,8 +129,7 @@ abstract class Page {
     close.classList.add('btn-inline');
     close.addEventListener('click', () => {
       this.openId = undefined;
-      this.drawer.hidden = true;
-      this.drawer.replaceChildren();
+      closeDrawer(this.drawer);
     });
     return h('header', { class: 'drawer-head' }, h('h2', { class: 'subtitle' }, title), close);
   }
@@ -267,7 +266,7 @@ export class ReviewListView extends Page {
         h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'review-title' }, 'Đánh giá'), h('p', { class: 'lead lead-last' }, 'Đánh giá của khách và quán. Admin chỉ ẩn hoặc khôi phục khi có lý do và nhật ký; bản gốc luôn được giữ, sao và nhận xét không bao giờ bị sửa. Đánh giá đã ẩn không tính vào điểm.'))),
         this.counters,
         h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#kind, this.#stars, this.#visibility, refresh),
-        h('div', { class: 'toolbar toolbar-filters' }, this.#from, this.#to, this.#shop, this.#shipper),
+        advancedFilters(this.#from, this.#to, this.#shop, this.#shipper),
         this.results,
         this.drawer,
       ),
@@ -340,14 +339,13 @@ export class ReviewListView extends Page {
       return;
     }
     if (read.kind === 'not-wired') {
-      this.drawer.replaceChildren(notWiredPanel(read.reason));
+      renderDrawer(this.drawer, this.closeBar('Đánh giá'), notWiredPanel(read.reason));
     } else if (read.kind === 'not-found') {
-      this.drawer.replaceChildren(this.closeBar('Đánh giá'), emptyPanel('Không tìm thấy', 'Đánh giá này không còn hoặc bạn không có quyền xem.'));
+      renderDrawer(this.drawer, this.closeBar('Đánh giá'), emptyPanel('Không tìm thấy', 'Đánh giá này không còn hoặc bạn không có quyền xem.'));
     } else if (read.kind === 'failed') {
-      this.drawer.replaceChildren(this.closeBar('Đánh giá'), this.fail(read, () => void this.#open(id)));
+      renderDrawer(this.drawer, this.closeBar('Đánh giá'), this.fail(read, () => void this.#open(id)));
     } else {
-      this.drawer.replaceChildren(...this.#detail(read.review, note));
-      this.drawer.focus();
+      renderDrawer(this.drawer, ...this.#detail(read.review, note));
     }
   }
 
@@ -505,7 +503,7 @@ export class ComplaintListView extends Page {
         h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'complaint-title' }, 'Phản ánh'), h('p', { class: 'lead lead-last' }, 'Tiếp nhận, xác minh và kết luận phản ánh của khách, quán và shipper. Phản ánh không tự đổi kết quả giao, hoàn phí nền tảng hay bồi thường; điều chỉnh tài chính cần quyền riêng.'))),
         this.counters,
         h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#status, this.#category, this.#assignee, refresh),
-        h('div', { class: 'toolbar toolbar-filters' }, this.#role, this.#from, this.#to, this.#shop, this.#shipper),
+        advancedFilters(this.#role, this.#from, this.#to, this.#shop, this.#shipper),
         this.results,
         this.drawer,
       ),
@@ -590,14 +588,13 @@ export class ComplaintListView extends Page {
       return;
     }
     if (read.kind === 'not-wired') {
-      this.drawer.replaceChildren(notWiredPanel(read.reason));
+      renderDrawer(this.drawer, this.closeBar('Phản ánh'), notWiredPanel(read.reason));
     } else if (read.kind === 'not-found') {
-      this.drawer.replaceChildren(this.closeBar('Phản ánh'), emptyPanel('Không tìm thấy', 'Hồ sơ này không còn hoặc bạn không có quyền xem.'));
+      renderDrawer(this.drawer, this.closeBar('Phản ánh'), emptyPanel('Không tìm thấy', 'Hồ sơ này không còn hoặc bạn không có quyền xem.'));
     } else if (read.kind === 'failed') {
-      this.drawer.replaceChildren(this.closeBar('Phản ánh'), this.fail(read, () => void this.#open(id)));
+      renderDrawer(this.drawer, this.closeBar('Phản ánh'), this.fail(read, () => void this.#open(id)));
     } else {
-      this.drawer.replaceChildren(...this.#detail(read.complaint, note));
-      this.drawer.focus();
+      renderDrawer(this.drawer, ...this.#detail(read.complaint, note));
     }
   }
 
