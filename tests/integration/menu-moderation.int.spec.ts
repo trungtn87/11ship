@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { foldTerm } from '../../apps/backend/src/merchants/menu/menu-moderation-policy';
 import { MenuImageJanitor } from '../../apps/backend/src/merchants/menu/menu-image-janitor';
+import { ShopActivation } from '../../apps/backend/src/merchants/shop-setup/shop-activation';
 import { SHOP_ACTIVATED_EVENT_TYPE, SHOP_SETUP_AUDIT_ACTIONS } from '../../apps/backend/src/merchants/shop-setup/shop-setup-constants';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, count, createAdminMember, enrollAndLogin, sessionCookies, SessionLogin, startAdminApp, SystemAccount } from './support/admin-fixtures';
 import { eventually } from './support/async-helpers';
@@ -496,10 +497,12 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     const who = await freshOwner();
     const a = await createFor(who, 'Ốc rượu một');
     const b = await createFor(who, 'Ốc rượu hai');
+    const first = await catalogAdmin(true);
+    const second = await catalogAdmin(true);
     const limit = (await visibleCount(who.shopId)) + 1;
     await limitTo(limit);
     try {
-      const statuses = await raceBehindPolicy(() => approveItem(a), () => approveItem(b));
+      const statuses = await raceBehindPolicy(() => approveAs(first, a, randomUUID()), () => approveAs(second, b, randomUUID()));
       expect(statuses).toEqual([200, 409]);
       expect(await visibleCount(who.shopId)).toBe(limit);
       expect((await auditCount(String(a.item_id))) + (await auditCount(String(b.item_id)))).toBe(1);
@@ -737,6 +740,69 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
       expect((await adminPost(`/menu-moderation/items/${String(item.item_id)}/${action}`, body, key)).status).toBe(200);
       expect(await activationState(who.shopId)).toEqual(expected);
     }
+  });
+
+  it.each(['approve', 'reject'] as const)('Admin %s: lặp đúng phiên bản trước quyết định nhận changed:false, món đã đổi tiếp thì mọi phiên bản đều 409 và không ghi gì thêm', async (action) => {
+    await setSwitch(true);
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const pending = await createFor(who, `Ốc rượu lặp ${action}`);
+    const itemId = String(pending.item_id);
+    const version = Number(pending.version);
+    const send = (expectedVersion: number, key: string = randomUUID()): Promise<AdminResponse> =>
+      adminPost(`/menu-moderation/items/${itemId}/${action}`, { expected_version: expectedVersion, ...(action === 'reject' ? { reason: 'Không phù hợp' } : {}) }, key);
+
+    expect(adminData(await send(version))).toMatchObject({ changed: true, version: version + 1 });
+    const repeated = await send(version);
+    expect(repeated.status).toBe(200);
+    expect(adminData(repeated)).toMatchObject({ changed: false, version: version + 1 });
+    const ahead = await send(version + 1);
+    expect([ahead.status, adminErrorCode(ahead)]).toEqual([409, 'VERSION_CONFLICT']);
+
+    const repriced = await updateItem(owners, who.token, itemId, { ...dish(`Ốc rượu lặp ${action}`, { price_vnd: 66000 }), expected_version: version + 1 });
+    expect(dataOf(repriced).item).toMatchObject({ version: version + 2, price_vnd: 66000 });
+    const audits = await auditCount(itemId);
+    const events = await eventCount(itemId);
+    const reconcile = jest.spyOn(admin.running.app.get(ShopActivation, { strict: false }), 'reconcile');
+    try {
+      for (const stale of [version, version + 1, version + 2]) {
+        const late = await send(stale);
+        expect([stale, late.status, adminErrorCode(late)]).toEqual([stale, 409, 'VERSION_CONFLICT']);
+      }
+      expect(reconcile).not.toHaveBeenCalled();
+    } finally {
+      reconcile.mockRestore();
+    }
+    expect(await auditCount(itemId)).toBe(audits);
+    expect(await eventCount(itemId)).toBe(events);
+  });
+
+  it('chỉ lượt duyệt có thay đổi mới gọi đánh giá kích hoạt quán đúng một lần; từ chối, changed:false và chạy lại cùng khoá không gọi', async () => {
+    await setSwitch(true);
+    await addTerm('WATCH', 'rượu');
+    const who = await freshOwner();
+    const shown = await createFor(who, 'Ốc rượu gọi hiện');
+    const hiddenCreated = await createFor(who, 'Ốc rượu gọi ẩn');
+    const hidden = dataOf(await itemAction(owners, who.token, String(hiddenCreated.item_id), 'hide', Number(hiddenCreated.version))).item as Record<string, unknown>;
+    const refused = await createFor(who, 'Ốc rượu gọi từ chối');
+    const reconcile = jest.spyOn(admin.running.app.get(ShopActivation, { strict: false }), 'reconcile');
+    const calls = async (send: () => Promise<AdminResponse>): Promise<unknown[][]> => {
+      reconcile.mockClear();
+      expect((await send()).status).toBe(200);
+      return reconcile.mock.calls.map((call) => [call[1], call[3]]);
+    };
+    try {
+      const key = randomUUID();
+      expect(await calls(() => approveItem(shown, key))).toEqual([[who.shopId, 'menu_change']]);
+      expect(await calls(() => approveItem(shown, key))).toEqual([]);
+      expect(await calls(() => approveItem(shown))).toEqual([]);
+      expect(await calls(() => approveItem(hidden))).toEqual([[who.shopId, 'menu_change']]);
+      expect(await calls(() => adminPost(`/menu-moderation/items/${String(refused.item_id)}/reject`, { expected_version: Number(refused.version), reason: 'Không phù hợp' }))).toEqual([]);
+    } finally {
+      reconcile.mockRestore();
+    }
+    expect((await itemRow(String(hidden.item_id))).status).toBe('HIDDEN');
+    expect((await itemRow(String(shown.item_id))).status).toBe('VISIBLE');
   });
 
   it('quản lý từ khoá: thêm trùng không tạo thêm, xoá có audit, chưa đăng nhập bị chặn', async () => {

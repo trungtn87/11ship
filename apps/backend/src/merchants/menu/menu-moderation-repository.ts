@@ -138,6 +138,14 @@ export class MenuModerationRepository {
     return result.rows[0] === undefined ? undefined : toRevision(result.rows[0]);
   }
 
+  async decisionVersion(context: TransactionContext, action: string, itemId: string, revisionId: string): Promise<number | undefined> {
+    const result = await context.query<{ version: string }>(
+      `SELECT resource_version::text AS version FROM app.audit_logs WHERE resource_id = $1 AND action = $2 AND metadata->>'revision_id' = $3`,
+      [itemId, action, revisionId],
+    );
+    return result.rows[0] === undefined ? undefined : toSafeInteger(result.rows[0].version);
+  }
+
   async supersedePending(context: TransactionContext, itemId: string): Promise<void> {
     await context.query(
       `UPDATE app.menu_item_revisions SET review_state = 'SUPERSEDED' WHERE item_id = $1::uuid AND review_state = 'PENDING_REVIEW'`,

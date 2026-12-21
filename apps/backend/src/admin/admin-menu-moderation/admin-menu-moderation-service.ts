@@ -127,7 +127,8 @@ export class AdminMenuModerationService {
       if (pending === undefined) {
         const latest = await this.moderation.latestRevision(context, itemId);
         if (latest !== undefined && latest.reviewerType === 'ADMIN' && latest.reviewState === (action === 'approve' ? 'APPROVED' : 'REJECTED')) {
-          if (item.version !== body.expectedVersion + 1) {
+          const decidedVersion = await this.moderation.decisionVersion(context, operation, itemId, latest.revisionId);
+          if (decidedVersion !== body.expectedVersion + 1 || item.version !== decidedVersion) {
             throw new AppError('VERSION_CONFLICT');
           }
           return { status: 200, replayGuard: guardOf(known.userId), payload: itemView(item, false) };
