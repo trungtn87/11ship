@@ -18,18 +18,19 @@ Các trang chính gồm `/`, `/food/`, `/ship/`, `/ho-tro/`, `/dieu-khoan/`, `/c
 |---|---|
 | `siteUrl` | Origin dùng cho canonical, sitemap và ảnh chia sẻ |
 | `publish` | Chế độ mặc định. `LANDING_PUBLISH=0` hoặc `--preview` chọn bản riêng tư. `--production` chọn bản production |
-| `playFoodUrl`, `playShipUrl`, `appStoreFoodUrl`, `appStoreShipUrl` | Link cửa hàng đã xác minh. Để trống nếu chưa xác minh được |
+| `playFoodUrl`, `playShipUrl`, `appStoreFoodUrl`, `appStoreShipUrl` | Link cửa hàng đã xác minh. Để trống thì nút hiện "Sắp ra mắt". Hiện để trống cả bốn cho tới khi Google Play duyệt (Owner 21/12/2026) |
 | `contactEmail`, `contactPhone` | Kênh liên hệ hiện trên trang Hỗ trợ |
 | `companyName`, `companyAddress`, `legalRepresentative`, `taxCode`, `businessLicenseNo`, `issuedDate`, `issuedPlace` | Thông tin chủ quản hiện ở footer mọi trang. Hotline và email dùng `contactPhone`, `contactEmail` |
+| `contentManager` | Người chịu trách nhiệm quản lý nội dung, hiện ở footer và trang Quy chế hoạt động |
 | `moitCertificateEnabled`, `moitCertificateUrl` | Biểu tượng "Đã thông báo Bộ Công Thương" ở footer. Mặc định tắt |
 
 Chỉnh trang trong `src/pages.mjs`, hình ảnh trong `src/img/`, giao diện trong `src/site.css`. Các logo, font và màu chuẩn nằm trong `assets/`.
 
-Nội dung 7 trang chính sách nằm trong `src/policies.mjs`, soạn theo `terms-20261216-v4` và `privacy-20261216-v4` của 11Ship. Các trang này không tự đổi theo Điều khoản, cần sửa tay khi Điều khoản đổi. Chỗ chưa chốt ghi `[Đang cập nhật]`. Trang ưu tiên hiển thị mô tả cách 11Food sắp xếp quán và món, cần sửa khi app đổi cách sắp xếp.
+Nội dung 7 trang chính sách nằm trong `src/policies.mjs`, soạn theo `terms-20261216-v4` và `privacy-20261216-v4` của 11Ship. Các trang này không tự đổi theo Điều khoản, cần sửa tay khi Điều khoản đổi. Chỗ chưa chốt ghi `[Đang cập nhật]`, build in cảnh báo liệt kê các chỗ đó. Dòng "Cập nhật ngày" trên các trang chính sách lấy `updatedAt` của `terms-content.json`. Trang ưu tiên hiển thị mô tả cách 11Food sắp xếp quán và món, cần sửa khi app đổi cách sắp xếp.
 
 ## Điền mã số thuế, ngày cấp, nơi cấp
 
-Trong `site.config.json`, thay `[Đang cập nhật]` ở `taxCode`, `issuedDate`, `issuedPlace` (và `businessLicenseNo`, `legalRepresentative` nếu đã có) bằng thông tin đúng trên giấy đăng ký. Để chuỗi rỗng thì dòng đó bị ẩn ở footer. Sau đó chạy `npm run landing:build`.
+Trong `site.config.json`, thay `[Đang cập nhật]` ở `taxCode`, `issuedDate`, `issuedPlace` (và `businessLicenseNo`, `legalRepresentative`, `contentManager` nếu đã có) bằng thông tin đúng trên giấy đăng ký. Để chuỗi rỗng thì dòng đó bị ẩn ở footer. Sau đó chạy `npm run landing:build`.
 
 ## Đổi Điều khoản hoặc Quyền riêng tư
 
@@ -47,8 +48,8 @@ Mỗi file có `version`, `updatedAt` và `sections` (mỗi mục có `id`, `tit
 ## Bật biểu tượng Bộ Công Thương
 
 1. Tải ảnh biểu tượng chính thức từ tài khoản tại online.gov.vn và lưu thành `src/img/moit-da-thong-bao.png`.
-2. Trong `site.config.json`, đặt `moitCertificateUrl` là link hồ sơ trên online.gov.vn (bắt đầu bằng `https://`) và `moitCertificateEnabled` là `true`.
-3. Chạy `npm run landing:build`. Build báo lỗi nếu thiếu ảnh hoặc link.
+2. Trong `site.config.json`, đặt `moitCertificateUrl` là link hồ sơ dạng `https://online.gov.vn/...` và `moitCertificateEnabled` là `true`.
+3. Chạy `npm run landing:build`. Build báo lỗi nếu thiếu ảnh hoặc link không phải HTTPS trên host `online.gov.vn`.
 
 ## Đóng gói
 

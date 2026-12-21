@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pages, PRODUCTION_SITE, publicPaths, PUBLISH, SITE } from './src/pages.mjs';
+import { pages, PENDING_FIELDS, PRODUCTION_SITE, publicPaths, PUBLISH, SITE } from './src/pages.mjs';
 import { checkProduction, productionRobots } from './check-seo.mjs';
 
 function copy(from, to) {
@@ -52,3 +52,6 @@ try {
   }
 }
 console.log(`Đã build ${PUBLISH ? 'production' : 'preview'} (${Object.keys(pages).length} trang) vào ${dist}`);
+if (PENDING_FIELDS.length > 0) {
+  console.warn(`CẢNH BÁO: còn ${PENDING_FIELDS.length} trường "[Đang cập nhật]":\n- ${PENDING_FIELDS.join('\n- ')}`);
+}

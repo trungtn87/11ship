@@ -1,5 +1,6 @@
 
 import { existsSync, readFileSync } from 'node:fs';
+import { assertMoitCertificateUrl, pendingFields } from './config-checks.mjs';
 import { readLegal } from './legal-source.mjs';
 import { policyPages } from './policies.mjs';
 
@@ -25,14 +26,14 @@ const TAX_CODE = FILE.taxCode ?? '';
 const BUSINESS_LICENSE_NO = FILE.businessLicenseNo ?? '';
 const ISSUED_DATE = FILE.issuedDate ?? '';
 const ISSUED_PLACE = FILE.issuedPlace ?? '';
+const CONTENT_MANAGER = FILE.contentManager ?? '';
 const MOIT_ENABLED = FILE.moitCertificateEnabled === true;
 const MOIT_URL = FILE.moitCertificateUrl ?? '';
 const MOIT_IMAGE = '/img/moit-da-thong-bao.png';
-if (MOIT_ENABLED && !MOIT_URL.startsWith('https://')) {
-  throw new Error('moitCertificateEnabled=true requires an https moitCertificateUrl');
-}
+assertMoitCertificateUrl(MOIT_ENABLED, MOIT_URL);
 const PHONE_HREF = CONTACT_PHONE.replace(/\s/g, '');
-const POLICIES = policyPages({ email: CONTACT_EMAIL, phone: CONTACT_PHONE });
+const POLICIES = policyPages({ email: CONTACT_EMAIL, phone: CONTACT_PHONE, companyName: COMPANY_NAME, contentManager: CONTENT_MANAGER });
+export const PENDING_FIELDS = pendingFields(FILE, POLICIES);
 const TERMS = readLegal('terms');
 const PRIVACY = readLegal('privacy');
 export const SITE = (ENV.LANDING_SITE_URL ?? '').replace(/\/$/, '');
@@ -93,6 +94,7 @@ const ownerBlock = () => {
   const rows = [
     ['Địa chỉ', esc(COMPANY_ADDRESS)],
     ['Người đại diện', esc(LEGAL_REPRESENTATIVE)],
+    ['Người chịu trách nhiệm quản lý nội dung', esc(CONTENT_MANAGER)],
     ['Mã số thuế', esc(TAX_CODE)],
     ['Số ĐKKD', esc(BUSINESS_LICENSE_NO)],
     ['Ngày cấp', esc(ISSUED_DATE)],
@@ -158,7 +160,7 @@ const legalParagraph = (text) => {
 
 const legalTabs = (active) => `<nav class="legal-tabs" aria-label="Trang pháp lý">${LEGAL_NAV.map(([href, label, key]) => `<a href="${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 
-const legalHeader = (title, active, document) => `<section class="legal-head"><div class="wrap"><p class="legal-kicker">PHÁP LÝ · 11FOOD &amp; 11SHIP</p><div class="legal-title-row"><h1>${title}</h1>${document ? `<p class="legal-meta">Cập nhật ngày: <strong>${esc(document.updatedAt)}</strong><span>·</span>Mã phiên bản: <strong>${esc(document.version)}</strong></p>` : ''}</div>${legalTabs(active)}</div></section>`;
+const legalHeader = (title, active, document) => `<section class="legal-head"><div class="wrap"><p class="legal-kicker">PHÁP LÝ · 11FOOD &amp; 11SHIP</p><div class="legal-title-row"><h1>${title}</h1>${document ? `<p class="legal-meta">Cập nhật ngày: <strong>${esc(document.updatedAt)}</strong><span>·</span>Mã phiên bản: <strong>${esc(document.version)}</strong></p>` : `<p class="legal-meta">Cập nhật ngày: <strong>${esc(TERMS.updatedAt)}</strong></p>`}</div>${legalTabs(active)}</div></section>`;
 
 const legalPage = (title, sections, slug, active, { document, lead = '' } = {}) => {
   const tocLinks = sections.map((section) => `<a href="#${slug}-${section.id}">${esc(section.title)}</a>`).join('');
@@ -166,7 +168,42 @@ const legalPage = (title, sections, slug, active, { document, lead = '' } = {}) 
   return `${legalHeader(title, active, document)}<section class="legal-main"><div class="wrap legal-grid"><aside class="toc-wrap"><nav class="toc toc--desktop" aria-label="Mục lục"><strong>Nội dung (${sections.length} mục)</strong>${tocLinks}</nav><details class="toc-mobile"><summary>Mục lục nội dung (${sections.length} mục)</summary><nav aria-label="Mục lục trên thiết bị nhỏ">${tocLinks}</nav></details></aside><article class="legal-reading">${lead}${sectionsHtml}</article></div></section>`;
 };
 
-const deletePage = () => `${legalHeader('Yêu cầu xóa tài khoản', 'delete')}<section class="delete-main"><div class="wrap delete-wrap"><div class="delete-intro"><h2>Quy trình yêu cầu xóa tài khoản</h2><p>Hướng dẫn gửi yêu cầu xóa tài khoản 11Food và 11Ship.</p></div><ol class="delete-grid"><li><span class="delete-num">01</span><div><b>Đăng nhập</b><p>Mở ứng dụng và đăng nhập bằng số điện thoại, mật khẩu của tài khoản.</p></div></li><li><span class="delete-num">02</span><div><b>Gửi yêu cầu</b><p>Chọn chức năng xóa tài khoản trong ứng dụng.</p></div></li><li><span class="delete-num">03</span><div><b>Xác nhận</b><p>Làm theo bước xác nhận hiển thị trong ứng dụng.</p></div></li><li><span class="delete-num">04</span><div><b>Nhận kết quả</b><p>Hệ thống xử lý theo quy định áp dụng.</p></div></li></ol><p class="legal-cross">Cần xem thêm về thời hạn lưu trữ và xử lý dữ liệu? <a href="/chinh-sach-quyen-rieng-tu/">Xem Chính sách quyền riêng tư →</a> hoặc <a href="/ho-tro/">Câu hỏi thường gặp →</a></p></div></section>`;
+const DELETE_WEB_URL = 'https://api.11local.vn/delete-account';
+
+const DELETE_STEPS = [
+  ['Đăng nhập', 'Mở ứng dụng và đăng nhập bằng số điện thoại, mật khẩu của tài khoản.'],
+  ['Mở Xóa tài khoản', 'Vào tab Tài khoản, chọn Xóa tài khoản.'],
+  ['Xác nhận bằng OTP', 'Đọc hậu quả, gửi mã và nhập mã OTP nhận qua SMS.'],
+  ['Hoàn tất', 'Bạn được đăng xuất và hệ thống xử lý yêu cầu xóa.'],
+];
+
+const DELETE_SECTIONS = [
+  ['dieu-kien', 'Khi nào chưa xóa được tài khoản', [
+    'Ứng dụng kiểm tra trước khi cho xóa. Bạn chưa xóa được khi còn đơn hoặc chuyến đang chạy; Phí dịch vụ của quán chưa tất toán xong (còn số dư, khoản nợ phí, khoản phí chưa chốt hoặc yêu cầu nạp, hoàn đang chờ); Phí dịch vụ của shipper đang tạm giữ tiền; số dư của shipper từ mức hoàn tối thiểu trở lên; hoặc tài khoản đang bị khóa.',
+    'Số dư Phí dịch vụ của shipper dưới mức hoàn tối thiểu sẽ không được hoàn lại khi xóa tài khoản. Ứng dụng hiển thị số tiền và yêu cầu bạn đồng ý trước khi tiếp tục; số tiền này được ghi vào sổ giao dịch để đối soát.',
+    'Sau khi xác nhận bằng mã OTP, bạn bị đăng xuất và không thể hủy yêu cầu.',
+  ]],
+  ['khoa', 'Khóa tài khoản bằng mật khẩu trên web', [
+    `Nếu chỉ cần khóa đăng nhập, mở <a href="${DELETE_WEB_URL}">trang xóa tài khoản trên web</a>, nhập số điện thoại đăng ký và mật khẩu hiện tại để xác nhận. Quên mật khẩu thì đặt lại bằng chức năng Quên mật khẩu trong ứng dụng trước.`,
+    'Hậu quả: tài khoản bị khóa ngay, bạn bị đăng xuất khỏi mọi thiết bị và không có nút hoàn tác. Nếu đang giao chuyến hoặc còn đơn đang chạy, bạn có thể mất quyền thao tác với đơn đó, hãy hoàn thành trước.',
+    'Khóa tài khoản không xóa dữ liệu. Tài khoản bị khóa có thể được khôi phục bằng mã OTP gửi về số điện thoại.',
+    'Yêu cầu khóa bị từ chối khi Phí dịch vụ của quán chưa tất toán, hoặc shipper còn số dư nhưng chưa có tài khoản ngân hàng đã được xác minh.',
+  ]],
+  ['du-lieu', 'Dữ liệu sau khi xóa', [
+    'Hệ thống xử lý quyền đăng nhập và dữ liệu không còn căn cứ lưu giữ. Hồ sơ đơn, tài chính, khiếu nại hoặc chứng từ có nghĩa vụ bảo lưu được giữ theo phạm vi và thời hạn pháp luật cho phép, hạn chế truy cập.',
+  ]],
+  ['han-che', 'Yêu cầu hạn chế xử lý và khiếu nại về dữ liệu', [
+    'Bạn có thể yêu cầu biết, xem, chỉnh sửa, cung cấp bản sao, rút lại sự đồng ý, phản đối hoặc hạn chế xử lý, hoặc xóa dữ liệu trong phạm vi và điều kiện pháp luật quy định. Hãy nêu rõ mục đích hoặc loại dữ liệu liên quan.',
+    'Gửi yêu cầu hoặc khiếu nại qua mục Góp ý trong ứng dụng, Zalo 0819 111 247 hoặc Messenger m.me/11foodship, kể cả khi bạn không đăng nhập được. Không gửi mật khẩu, OTP, mã PIN.',
+    'Chúng tôi xác minh và thông báo kết quả hoặc lý do chưa thể đáp ứng trong thời hạn luật định. Bạn có quyền khiếu nại hoặc yêu cầu cơ quan nhà nước có thẩm quyền xử lý theo pháp luật Việt Nam.',
+  ]],
+];
+
+const deleteSteps = () => DELETE_STEPS.map(([title, text], index) => `<li><span class="delete-num">0${index + 1}</span><div><b>${title}</b><p>${text}</p></div></li>`).join('');
+
+const deleteDetails = () => DELETE_SECTIONS.map(([id, title, paragraphs]) => `<section class="legal-sec" id="delete-${id}"><h2>${title}</h2>${paragraphs.map((text) => `<p>${text}</p>`).join('')}</section>`).join('');
+
+const deletePage = () => `${legalHeader('Yêu cầu xóa tài khoản', 'delete')}<section class="delete-main"><div class="wrap delete-wrap"><div class="delete-intro"><h2>Xóa tài khoản và dữ liệu trong ứng dụng</h2><p>Áp dụng cho 11Food và 11Ship. Yêu cầu xóa được xác nhận bằng mã OTP trong ứng dụng.</p></div><ol class="delete-grid">${deleteSteps()}</ol><article class="legal-reading">${deleteDetails()}</article><p class="legal-cross">Cần xem thêm về thời hạn lưu trữ và xử lý dữ liệu? <a href="/chinh-sach-quyen-rieng-tu/">Xem Chính sách quyền riêng tư →</a> hoặc <a href="/ho-tro/">Câu hỏi thường gặp →</a></p></div></section>`;
 
 const printButton = '<button class="print-btn" type="button" data-print hidden>In trang</button>';
 
@@ -175,7 +212,7 @@ const complaintForm = () => {
   const subject = 'Phản ánh, khiếu nại 11Food/11Ship';
   const zalo = CONTACT_PHONE === '' ? '' : `<a class="btn btn--dark" href="https://zalo.me/${attr(PHONE_HREF)}" rel="noopener">Nhắn Zalo</a>`;
   const hotline = CONTACT_PHONE === '' ? '' : `<p>Hotline: <a href="tel:${attr(PHONE_HREF)}">${esc(CONTACT_PHONE)}</a></p>`;
-  return `<section class="complaint"><h2>Gửi phản ánh</h2><p>Mọi phản ánh do nhân viên xử lý. Chúng tôi phản hồi trong thời gian sớm nhất.</p><form action="mailto:${attr(CONTACT_EMAIL)}" method="get"><label>Tiêu đề<input type="text" name="subject" value="${attr(subject)}" required></label><label>Nội dung<textarea name="body" rows="6" placeholder="Mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ" required></textarea></label><div class="complaint-actions"><button class="btn btn--dark" type="submit">Soạn email phản ánh</button>${zalo}</div></form>${hotline}<p>Email: <a href="mailto:${attr(CONTACT_EMAIL)}?subject=${encodeURIComponent(subject)}">${esc(CONTACT_EMAIL)}</a></p></section>`;
+  return `<section class="complaint"><h2>Gửi phản ánh</h2><p>Chúng tôi phản hồi trong thời gian sớm nhất.</p><form action="mailto:${attr(CONTACT_EMAIL)}" method="get"><label>Tiêu đề<input type="text" name="subject" value="${attr(subject)}" required></label><label>Nội dung<textarea name="body" rows="6" placeholder="Mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ" required></textarea></label><div class="complaint-actions"><button class="btn btn--dark" type="submit">Soạn email phản ánh</button>${zalo}</div></form>${hotline}<p>Email: <a href="mailto:${attr(CONTACT_EMAIL)}?subject=${encodeURIComponent(subject)}">${esc(CONTACT_EMAIL)}</a></p></section>`;
 };
 
 const policyBody = ({ key, heading, sections }) => legalPage(heading, sections, key, key, { lead: printButton + (key === 'complaint' ? complaintForm() : '') });
