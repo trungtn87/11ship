@@ -68,6 +68,7 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
 </defs></svg>`;
 
 const storeButton = (url, name, overline, logo) => {
@@ -85,14 +86,14 @@ const storeButtons = (app) => {
   const note = pending.length === 0
     ? ''
     : `<p class="store-note">${pending.length === 2 ? 'Ứng dụng đang hoàn thiện — ' : ''}Sắp ra mắt trên ${pending.join(' &amp; ')}</p>`;
-  return `<div class="store-row">${storeButton(appStore, 'App Store', 'Download on the', 'app-store.svg')}${storeButton(playStore, 'Google Play', 'GET IT ON', 'google-play.svg')}</div>${note}`;
+  return `<div class="download"><div class="store-row">${storeButton(appStore, 'App Store', 'Download on the', 'app-store.svg')}${storeButton(playStore, 'Google Play', 'GET IT ON', 'google-play.svg')}</div>${note}</div>`;
 };
 
 const attr = (text) => esc(text).replaceAll('"', '&quot;');
 
 const ownerBlock = () => {
   const rows = [
-    ['Địa chỉ', esc(COMPANY_ADDRESS)],
+    ['Địa chỉ', esc(COMPANY_ADDRESS), true],
     ['Người đại diện', esc(LEGAL_REPRESENTATIVE)],
     ['Người chịu trách nhiệm quản lý nội dung', esc(CONTENT_MANAGER)],
     ['Mã số thuế', esc(TAX_CODE)],
@@ -100,9 +101,9 @@ const ownerBlock = () => {
     ['Ngày cấp', esc(ISSUED_DATE)],
     ['Nơi cấp', esc(ISSUED_PLACE)],
     ['Hotline', CONTACT_PHONE === '' ? '' : `<a href="tel:${attr(PHONE_HREF)}">${esc(CONTACT_PHONE)}</a>`],
-    ['Email', CONTACT_EMAIL === '' ? '' : `<a href="mailto:${attr(CONTACT_EMAIL)}">${esc(CONTACT_EMAIL)}</a>`],
+    ['Email', CONTACT_EMAIL === '' ? '' : `<a href="mailto:${attr(CONTACT_EMAIL)}">${esc(CONTACT_EMAIL)}</a>`, true],
   ].filter(([, value]) => value !== '');
-  return `<div class="footer-owner"><strong>${esc(COMPANY_NAME)}</strong><dl>${rows.map(([label, value]) => `<div><dt>${label}:</dt><dd>${value}</dd></div>`).join('')}</dl></div>`;
+  return `<div class="footer-owner"><strong>${esc(COMPANY_NAME)}</strong><dl>${rows.map(([label, value, wide]) => `<div${wide ? ' class="is-wide"' : ''}><dt>${label}:</dt><dd>${value}</dd></div>`).join('')}</dl></div>`;
 };
 
 const moitSlot = () => MOIT_ENABLED
@@ -123,13 +124,13 @@ function layout(path, { title, desc, body }) {
     return `<a href="${href}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
   }).join('');
   const inPolicy = LEGAL_NAV.some(([href]) => href === path) || path === LEGACY_TERMS;
-  const policyMenu = (name) => `<details class="${name}${inPolicy ? ' is-current' : ''}"><summary>Chính sách <span aria-hidden="true">⌄</span></summary><div class="policy-list">${policyLinks}</div></details>`;
+  const policyMenu = (name) => `<details class="${name}${inPolicy ? ' is-current' : ''}"><summary>Chính sách <svg class="chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary><div class="policy-list">${policyLinks}</div></details>`;
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${attr(desc)}"><meta name="robots" content="${robots}">${canonical}
 <meta property="og:type" content="website"><meta property="og:locale" content="vi_VN"><meta property="og:site_name" content="11"><meta name="twitter:card" content="summary_large_image"><meta property="og:title" content="${attr(title)}"><meta property="og:description" content="${attr(desc)}">
 <meta name="twitter:title" content="${attr(title)}"><meta name="twitter:description" content="${attr(desc)}">${website}
-<meta name="theme-color" content="#ffc800"><link rel="icon" type="image/png" href="/brand/logo-11-ui.png">
+<meta name="theme-color" content="#ffc400"><link rel="icon" type="image/png" href="/brand/logo-11-ui.png">
 <link rel="preload" href="/fonts/PlusJakartaSans-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/site.css"><script src="/site.js" defer></script></head>
 <body id="top">${SPRITE}<a class="skip" href="#main">Bỏ qua điều hướng</a>
@@ -148,7 +149,7 @@ const FAQ_ITEMS = [
   ['all account', '6. Làm thế nào để yêu cầu xóa tài khoản?', 'Bạn thực hiện xóa tài khoản trực tiếp trong <strong>ứng dụng</strong> theo hướng dẫn. Thông tin về việc xử lý tài khoản và dữ liệu liên quan được trình bày tại trang <a href="/xoa-tai-khoan/">Yêu cầu xóa tài khoản</a>.'],
 ];
 
-const faqList = FAQ_ITEMS.map(([category, question, answer]) => `<details class="qa" data-category="${category}"><summary aria-expanded="false"><span>${question}</span><span class="qa-chevron" aria-hidden="true">⌄</span></summary><div class="qa-answer"><p>${answer}</p></div></details>`).join('');
+const faqList = FAQ_ITEMS.map(([category, question, answer]) => `<details class="qa" data-category="${category}"><summary aria-expanded="false"><span>${question}</span><svg class="chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary><div class="qa-answer"><p>${answer}</p></div></details>`).join('');
 
 const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const LABELS = ['Đơn vị chịu trách nhiệm về dữ liệu cá nhân:', 'Liên hệ đơn vị vận hành:', 'Khách hàng/đơn hàng:', 'An ninh hệ thống:', 'Tài khoản:', 'Chủ quán:', 'Shipper:', 'Ví và hỗ trợ:'];
@@ -210,7 +211,7 @@ const printButton = '<button class="print-btn" type="button" data-print hidden>I
 const complaintForm = () => {
   if (CONTACT_EMAIL === '') return '';
   const subject = 'Phản ánh, khiếu nại 11Food/11Ship';
-  const zalo = CONTACT_PHONE === '' ? '' : `<a class="btn btn--dark" href="https://zalo.me/${attr(PHONE_HREF)}" rel="noopener">Nhắn Zalo</a>`;
+  const zalo = CONTACT_PHONE === '' ? '' : `<a class="btn btn--line" href="https://zalo.me/${attr(PHONE_HREF)}" rel="noopener">Nhắn Zalo</a>`;
   const hotline = CONTACT_PHONE === '' ? '' : `<p>Hotline: <a href="tel:${attr(PHONE_HREF)}">${esc(CONTACT_PHONE)}</a></p>`;
   return `<section class="complaint"><h2>Gửi phản ánh</h2><p>Chúng tôi phản hồi trong thời gian sớm nhất.</p><form action="mailto:${attr(CONTACT_EMAIL)}" method="get"><label>Tiêu đề<input type="text" name="subject" value="${attr(subject)}" required></label><label>Nội dung<textarea name="body" rows="6" placeholder="Mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ" required></textarea></label><div class="complaint-actions"><button class="btn btn--dark" type="submit">Soạn email phản ánh</button>${zalo}</div></form>${hotline}<p>Email: <a href="mailto:${attr(CONTACT_EMAIL)}?subject=${encodeURIComponent(subject)}">${esc(CONTACT_EMAIL)}</a></p></section>`;
 };
@@ -241,7 +242,7 @@ const publicPages = {
   '/ho-tro/': {
     title: 'Câu hỏi thường gặp và hỗ trợ — 11Food & 11Ship',
     desc: 'Giải đáp nhanh các thắc mắc về đặt món 11Food, giao hàng 11Ship và hỗ trợ tại Cao Bằng.',
-    body: `<section class="support-hero"><div class="wrap support-grid"><div><p class="eyebrow-chip">HỖ TRỢ · CAO BẰNG</p><h1>CÂU HỎI THƯỜNG GẶP &amp; HỖ TRỢ</h1><p>Giải đáp nhanh các thắc mắc về đặt món 11Food, giao hàng 11Ship và hỗ trợ tại Cao Bằng.</p></div><div class="support-art">${img('figma/support-art.png', 'Điện thoại hiển thị trung tâm hỗ trợ 11', 380, 290, 'fetchpriority="high"')}</div></div></section><section class="faq-main" id="faq"><div class="wrap faq-wrap"><nav class="faq-filters" aria-label="Lọc câu hỏi"><a class="filter-pill is-active" href="#faq" data-filter="all" aria-pressed="true">Tất cả</a><a class="filter-pill" href="#faq" data-filter="food" aria-pressed="false">11Food</a><a class="filter-pill" href="#faq" data-filter="ship" aria-pressed="false">11Ship</a><a class="filter-pill" href="#faq" data-filter="account" aria-pressed="false">Tài khoản</a></nav><div class="faq-list">${faqList}</div><aside class="direct-support"><div><p class="section-label">HỖ TRỢ TRỰC TIẾP</p><h2>Cần hỗ trợ trực tiếp?</h2><p>Liên hệ với đội ngũ 11 để được hướng dẫn thêm.</p>${CONTACT_PHONE === '' ? '' : `<a class="support-phone" href="tel:${CONTACT_PHONE.replace(/\s/g, '')}">${CONTACT_PHONE}</a>`}</div>${CONTACT_EMAIL === '' ? '<span class="btn btn--dark">Thông tin đang cập nhật</span>' : `<a class="btn btn--dark" href="mailto:${CONTACT_EMAIL}">Liên hệ ngay →</a>`}</aside></div></section>`,
+    body: `<section class="support-hero"><div class="wrap support-grid"><div><p class="eyebrow-chip">HỖ TRỢ · CAO BẰNG</p><h1>CÂU HỎI THƯỜNG GẶP &amp; HỖ TRỢ</h1><p>Giải đáp nhanh các thắc mắc về đặt món 11Food, giao hàng 11Ship và hỗ trợ tại Cao Bằng.</p></div><div class="support-art">${img('figma/support-art.png', 'Điện thoại hiển thị trung tâm hỗ trợ 11', 380, 290, 'fetchpriority="high"')}</div></div></section><section class="faq-main" id="faq"><div class="wrap faq-wrap"><nav class="faq-filters" aria-label="Lọc câu hỏi"><button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">Tất cả</button><button type="button" class="filter-pill" data-filter="food" aria-pressed="false">11Food</button><button type="button" class="filter-pill" data-filter="ship" aria-pressed="false">11Ship</button><button type="button" class="filter-pill" data-filter="account" aria-pressed="false">Tài khoản</button></nav><div class="faq-list">${faqList}</div><aside class="direct-support"><div><p class="section-label">HỖ TRỢ TRỰC TIẾP</p><h2>Cần hỗ trợ trực tiếp?</h2><p>Liên hệ với đội ngũ 11 để được hướng dẫn thêm.</p>${CONTACT_PHONE === '' ? '' : `<a class="support-phone" href="tel:${CONTACT_PHONE.replace(/\s/g, '')}">${CONTACT_PHONE}</a>`}</div>${CONTACT_EMAIL === '' ? '<span class="btn btn--dark">Thông tin đang cập nhật</span>' : `<a class="btn btn--dark" href="mailto:${CONTACT_EMAIL}">Liên hệ ngay →</a>`}</aside></div></section>`,
   },
 
   '/dieu-khoan/': {
