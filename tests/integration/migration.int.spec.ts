@@ -462,7 +462,7 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
         `SELECT indexname FROM pg_indexes WHERE schemaname = 'app' AND tablename IN ('audit_logs', 'outbox_events') ORDER BY indexname`,
       );
       expect(indexes.rows.map((row) => row.indexname).sort()).toEqual(
-        ['audit_logs_pkey', 'outbox_events_pending_claim_idx', 'outbox_events_pkey', 'outbox_events_processing_reclaim_idx'].sort(),
+        ['audit_logs_pkey', 'audit_logs_resource_action', 'outbox_events_pending_claim_idx', 'outbox_events_pkey', 'outbox_events_processing_reclaim_idx'].sort(),
       );
       const trigger = await client.query<{ tgname: string; tgtype: number; relname: string }>(
         `SELECT t.tgname, t.tgtype, c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid

@@ -179,7 +179,7 @@ describe('M01.02 — customer schema migration', () => {
       '1799798400000_notification-consumed-outcome-grant',
       '1799884800000_company-profile-history',
       '1799971200000_compliance-calendar',
-      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key', '1800230400000_shop-wallet-arrears-payment', '1800316800000_shop-debt-reminder', '1800403200000_menu-moderation']);
+      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key', '1800230400000_shop-wallet-arrears-payment', '1800316800000_shop-debt-reminder', '1800403200000_menu-moderation', '1800489600000_audit-logs-resource-action-index']);
     expect(names.filter((name) => name === NEW_NAME)).toHaveLength(1);
     expect(Number(NEW_NAME.split('_')[0])).toBeGreaterThan(Number((BEFORE[BEFORE.length - 1] as string).split('_')[0]));
     expect(CUSTOMER_MIGRATION_SQL).toContain('-- Up Migration');
