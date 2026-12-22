@@ -375,7 +375,7 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(history[0]?.reviewer_id).not.toBeNull();
   });
 
-  it('Admin từ chối bắt buộc có lý do; từ chối ghi lý do, giữ món ẩn; rồi duyệt sau đó bị 409', async () => {
+  it('Admin từ chối bắt buộc có lý do; từ chối ghi lý do, giữ món ẩn; rồi duyệt sau đó bị 409 VERSION_CONFLICT', async () => {
     const item = await created('Ốc đá');
     const itemId = String(item.item_id);
     const version = Number(item.version);
@@ -388,8 +388,58 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
     expect(adminData(repeat)).toMatchObject({ changed: false });
     const flipped = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
     expect(flipped.status).toBe(409);
-    expect(adminErrorCode(flipped)).toBe('MENU_REVIEW_NOT_PENDING');
+    expect(adminErrorCode(flipped)).toBe('VERSION_CONFLICT');
     expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.menu_review.reject.v1'`, [itemId])).toBe(1);
+    expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.menu_review.approve.v1'`, [itemId])).toBe(0);
+  });
+
+  it('Admin duyệt rồi từ chối cùng phiên bản bị 409 VERSION_CONFLICT, không ghi thêm quyết định', async () => {
+    const item = await created('Ốc len xào dừa');
+    const itemId = String(item.item_id);
+    const version = Number(item.version);
+    const approved = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
+    expect(approved.status).toBe(200);
+    const flipped = await adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Đổi ý' });
+    expect(flipped.status).toBe(409);
+    expect(adminErrorCode(flipped)).toBe('VERSION_CONFLICT');
+    expect(await ownerItem(itemId)).toMatchObject({ moderation_state: 'APPROVED' });
+    expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action LIKE 'admin.menu_review.%'`, [itemId])).toBe(1);
+  });
+
+  const decidedWithoutAudit = async (name: string): Promise<{ itemId: string; version: number }> => {
+    const item = await created(name);
+    const itemId = String(item.item_id);
+    await owners.pool.query(
+      `UPDATE app.menu_item_revisions SET review_state = 'APPROVED', reviewer_type = 'ADMIN', reviewer_id = $2::uuid, reviewed_at = clock_timestamp() WHERE item_id = $1::uuid AND review_state = 'PENDING_REVIEW'`,
+      [itemId, system.account.userId],
+    );
+    return { itemId, version: Number(item.version) };
+  };
+
+  it('quyết định Admin không có dòng audit: gửi lại cùng hành động trả 409 VERSION_CONFLICT, hành động khác trả 409 MENU_REVIEW_NOT_PENDING', async () => {
+    const { itemId, version } = await decidedWithoutAudit('Ốc hương rang muối');
+    const same = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
+    expect(same.status).toBe(409);
+    expect(adminErrorCode(same)).toBe('VERSION_CONFLICT');
+    const other = await adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Trùng món' });
+    expect(other.status).toBe(409);
+    expect(adminErrorCode(other)).toBe('MENU_REVIEW_NOT_PENDING');
+  });
+
+  it('dòng audit quyết định có resource_version NULL được xử lý như thiếu audit, không trả lỗi nội bộ', async () => {
+    const { itemId, version } = await decidedWithoutAudit('Ốc bươu nhồi thịt');
+    const revisionId = String((await revisions(itemId))[0]?.revision_id);
+    await owners.pool.query(
+      `INSERT INTO app.audit_logs (audit_id, occurred_at, request_id, actor_type, actor_id, action, resource_type, resource_id, resource_version, outcome, metadata)
+       VALUES ($1::uuid, clock_timestamp(), $2::uuid, 'ADMIN', $3, 'admin.menu_review.approve.v1', 'menu_item', $4, NULL, 'SUCCESS', $5::jsonb)`,
+      [randomUUID(), randomUUID(), system.account.userId, itemId, JSON.stringify({ item_id: itemId, revision_id: revisionId })],
+    );
+    const same = await adminPost(`/menu-moderation/items/${itemId}/approve`, { expected_version: version });
+    expect(same.status).toBe(409);
+    expect(adminErrorCode(same)).toBe('VERSION_CONFLICT');
+    const other = await adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Trùng món' });
+    expect(other.status).toBe(409);
+    expect(adminErrorCode(other)).toBe('MENU_REVIEW_NOT_PENDING');
   });
 
   it('hai Admin duyệt và từ chối cùng lúc: đúng một bên thắng, bên kia nhận 409, lịch sử có đúng một quyết định', async () => {
@@ -401,6 +451,8 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
       adminPost(`/menu-moderation/items/${itemId}/reject`, { expected_version: version, reason: 'Trùng món' }),
     ]);
     expect([approve.status, reject.status].sort()).toEqual([200, 409]);
+    const loser = approve.status === 409 ? approve : reject;
+    expect(adminErrorCode(loser)).toBe('VERSION_CONFLICT');
     const decided = (await revisions(itemId)).filter((row) => row.review_state === 'APPROVED' || row.review_state === 'REJECTED');
     expect(decided).toHaveLength(1);
     expect(await count(owners.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action LIKE 'admin.menu_review.%'`, [itemId])).toBe(1);
