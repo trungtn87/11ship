@@ -10,6 +10,11 @@ on:
         options:
           - food
           - ship
+      upload:
+        description: 'Upload to TestFlight after the entitlement check passes. Leave off to only build, sign and check'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -119,6 +124,7 @@ jobs:
           IOS_ASC_KEY_ID: ${{ vars.IOS_ASC_KEY_ID }}
           IOS_ASC_ISSUER_ID: ${{ vars.IOS_ASC_ISSUER_ID }}
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          IOS_UPLOAD: ${{ inputs.upload }}
         run: |
           set -euo pipefail
           sha256sum -c mobile/release/script-pins.sha256 || { echo "::error title=script pin::a release script does not match mobile/release/script-pins.sha256; update the pin in the same change"; exit 1; }
