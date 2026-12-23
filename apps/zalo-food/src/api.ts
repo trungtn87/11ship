@@ -50,6 +50,15 @@ export interface Page<T> {
   readonly hasMore: boolean;
 }
 
+export interface Category {
+  readonly category_id: string;
+  readonly name: string;
+}
+
+export interface RankedDish extends Dish {
+  readonly sold_today: number;
+}
+
 export type ApiFailure = 'network' | 'timeout' | 'not-found' | 'unavailable' | 'invalid';
 
 export class ApiError extends Error {
@@ -77,10 +86,28 @@ async function get(path: string): Promise<unknown> {
     throw new ApiError('unavailable');
   }
   const body = result.body as { data?: unknown } | undefined;
-  if (result.status !== 200 || typeof body !== 'object' || body === null || typeof body.data !== 'object' || body.data === null) {
+  if (result.status !== 200 || typeof body !== 'object' || body === null || typeof body.data !== 'object') {
     throw new ApiError('invalid');
   }
   return body.data;
+}
+
+export async function listCategories(): Promise<readonly Category[]> {
+  const data = await get('/v1/menu-categories');
+  if (!Array.isArray(data)) {
+    throw new ApiError('invalid');
+  }
+  return data as Category[];
+}
+
+export async function listRankings(areaId: string): Promise<readonly RankedDish[]> {
+  const data = (await get(`/v1/discovery/rankings?area_id=${encodeURIComponent(areaId)}&limit=5`)) as { enabled?: boolean; dishes?: RankedDish[] };
+  return data.enabled === true && Array.isArray(data.dishes) ? data.dishes : [];
+}
+
+export async function resolveArea(latitude: number, longitude: number): Promise<Area | undefined> {
+  const data = await get(`/v1/service-areas/resolve?latitude=${latitude.toFixed(6)}&longitude=${longitude.toFixed(6)}`);
+  return data === null ? undefined : (data as Area);
 }
 
 export async function listAreas(): Promise<readonly Area[]> {
@@ -91,8 +118,11 @@ export async function listAreas(): Promise<readonly Area[]> {
   return data as Area[];
 }
 
-async function paged<T>(path: string, key: string, areaId: string, term: string, offset: number): Promise<Page<T>> {
+async function paged<T>(path: string, key: string, areaId: string, term: string, categoryId: string, offset: number): Promise<Page<T>> {
   const query = new URLSearchParams({ area_id: areaId, limit: String(PAGE_SIZE), offset: String(offset) });
+  if (categoryId !== '') {
+    query.set('category_id', categoryId);
+  }
   if (term !== '') {
     query.set('q', term);
   }
@@ -104,9 +134,9 @@ async function paged<T>(path: string, key: string, areaId: string, term: string,
   return { items: items as T[], hasMore: data.has_more === true };
 }
 
-export const listShops = (areaId: string, term: string, offset: number): Promise<Page<ShopSummary>> => paged('/v1/discovery/shops', 'shops', areaId, term, offset);
+export const listShops = (areaId: string, term: string, categoryId: string, offset: number): Promise<Page<ShopSummary>> => paged('/v1/discovery/shops', 'shops', areaId, term, categoryId, offset);
 
-export const listDishes = (areaId: string, term: string, offset: number): Promise<Page<Dish>> => paged('/v1/discovery/dishes', 'dishes', areaId, term, offset);
+export const listDishes = (areaId: string, term: string, categoryId: string, offset: number): Promise<Page<Dish>> => paged('/v1/discovery/dishes', 'dishes', areaId, term, categoryId, offset);
 
 export async function readShop(shopId: string): Promise<ShopMenu> {
   return (await get(`/v1/shops/${encodeURIComponent(shopId)}`)) as ShopMenu;

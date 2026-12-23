@@ -1,4 +1,5 @@
-import { ApiError, Area, assetUrl, Dish, imageUrl, listAreas, listDishes, listShops, MenuItem, PAGE_SIZE, readShop, ShopSummary } from './api.js';
+import { ApiError, Area, assetUrl, Category, Dish, imageUrl, listAreas, listCategories, listDishes, listRankings, listShops, MenuItem, PAGE_SIZE, readShop, ShopSummary } from './api.js';
+import { addressPicker } from './address.js';
 import { addItem, changeQuantity, clearCart, formatVnd, itemCount, loadCart, Store, subtotalVnd } from './cart.js';
 import { h } from '../../client-shared/src/dom.js';
 import { appBar, banner, button, chip, emptyState, list, listItem, openDialog, skeleton, toast } from '../../client-shared/src/components.js';
@@ -95,15 +96,22 @@ export function renderHome(screen: HTMLElement, context: ScreenContext): void {
   const results = h('div', { class: 'c-stack' });
   const tabs = h('div', { class: 'zf-tabs', role: 'tablist' });
   const areaButton = button({ label: area.name, kind: 'secondary', compact: true, icon: 'mapPin', onClick: () => openAreaPrompt(context) });
-  screen.append(appBar({ title: '11Food' }), h('div', { class: 'zf-area' }, areaButton), tabs, h('div', { class: 'zf-body' }, results));
+  const search = h('input', { class: 'c-input', type: 'search', placeholder: 'Tìm quán hoặc món', 'aria-label': 'Tìm kiếm', maxlength: '100' });
+  const chips = h('div', { class: 'zf-chips' });
+  const ranking = h('div', {});
+  screen.append(appBar({ title: '11Food' }), h('div', { class: 'zf-area' }, areaButton), h('div', { class: 'zf-body c-stack' }, search, chips), tabs, h('div', { class: 'zf-body' }, ranking, results));
   let offset = 0;
+  let term = '';
+  let categoryId = '';
+  let generation = 0;
   const loadMore = h('div', {});
   const fetchPage = (): void => {
     const target = tab;
-    const request = target === 'shops' ? listShops(areaId, '', offset) : listDishes(areaId, '', offset);
+    const current = generation;
+    const request = target === 'shops' ? listShops(areaId, term, categoryId, offset) : listDishes(areaId, term, categoryId, offset);
     request.then(
       (page) => {
-        if (target !== tab) {
+        if (target !== tab || current !== generation) {
           return;
         }
         loadMore.replaceChildren();
@@ -130,8 +138,44 @@ export function renderHome(screen: HTMLElement, context: ScreenContext): void {
       (error: unknown) => results.replaceChildren(failureBanner(error, fetchPage)),
     );
   };
+  const restart = (): void => {
+    generation += 1;
+    offset = 0;
+    results.replaceChildren(skeleton());
+    fetchPage();
+  };
+  let searchTimer: number | undefined;
+  search.addEventListener('input', () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+      term = search.value.trim();
+      restart();
+    }, 400);
+  });
+  const drawChips = (categories: readonly Category[]): void => {
+    const make = (id: string, label: string): HTMLElement => {
+      const element = h('button', { type: 'button', class: `zf-tab zf-tab--chip${id === categoryId ? ' zf-tab--on' : ''}` }, label);
+      element.addEventListener('click', () => {
+        categoryId = id;
+        drawChips(categories);
+        restart();
+      });
+      return element;
+    };
+    chips.replaceChildren(make('', 'Tất cả'), ...categories.map((category) => make(category.category_id, category.name)));
+  };
+  listCategories().then(drawChips, () => undefined);
+  listRankings(areaId).then(
+    (dishes) => {
+      if (dishes.length > 0) {
+        ranking.replaceChildren(h('h3', { class: 'zf-section' }, 'Bán chạy hôm nay'), ...dishes.map((dish) => dishRow(dish, () => context.go(`#/shop/${dish.shop.shop_id}`))));
+      }
+    },
+    () => undefined,
+  );
   const select = (next: 'shops' | 'dishes'): void => {
     tab = next;
+    generation += 1;
     offset = 0;
     tabs.replaceChildren(
       ...(['shops', 'dishes'] as const).map((id) => {
@@ -203,6 +247,7 @@ function menuRow(item: MenuItem, shop: { shop_id: string; name: string }, contex
 
 export function renderCart(screen: HTMLElement, context: ScreenContext): void {
   const body = h('div', { class: 'c-stack zf-body' });
+  const destination = addressPicker();
   screen.append(appBar({ title: 'Giỏ hàng', onBack: context.back }), body);
   const draw = (): void => {
     const cart = loadCart(context.store);
@@ -216,7 +261,10 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
       return h('div', { class: 'zf-card zf-card--static' }, h('span', { class: 'zf-card__text' }, h('strong', {}, line.name), h('span', { class: 'c-item__sub' }, formatVnd(line.priceVnd))), minus, h('span', { class: 'zf-qty' }, String(line.quantity)), plus);
     });
     const field = (label: string, name: string, type = 'text'): HTMLElement => h('label', { class: 'zf-field' }, label, h('input', { class: 'c-input', name, type, autocomplete: 'off' }));
-    const submit = button({ label: 'Đặt hàng (COD)', onClick: () => toast('Bản thử: chưa gửi đơn.') });
+    const submit = button({ label: 'Đặt hàng (COD)', onClick: () => {
+      const place = destination.read();
+      toast(place.text === '' && place.latitude === undefined ? 'Hãy nhập địa chỉ hoặc chọn trên bản đồ.' : place.covered === false ? 'Địa chỉ nằm ngoài khu vực phục vụ.' : 'Bản thử: chưa gửi đơn.');
+    } });
     body.replaceChildren(
       h('h2', { class: 'c-h2' }, cart.shopName),
       ...rows,
@@ -224,7 +272,7 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
       banner({ kind: 'info', title: 'Bản chạy thử', text: 'Màn này chỉ là giao diện, đơn chưa được gửi. Phí ship do quán và tài xế xác nhận, thanh toán khi nhận hàng.' }),
       field('Họ tên', 'name'),
       field('Số điện thoại', 'phone', 'tel'),
-      field('Địa chỉ giao', 'address'),
+      destination.element,
       field('Ghi chú', 'note'),
       submit,
       button({ label: 'Xoá giỏ hàng', kind: 'danger-outline', onClick: () => { clearCart(context.store); draw(); } }),
