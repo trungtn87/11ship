@@ -2053,6 +2053,20 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('a restored cart that turns out to have been ordered is removed from the server too', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends source, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      await source.saveCart(shopId: kSampleShopId, lines: runtime.cart.lines);
+
+      expect(await runtime.settleArrived(runtime.pendingCheckouts.single.sessionEpoch), isTrue);
+      await settle(tester);
+
+      expect(runtime.cart.isEmpty, isTrue);
+      expect(await source.cart(), isNull);
+    });
+
     testWidgets('a late success does not clear a cart the customer changed while it was on the way', (WidgetTester tester) async {
       final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
       final Completer<void> arrival = Completer<void>();

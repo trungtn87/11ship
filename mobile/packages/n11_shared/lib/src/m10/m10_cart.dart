@@ -234,6 +234,8 @@ class CartController extends ChangeNotifier {
           l.note == sent.note &&
           l.quantity == sent.quantity));
 
+  Future<void> saveAsShown() => _save();
+
   void settleSent(CheckoutDraft draft) {
     if (holds(draft)) {
       sent();
@@ -391,7 +393,9 @@ class OrderRuntime {
       }
       if (!isPending(pending.clientRef)) continue;
       forgetPending(pending.clientRef);
+      final bool held = cart.holds(pending.draft);
       cart.settleSent(pending.draft);
+      if (held) unawaited(cart.saveAsShown());
       unseenArrivals.add(sessionEpoch);
     }
     return unseenArrivals.contains(sessionEpoch);
