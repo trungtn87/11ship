@@ -233,6 +233,7 @@ class CartController extends ChangeNotifier {
     try {
       while (_dirty && !_disposed) {
         _dirty = false;
+        final int epoch = _mutationEpoch;
         final String? shop = _shopId;
         try {
           if (_lines.isEmpty || shop == null) {
@@ -246,16 +247,18 @@ class CartController extends ChangeNotifier {
           }
           _failure = null;
         } on M07Failure catch (failure) {
-          if (failure.code == 'ORDER_CART_CHANGED') {
-            final int epoch = _mutationEpoch;
+          M07Failure shown = failure;
+          if (failure.code == 'ORDER_CART_CHANGED' || failure.code == 'ORDER_SHOP_NOT_OPEN') {
             try {
               final CartView? server = await source.cart();
               if (_disposed || epoch != _mutationEpoch) continue;
               _reconcileRefusal(server, failure);
               break;
-            } on M07Failure catch (_) {}
+            } on M07Failure catch (unread) {
+              shown = unread;
+            }
           }
-          _failure = failure;
+          _failure = shown;
           _availabilityStale = true;
           freshness.failed();
           _dirty = true;
@@ -271,10 +274,14 @@ class CartController extends ChangeNotifier {
   void _reconcileRefusal(CartView? server, M07Failure refusal) {
     final Set<String> gone = <String>{
       for (final CartLine l in server?.lines ?? const <CartLine>[])
-        if (!l.available) _key(l.itemId, l.note),
+        if (!l.available) l.itemId,
     };
-    if (_lines.any((DraftLine l) => gone.contains(_key(l.itemId, l.note)))) {
-      _unavailable.addAll(gone);
+    final Set<String> flagged = <String>{
+      for (final DraftLine l in _lines)
+        if (gone.contains(l.itemId)) _key(l.itemId, l.note),
+    };
+    if (flagged.isNotEmpty) {
+      _unavailable.addAll(flagged);
       _availability(server);
       _failure = null;
       _dirty = true;
