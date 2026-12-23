@@ -83,7 +83,7 @@ function jobWith(store: Store, client: SepayTransactionsClient, cursor = cursorR
     client,
   );
   const options = { pageIntervalMs: 0, nowMs: () => NOW * 1000, sleep: async () => undefined };
-  return { job, cursor, service, options };
+  return { job, cursor, service, settlement, options };
 }
 
 describe('SePay reconciliation: the switch and the key', () => {
@@ -227,6 +227,32 @@ describe('SePay reconciliation: cursor, pages and back-off', () => {
     expect(store.topups).toBe(1);
     expect(store.creditCalls).toHaveLength(1);
     expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
+  });
+
+  it('a row that keeps failing does not stop the rows after it; the cursor stays before it so it is read again', async () => {
+    const store = freshStore();
+    const rows = [apiItem(), apiItem({ id: UUID_2 }), apiItem({ id: UUID_3 })];
+    const { job, cursor, settlement, options } = jobWith(store, scriptedClient([page(rows, false)]));
+    const seen: string[] = [];
+    settlement.settle = async (_context, event) => {
+      if (event.sepayTransactionUuid === UUID_2) throw new Error('bad row');
+      seen.push(String(event.sepayTransactionUuid));
+      return undefined as never;
+    };
+    const result = await job.runOnce(ENV_ON, options);
+    expect(result.outcome).toBe('FAILED');
+    expect(seen).toEqual([UUID_1, UUID_3]);
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
+  });
+
+  it('a held transfer that keeps failing does not stop the other held ones or the new read', async () => {
+    const { job, settlement, options } = jobWith(freshStore(), scriptedClient([page([], false)]));
+    settlement.recoverableIds = async () => ['bad', 'good'];
+    settlement.recoverOne = async (_context, id) => {
+      if (id === 'bad') throw new Error('bad held row');
+      return true;
+    };
+    await expect(job.runOnce(ENV_ON, options)).resolves.toMatchObject({ outcome: 'OK', recovered: 1 });
   });
 
   it('an unreadable item is kept for an Administrator as evidence, the cursor moves past it, and the run still raises the alarm', async () => {

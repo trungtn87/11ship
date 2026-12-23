@@ -689,6 +689,20 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await debits(s.walletId)).toBe(0);
   });
 
+  it('10b. a mistyped transfer amount is not recorded unless the report says the amount differs, so the request can still be settled', async () => {
+    const s = await newShipper(200_000);
+    const id = await request(s, 50_000);
+    expect((await start('processor', id)).status).toBe(200);
+    const typed = evidence(id, {}, 5_000);
+    expect(code(await report('processor', id, 'UNKNOWN_OUTCOME', 2, typed))).toEqual({ status: 409, code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
+    const corrected = { ...typed, actual_amount_vnd: 50_000 };
+    const reported = await report('processor', id, 'UNKNOWN_OUTCOME', 2, corrected);
+    expect(reported.status).toBe(200);
+    expect(adminData(reported)).toMatchObject({ state: 'RECONCILIATION', outgoing: { amount_vnd: 50_000, matches_amount: true } });
+    expect((await reconcile('reconciler', id, { outcome: 'CONFIRMED_PAID', reason_code: 'STATEMENT_CONFIRMED', destination_checked: true }, 3)).status).toBe(200);
+    expect(await debits(s.walletId)).toBe(1);
+  });
+
   it('11. the database refuses what the code must never do: a debit without a captured hold, PAID without its debit, a delete, an edit of the snapshot', async () => {
     const s = await newShipper(100_000);
     const id = await request(s, 30_000);
