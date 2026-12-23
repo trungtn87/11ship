@@ -218,6 +218,10 @@ export class DriverRepository {
     return row === undefined ? undefined : toDriver(row);
   }
 
+  async shareById(context: TransactionContext, driverId: string): Promise<void> {
+    await context.query('SELECT 1 FROM app.drivers WHERE driver_id = $1::uuid FOR KEY SHARE', [driverId]);
+  }
+
   async tryLockById(context: TransactionContext, driverId: string): Promise<DriverRow | undefined> {
     const result = await context.query<RawDriver>(
       `SELECT ${DRIVER_COLUMNS} FROM app.drivers d WHERE d.driver_id = $1::uuid FOR UPDATE SKIP LOCKED`,

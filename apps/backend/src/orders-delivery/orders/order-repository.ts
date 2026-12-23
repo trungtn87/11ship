@@ -45,6 +45,8 @@ export interface OrderRow {
   readonly paidVnd: number;
   readonly feeEstimateVnd: number | null;
   readonly feeQuoteVnd?: number | null;
+  readonly placementQuoteVnd?: number | null;
+  readonly placementTipVnd?: number | null;
   readonly feeEstimateDistanceM: number | null;
   readonly routeSnapshotId: string | null;
   readonly feeEstimateReason?: string | null;
@@ -88,6 +90,8 @@ interface RawOrder {
   paid_vnd: string;
   fee_estimate_vnd: string | null;
   fee_quote_vnd: string | null;
+  placed_quote_fee_vnd: string | null;
+  placed_tip_vnd: string | null;
   fee_estimate_distance_m: number | null;
   route_snapshot_id: string | null;
   fee_estimate_reason: string | null;
@@ -110,8 +114,10 @@ export const ORDER_COLUMNS = `o.order_id::text AS order_id, o.code, app.shop_dis
   o.source_address_id::text AS source_address_id, o.note, o.delivery_note, ${ms('o.scheduled_for', 'scheduled_ms')},
   o.items_original_total_vnd::text AS items_original_total_vnd, o.items_total_vnd::text AS items_total_vnd, o.paid_vnd::text AS paid_vnd,
   o.fee_estimate_vnd::text AS fee_estimate_vnd, o.fee_estimate_distance_m, o.route_snapshot_id::text AS route_snapshot_id,
-  (SELECT e.details->>'quote_fee_vnd' FROM app.order_events e WHERE e.order_id = o.order_id AND e.type IN ('order.placed', 'order.customer_edited') ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS fee_quote_vnd,
-  (SELECT e.details->>'quote_reason' FROM app.order_events e WHERE e.order_id = o.order_id AND e.type IN ('order.placed', 'order.customer_edited') ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS fee_estimate_reason,
+  (SELECT e.details->>'quote_fee_vnd' FROM app.order_events e WHERE e.order_id = o.order_id AND (e.type IN ('order.placed', 'order.customer_edited') OR (e.type = 'order.address_change_accepted' AND e.details ? 'quote_fee_vnd')) ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS fee_quote_vnd,
+  (SELECT e.details->>'quote_fee_vnd' FROM app.order_events e WHERE e.order_id = o.order_id AND e.type IN ('order.placed', 'order.customer_edited') ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS placed_quote_fee_vnd,
+  (SELECT e.details->>'tip_vnd' FROM app.order_events e WHERE e.order_id = o.order_id AND e.type IN ('order.placed', 'order.customer_edited') ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS placed_tip_vnd,
+  (SELECT e.details->>'quote_reason' FROM app.order_events e WHERE e.order_id = o.order_id AND (e.type IN ('order.placed', 'order.customer_edited') OR (e.type = 'order.address_change_accepted' AND e.details ? 'quote_fee_vnd')) ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS fee_estimate_reason,
   ${ms('o.edited_at', 'edited_ms')}, o.change_reason, ${ms('o.customer_edited_at', 'customer_edited_ms')}, o.customer_edit_count,
   ${ms('o.confirmed_at', 'confirmed_ms')}, ${ms('o.ready_at', 'ready_ms')}, ${ms('o.schedule_reminded_at', 'reminded_ms')}, ${ms('o.ended_at', 'ended_ms')}, o.end_actor, o.end_reason,
   ${ms('o.created_at', 'created_ms')}, ${ms('o.updated_at', 'updated_ms')}`;
@@ -143,6 +149,8 @@ function toOrder(row: RawOrder): OrderRow {
     paidVnd: safe(row.paid_vnd),
     feeEstimateVnd: safeOrNull(row.fee_estimate_vnd),
     feeQuoteVnd: safeOrNull(row.fee_quote_vnd),
+    placementQuoteVnd: safeOrNull(row.placed_quote_fee_vnd),
+    placementTipVnd: safeOrNull(row.placed_tip_vnd),
     feeEstimateDistanceM: row.fee_estimate_distance_m,
     routeSnapshotId: row.route_snapshot_id,
     feeEstimateReason: row.fee_estimate_reason,

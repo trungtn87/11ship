@@ -4,13 +4,15 @@ import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { DeliveryRepository } from '../../apps/backend/src/orders-delivery/delivery/delivery-repository';
 import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery/delivery-sweeper';
 import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { NotificationRuntime } from '../../apps/backend/src/notifications/notification-runtime';
 import { OrderSweeper } from '../../apps/backend/src/orders-delivery/orders/order-sweeper';
 import { APP_LOGGER } from '../../apps/backend/src/platform/logging/logging.module';
 import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
-import { ApiResponse, AuthApp, countRows, dataOf, loginUser, sessionIdOfToken, startAuthApp } from './support/auth-fixtures';
+import { ApiResponse, AuthApp, countRows, dataOf, loginUser, rowLockWaitersRunning, sessionIdOfToken, startAuthApp } from './support/auth-fixtures';
+import { eventually } from './support/async-helpers';
 import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, Shipper, setHours, TERMS, vietnamInstant, vietnamWeekday, walletOf } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
@@ -172,6 +174,231 @@ describe('M10 — food orders', () => {
     const bad = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', { ...body, lines: [{ item_id: randomUUID(), quantity: 1 }] }));
     expect(bad.ok).toBe(false);
     expect(bad.lines[0]).toMatchObject({ issue: 'ITEM_UNAVAILABLE' });
+  });
+
+  it('an approved address change moves the fee base: no tip appears, the Shop may still pay, and a real tip stays the same amount', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const moveTo = async (order: Json): Promise<Json> => {
+      routeKm = 4.5;
+      try {
+        const change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(order.order_id)}/address-change-request`, {
+          expected_version: order.version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+        })).address_change_request as Json;
+        const key = randomUUID();
+        const decide = () => asShop('POST', `/shop/me/orders/${String(order.order_id)}/address-change-request/decide`, { accept: true, expected_version: change.version }, key);
+        const approved = ok(await decide());
+        const replayed = ok(await decide());
+        const stored = await shopView(String(order.order_id));
+        expect(approved.money.fee).toEqual(stored.money.fee);
+        expect(replayed.money.fee).toEqual(stored.money.fee);
+        return change;
+      } finally {
+        routeKm = 2.5;
+      }
+    };
+    try {
+      const plain = await confirmed(c, [line(bun, 1)]);
+      const plainChange = await moveTo(plain);
+      const newFee = plainChange.new_fee_vnd as number;
+      expect(newFee).toBeGreaterThan(plainChange.original_fee_vnd as number);
+      const movedPlain = await shopView(String(plain.order_id));
+      expect(movedPlain.money.fee).toMatchObject({ estimate_vnd: newFee, customer_proposed: false });
+      const paidByShop = ok(await callShipper(movedPlain, { fee_payer: 'SHOP' }), 201);
+      expect(paidByShop.money.fee).toMatchObject({ payer: 'SHOP', amount_vnd: newFee, customer_proposed: false });
+      ok(await asShop('POST', `/shop/me/deliveries/${String((paidByShop.delivery as Json).delivery_id)}/cancel`, { reason: 'Test complete', expected_version: (paidByShop.delivery as Json).version }));
+
+      const tipped = await confirmed(c, [line(bun, 1)], { tip_vnd: 5_000 });
+      const tippedChange = await moveTo(tipped);
+      const movedTipped = await shopView(String(tipped.order_id));
+      expect(movedTipped.money.fee).toMatchObject({ estimate_vnd: (plainChange.new_fee_vnd as number) + 5_000, customer_proposed: true, tip_vnd: 5_000 });
+      expect(refused(await callShipper(movedTipped, { fee_payer: 'SHOP' }))).toEqual({ status: 400, code: 'ORDER_INPUT_INVALID' });
+      const total = movedTipped.money.fee.estimate_vnd as number;
+      expect(tippedChange).toMatchObject({ new_fee_vnd: total, fee_difference_vnd: total - (tippedChange.original_fee_vnd as number) });
+
+      const renamed = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(tipped.order_id)}/address-change-request`, {
+        expected_version: movedTipped.version, recipient_name: 'Bình', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      })).address_change_request as Json;
+      ok(await asShop('POST', `/shop/me/orders/${String(tipped.order_id)}/address-change-request/decide`, { accept: true, expected_version: renamed.version }));
+      expect((await shopView(String(tipped.order_id))).money.fee).toMatchObject({ estimate_vnd: total, tip_vnd: 5_000 });
+
+      const searching = await confirmed(c, [line(bun, 1)], { tip_vnd: 5_000 });
+      const waiting = ok(await callShipper(searching, { fee_payer: 'CUSTOMER' }), 201);
+      const whileSearching = await moveTo(waiting);
+      expect(whileSearching).toMatchObject({ new_fee_vnd: newFee + 5_000 });
+
+      const forgetNewRecords = async (orderId: unknown): Promise<void> => {
+        const client = await app.pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query('ALTER TABLE app.order_events DISABLE TRIGGER USER');
+          await client.query(`UPDATE app.order_events SET details = details - 'tip_vnd' WHERE order_id = $1::uuid`, [orderId]);
+          await client.query(`UPDATE app.order_events SET details = details - 'quote_fee_vnd' WHERE order_id = $1::uuid AND type = 'order.address_change_accepted'`, [orderId]);
+          await client.query('ALTER TABLE app.order_events ENABLE TRIGGER USER');
+          await client.query('COMMIT');
+        } finally {
+          client.release();
+        }
+      };
+      const moveBack = async (orderId: string): Promise<Json> => {
+        const back = ok(await asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+          expected_version: (await customerView(c, orderId)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: ADDRESS.address_text, lat: ADDRESS.lat, lng: ADDRESS.lng,
+        })).address_change_request as Json;
+        ok(await asShop('POST', `/shop/me/orders/${orderId}/address-change-request/decide`, { accept: true, expected_version: back.version }));
+        return back;
+      };
+      for (const withDelivery of [false, true]) {
+        let legacy = await confirmed(c, [line(bun, 1)]);
+        const legacyId = String(legacy.order_id);
+        if (withDelivery) legacy = ok(await callShipper(legacy, { fee_payer: 'CUSTOMER' }), 201);
+        await moveTo(legacy);
+        await forgetNewRecords(legacyId);
+        if (withDelivery) {
+          const delivery = (await shopView(legacyId)).delivery as Json;
+          ok(await asShop('POST', `/shop/me/deliveries/${String(delivery.delivery_id)}/cancel`, { reason: 'Test complete', expected_version: delivery.version }));
+        }
+        const back = await moveBack(legacyId);
+        expect((await shopView(legacyId)).money.fee).toMatchObject({ estimate_vnd: back.new_fee_vnd, customer_proposed: false });
+      }
+
+      const drifted = ok(await callShipper(await confirmed(c, [line(bun, 1)]), { fee_payer: 'CUSTOMER' }), 201);
+      const driftedId = String(drifted.order_id);
+      await app.pool.query('UPDATE app.deliveries SET fee_vnd = fee_vnd + 5000, version = version + 1 WHERE order_id = $1::uuid', [driftedId]);
+      const askThenCancel = async (): Promise<Json> => {
+        routeKm = 4.5;
+        try {
+          const change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${driftedId}/address-change-request`, {
+            expected_version: (await customerView(c, driftedId)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+          })).address_change_request as Json;
+          ok(await asCustomer(c, 'POST', `/customers/me/orders/${driftedId}/address-change-request/cancel`, { expected_version: change.version }));
+          return change;
+        } finally {
+          routeKm = 2.5;
+        }
+      };
+      const beforeForgetting = await askThenCancel();
+      await forgetNewRecords(driftedId);
+      expect((await askThenCancel()).new_fee_vnd).toBe(beforeForgetting.new_fee_vnd);
+    } finally {
+      for (const order of (await app.pool.query<{ order_id: string; version: string }>(`SELECT order_id, version::text FROM app.orders WHERE customer_user_id = $1::uuid AND status = 'PREPARING'`, [c.userId])).rows) {
+        await asShop('POST', `/shop/me/orders/${order.order_id}/cancel`, { reason: 'Test complete', expected_version: Number(order.version) });
+      }
+    }
+  });
+
+  it('the Shop approving an address change while a Shipper accepts the same delivery: both succeed, no deadlock', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const s = await shipper();
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    routeKm = 4.5;
+    let change: Json;
+    try {
+      change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: (await customerView(c, orderId)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      })).address_change_request as Json;
+    } finally {
+      routeKm = 2.5;
+    }
+    const blocker = await app.pool.connect();
+    const pending: Promise<ApiResponse>[] = [];
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM app.route_snapshots WHERE id = (SELECT new_route_snapshot_id FROM app.address_change_requests WHERE change_request_id = $1::uuid) FOR UPDATE', [change.change_request_id]);
+      pending.push(asShop('POST', `/shop/me/orders/${orderId}/address-change-request/decide`, { accept: true, expected_version: change.version }));
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the approval waits');
+      pending.push(asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}));
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 2, 'the accept waits');
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    const [approved, accepted] = await Promise.all(pending);
+    expect([approved.status, accepted.status]).toEqual([200, 200]);
+    expect(await deliveryRow(deliveryId)).toMatchObject({ state: 'accepted', dropoff_address_text: '99 Đường Xa' });
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
+  });
+
+  it('a customer asking for a new address waits for the delivery before holding the order, the same lock order as the shop deciding', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    const version = (await customerView(c, orderId)).version;
+    const blocker = await app.pool.connect();
+    let asked: Promise<ApiResponse>;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid FOR UPDATE', [deliveryId]);
+      asked = asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      });
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the request waits');
+      await blocker.query('SELECT 1 FROM app.orders WHERE order_id = $1::uuid FOR UPDATE NOWAIT', [orderId]);
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    expect((await asked).status).toBe(200);
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
+  });
+
+  it('a customer asking for a new address waits for the assigned Shipper row before holding the delivery, the lock order of a pickup', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const s = await shipper();
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    ok(await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}));
+    const version = (await customerView(c, orderId)).version;
+    const blocker = await app.pool.connect();
+    let asked: Promise<ApiResponse>;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM app.drivers WHERE driver_id = (SELECT driver_id FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = \'ACTIVE\') FOR UPDATE', [deliveryId]);
+      asked = asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      });
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the request waits');
+      await blocker.query('SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid FOR UPDATE NOWAIT', [deliveryId]);
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    expect((await asked).status).toBe(200);
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
+  });
+
+  it('a new address request is refused when the assigned Shipper appeared or changed after the first read, so its row was never taken in pickup order', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const s = await shipper();
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    ok(await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}));
+    const version = (await customerView(c, orderId)).version;
+    const read = jest.spyOn(app.running.app.get(DeliveryRepository), 'findActiveAssignment').mockResolvedValueOnce(undefined);
+    try {
+      expect(refused(await asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      }))).toEqual({ status: 409, code: 'DELIVERY_STATE_CONFLICT' });
+    } finally {
+      read.mockRestore();
+    }
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
   });
 
   it('#205: voluntary tip becomes one server-validated agreed delivery fee and retries never add it twice', async () => {

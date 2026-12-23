@@ -13,11 +13,12 @@ import { DriverRepository } from '../driver/driver-repository';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OrderRecorder } from '../orders/order-recorder';
-import { OrderRepository } from '../orders/order-repository';
+import { OrderRepository, OrderRow } from '../orders/order-repository';
 import { OrderViews } from '../orders/order-views';
 import { isEnded } from '../orders/order-rules';
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
+import { MAX_FEE_VND } from '../shipping-policy/shipping-fee-policy';
 import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -89,6 +90,37 @@ export class AddressChangeService {
     return delivery.orderId !== null && (await this.orders.findById(context, delivery.orderId))?.customerUserId === userId;
   }
 
+  async #tipOf(context: TransactionContext, order: OrderRow): Promise<number> {
+    if (order.placementTipVnd !== null && order.placementTipVnd !== undefined) {
+      return order.placementTipVnd;
+    }
+    if (order.placementQuoteVnd === null || order.placementQuoteVnd === undefined) {
+      return 0;
+    }
+    const accepted = await this.addressChangeRepo.firstAcceptedOfOrder(context, order.orderId);
+    const placed = accepted === undefined ? order.feeEstimateVnd : accepted.originalFeeVnd;
+    return placed === null ? 0 : Math.max(0, placed - order.placementQuoteVnd);
+  }
+
+  async #lockActiveDelivery(context: TransactionContext, orderId: string): Promise<void> {
+    const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
+    if (peeked !== undefined) {
+      await this.#lockInPickupOrder(context, peeked.deliveryId);
+    }
+  }
+
+  async #lockInPickupOrder(context: TransactionContext, deliveryId: string): Promise<DeliveryRow | undefined> {
+    const seen = await this.deliveries.findActiveAssignment(context, deliveryId);
+    if (seen !== undefined) {
+      await this.drivers.shareById(context, seen.driverId);
+    }
+    const delivery = await this.deliveries.lockById(context, deliveryId);
+    if (delivery !== undefined && (await this.deliveries.findActiveAssignment(context, deliveryId))?.driverId !== seen?.driverId) {
+      throw new AppError('DELIVERY_STATE_CONFLICT');
+    }
+    return delivery;
+  }
+
   async requestOrderChange(
     principal: AuthPrincipal,
     orderId: string,
@@ -107,6 +139,10 @@ export class AddressChangeService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
+        if ((await this.orders.findById(context, orderId))?.customerUserId !== principal.userId) {
+          throw new AppError('ORDER_NOT_FOUND');
+        }
+        await this.#lockActiveDelivery(context, orderId);
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.customerUserId !== principal.userId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -180,7 +216,11 @@ export class AddressChangeService {
                   : 'ROUTE_UNAVAILABLE',
             );
           }
-          newFeeVnd = quote.feeVnd;
+          const tipVnd = await this.#tipOf(context, order);
+          newFeeVnd = quote.feeVnd === null ? null : quote.feeVnd + tipVnd;
+          if (newFeeVnd !== null && newFeeVnd > MAX_FEE_VND) {
+            throw new AppError('OUT_OF_PRICE_RANGE');
+          }
           feeDifferenceVnd = newFeeVnd !== null && originalFeeVnd !== null ? newFeeVnd - originalFeeVnd : null;
         }
 
@@ -288,6 +328,10 @@ export class AddressChangeService {
       },
       async (context) => {
         const { shop } = await this.#shopDecider(context, principal);
+        if ((await this.orders.findById(context, orderId))?.shopId !== shop.shopId) {
+          throw new AppError('ORDER_NOT_FOUND');
+        }
+        await this.#lockActiveDelivery(context, orderId);
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -398,7 +442,9 @@ export class AddressChangeService {
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
 
         const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
-        const feeToApply = agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
+        const moved = !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng);
+        const feeToApply = moved && agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
+        const quoteToApply = feeToApply === null ? null : Math.max(0, feeToApply - await this.#tipOf(context, order));
 
         await context.query(
           `UPDATE app.orders
@@ -444,7 +490,7 @@ export class AddressChangeService {
               req.newRouteSnapshotId,
             ],
           );
-          if (feeToApply !== null && !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng)) {
+          if (feeToApply !== null) {
             await this.updateStandardAddressFee(context, running.deliveryId, feeToApply);
           }
         }
@@ -460,13 +506,15 @@ export class AddressChangeService {
             change_request_id: req.changeRequestId,
             accepted_by: req.targetActor,
             new_address: req.newAddressText,
+            ...(quoteToApply === null ? {} : { quote_fee_vnd: quoteToApply }),
           },
           operation: ADDRESS_CHANGE_OPERATIONS.orderDecide,
           requestId,
         });
 
         const updated = await this.addressChangeRepo.findById(context, req.changeRequestId);
-        const orderView = await this.orderViews.forShop(context, freshOrder, true);
+        const recorded = (await this.orders.findById(context, orderId))!;
+        const orderView = await this.orderViews.forShop(context, recorded, true);
         return {
           status: 200,
           replayGuard,
@@ -588,7 +636,7 @@ export class AddressChangeService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
-        const delivery = await this.deliveries.lockById(context, deliveryId);
+        const delivery = await this.#lockInPickupOrder(context, deliveryId);
         if (delivery === undefined || delivery.requestedBy !== principal.userId) {
           throw new AppError('DELIVERY_NOT_FOUND');
         }
@@ -844,16 +892,12 @@ export class AddressChangeService {
       },
       async (context) => {
         const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
-        const peekDelivery = await this.deliveries.findById(context, deliveryId);
-        if (peekDelivery === undefined) {
-          throw new AppError('DELIVERY_NOT_FOUND');
-        }
-        if (peekDelivery.orderId !== null) {
-          await this.orders.lockById(context, peekDelivery.orderId);
-        }
         const delivery = await this.deliveries.lockById(context, deliveryId);
         if (delivery === undefined) {
           throw new AppError('DELIVERY_NOT_FOUND');
+        }
+        if (delivery.orderId !== null) {
+          await this.orders.lockById(context, delivery.orderId);
         }
         if (['completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'].includes(delivery.state)) {
           throw new AppError('DELIVERY_STATE_CONFLICT');

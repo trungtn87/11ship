@@ -47,7 +47,7 @@ function harness(options: Options = {}) {
   };
   const service = new AddressChangeService(
     {} as never, executor as never, repo as never, orders as never, {} as never, deliveries as never, {} as never, actors,
-    {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
+    { shareById: async () => undefined } as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
   );
   const replay = (guard: Record<string, unknown>) => authorize!({}, guard);
   return { service, lock, shopWriter, orders, deliveries, repo, replay };

@@ -11,7 +11,7 @@ import { PUSH_PROVIDER, PushMessage } from '../../apps/backend/src/notifications
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
 import { OutboxPublishEvent } from '../../apps/backend/src/platform/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
-import { ApiResponse, AuthApp, createServiceArea, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
+import { ApiResponse, AuthApp, createServiceArea, dataOf, errorCode, rowLockWaitersRunning, startAuthApp } from './support/auth-fixtures';
 import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
 import { createShopOwner } from './support/shop-management-fixtures';
 
@@ -814,6 +814,31 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     ).rows[0];
     expect(dbComplaint.shop_id).toBeNull();
     expect(dbComplaint.delivery_id).toBe(deliveryId);
+  });
+
+  it('a courier address change waits for the assigned Shipper row before holding the delivery, the lock order of a pickup', async () => {
+    const s = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const deliveryId = String(delivery.delivery_id);
+    const accepted = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
+    expect(accepted.status).toBe(200);
+    const version = Number((dataOf(accepted) as Json).version);
+    const blocker = await app.pool.connect();
+    let asked: Promise<ApiResponse>;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query("SELECT 1 FROM app.drivers WHERE driver_id = (SELECT driver_id FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = 'ACTIVE') FOR UPDATE", [deliveryId]);
+      asked = asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', dropoff_address_text: '99 Đường Xa', dropoff_lat: 21.012, dropoff_lng: 105.821,
+      });
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the request waits');
+      await blocker.query('SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid FOR UPDATE NOWAIT', [deliveryId]);
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    expect((await asked).status).toBeLessThan(300);
   });
 
   it('11. Customer receives shipper counter fee and accepts it before assignment', async () => {
