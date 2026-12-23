@@ -429,17 +429,15 @@ describe('native device binding (fixture attestation)', () => {
       expect([stale.response.status, errorCode(stale.response)]).toEqual([409, 'VERSION_CONFLICT']);
     });
 
-    it('verifies the signed body on the account deletion and client ops routes', async () => {
+    it('verifies the signed body on the account deletion and client ops routes, and refuses a body changed after signing', async () => {
       const { native, token } = await registerFood();
-      const answers: [string, number, string][] = [];
-      for (const [path, body] of [
-        ['/account/deletion/code', { reason: 'test' }],
-        ['/ops/client/version', { app: 'FOOD', version_name: '1.0.0', version_code: 1 }],
-      ] as const) {
-        const call = await native.signedCall('FOOD', 'POST', path, { bearer: token, body, idempotencyKey: randomUUID() });
-        answers.push([path, call.response.status, call.response.status < 400 ? 'OK' : String(errorCode(call.response))]);
-      }
-      expect(answers.filter(([, status, code]) => code === 'DEVICE_PROOF_INVALID' || status === 404)).toEqual([]);
+      const version = { component: 'FOOD', version_name: '1.0.0', version_code: 1 };
+      const reported = await native.signedCall('FOOD', 'POST', '/ops/client/version', { bearer: token, body: version });
+      expect([reported.response.status, reported.response.text.slice(0, 200)]).toEqual([200, reported.response.text.slice(0, 200)]);
+      const code = await native.signedCall('FOOD', 'POST', '/account/deletion/code', { bearer: token, body: { accept_forfeit: false, forfeit_vnd: '0' }, idempotencyKey: randomUUID() });
+      expect([code.response.status, code.response.text.slice(0, 200)]).toEqual([200, code.response.text.slice(0, 200)]);
+      const changed = await native.signedCall('FOOD', 'POST', '/ops/client/version', { bearer: token, body: version, sentBody: JSON.stringify({ ...version, version_code: 2 }) });
+      expect([changed.response.status, errorCode(changed.response)]).toEqual([403, 'DEVICE_PROOF_INVALID']);
     });
 
     it('logout needs the key too, answers 204 once revoked, and a replaced binding can still be logged out by its own key', async () => {

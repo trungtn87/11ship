@@ -410,7 +410,7 @@ export class NativePhone {
     app: ClientApp,
     method: 'GET' | 'POST' | 'PUT',
     path: string,
-    options: { bearer: string; body?: unknown; idempotencyKey?: string; time?: number; nonce?: string; omitProof?: boolean; wrongKey?: AppKey; tamperUrl?: string } = { bearer: '' },
+    options: { bearer: string; body?: unknown; idempotencyKey?: string; time?: number; nonce?: string; omitProof?: boolean; wrongKey?: AppKey; tamperUrl?: string; sentBody?: string } = { bearer: '' },
   ): Promise<SignedResult> {
     const entry = options.wrongKey ?? this.keys[app];
     if (entry === undefined || entry.keyId === undefined) {
@@ -446,7 +446,7 @@ export class NativePhone {
     const response = await this.app.call(method, path, {
       headers,
       bearer: options.bearer,
-      ...(rawBody === undefined ? {} : { rawBody }),
+      ...(rawBody === undefined ? {} : { rawBody: options.sentBody ?? rawBody }),
     });
     return { response, sent: { headers, rawBody, path } };
   }

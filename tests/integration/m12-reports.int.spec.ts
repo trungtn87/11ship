@@ -209,6 +209,9 @@ describe('M12-E — reports and exports', () => {
         await client.query('DELETE FROM app.deliveries WHERE delivery_id = $1::uuid', [id]);
         await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
         await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
       } finally {
         client.release();
       }
