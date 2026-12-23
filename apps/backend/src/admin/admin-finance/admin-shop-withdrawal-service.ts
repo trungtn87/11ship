@@ -159,6 +159,9 @@ export class AdminShopWithdrawalService {
       let payoutId: string | null = null;
       if (body.evidence !== undefined) {
         this.#assertNotFuture(body.evidence, ctx.nowMs);
+        if (body.reason !== 'AMOUNT_MISMATCH' && BigInt(body.evidence.actualAmountVnd) !== ctx.current.amountVnd) {
+          throw new AppError('WITHDRAWAL_EVIDENCE_MISMATCH');
+        }
         payoutId = await this.#recordPayout(ctx.context, ctx.current, body.evidence);
       }
       const after = await this.withdrawals.reportReconciliation(ctx.context, ctx.current.withdrawalId, body.expectedVersion, body.reason, ctx.locked.known.userId, payoutId);

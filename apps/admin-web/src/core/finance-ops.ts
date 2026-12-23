@@ -375,7 +375,7 @@ export const OPS_MESSAGE: Readonly<Record<string, string>> = {
   WITHDRAWAL_STATE_CONFLICT: 'Yêu cầu hoàn đã đổi trạng thái ở nơi khác. Đã tải lại trạng thái mới nhất; không có tiền nào bị thay đổi bởi thao tác này.',
   BANK_SNAPSHOT_STALE: 'Shipper đã đổi hoặc chưa xác minh lại tài khoản ngân hàng sau khi tạo yêu cầu. KHÔNG chuyển tiền. Shipper cần hủy yêu cầu và tạo yêu cầu mới sau khi tài khoản được xác minh.',
   WITHDRAWAL_NOT_OWNER: 'Chỉ quản trị viên đã nhận xử lý yêu cầu này mới được xác nhận đã chuyển tiền.',
-  WITHDRAWAL_EVIDENCE_MISMATCH: 'Số tiền đã chuyển khác số tiền yêu cầu nên KHÔNG thể ghi là hoàn thành. Hãy dùng "Chuyển sang cần đối soát" và nhập chứng từ; không chuyển thêm lần nữa.',
+  WITHDRAWAL_EVIDENCE_MISMATCH: 'Số tiền trên chứng từ khác số tiền yêu cầu nên KHÔNG thể ghi nhận. Hãy kiểm tra lại số đã nhập. Nếu đúng là đã chuyển khác số, dùng "Chuyển sang cần đối soát" với lý do "Số tiền đã chuyển khác yêu cầu"; không chuyển thêm lần nữa.',
   COMMISSION_POLICY_VERSION_CONFLICT: 'Chính sách phí nền tảng đã được thay đổi ở nơi khác (hoặc giá trị không đổi). Đã tải lại.',
   BANK_TRANSACTION_ALREADY_RECORDED: 'Mã giao dịch ngân hàng này đã được ghi nhận trước đó (cho một yêu cầu khác). Không có thay đổi nào được ghi.',
   FINANCE_BANK_ACCOUNT_NOT_FOUND: 'Không tìm thấy tài khoản hệ thống đã chọn hoặc không khớp ngân hàng.',

@@ -161,6 +161,9 @@ export class AdminWithdrawalService {
       let recordId: string | null = null;
       if (body.evidence !== undefined) {
         this.#assertNotFuture(body.evidence, ctx.nowMs);
+        if (body.reason !== 'AMOUNT_MISMATCH' && BigInt(body.evidence.actualAmountVnd) !== ctx.current.amountVnd) {
+          throw new AppError('WITHDRAWAL_EVIDENCE_MISMATCH');
+        }
         recordId = await this.#recordOutgoing(ctx.context, ctx.current, body.evidence);
       }
       const after = await this.withdrawals.reportReconciliation(ctx.context, ctx.current.withdrawalId, body.expectedVersion, body.reason, ctx.locked.known.userId, recordId);
