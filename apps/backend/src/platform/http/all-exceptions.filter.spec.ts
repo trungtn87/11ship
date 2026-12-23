@@ -468,6 +468,7 @@ describe('AllExceptionsFilter', () => {
         'WITHDRAWAL_NOT_OWNER',
         'WITHDRAWAL_ONLY_WHEN_CLOSING',
         'WITHDRAWAL_STATE_CONFLICT',
+        'ZALO_SESSION_FORBIDDEN',
       ]);
     });
 
