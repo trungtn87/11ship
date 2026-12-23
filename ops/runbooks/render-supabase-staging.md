@@ -260,10 +260,11 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 GRANT SELECT, INSERT, UPDATE ON app.users TO ship11_app;
 ```
 
-**Device cleanup credential (M01-ANDROID).** A separate role, never the runtime one, may `DELETE` only expired rows of
-`client_device_challenges` and `client_device_request_nonces` (`SELECT, DELETE` on those two tables, nothing else). The runtime role has
-no `DELETE` on any `client_device_*` table, and cleanup is never reachable through an account API. The bounded statement is
-`ClientDeviceRepository.purgeExpired` (rows expired for more than an hour, `LIMIT`ed). Registration grants are kept: a replay of a committed
+**Device cleanup (M01-ANDROID).** The runtime role has no `DELETE` on any `client_device_*` table, and cleanup is never reachable
+through an account API. The backend runs it every ten minutes through `app.purge_expired_client_device_proofs(batch)`, a
+`SECURITY DEFINER` function that removes only rows of `client_device_challenges` and `client_device_request_nonces` expired for more
+than an hour, at most 5000 per table per call; the runtime role needs `EXECUTE` on it
+(`ops/selfhosted/03-runtime-function-grants.sql`). Registration grants are kept: a replay of a committed
 login presents the same, already consumed, token inside the idempotency replay window.
 
 This matrix is derived from reading the source (static analysis), not from running the application against a
