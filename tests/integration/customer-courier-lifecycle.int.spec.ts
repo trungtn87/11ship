@@ -530,6 +530,25 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     for (const row of ledgerRows.rows) {
       expect(Math.abs(Number(row.delta_vnd))).not.toBe(500_000);
     }
+
+    const { rows: events } = await app.pool.query<Omit<OutboxPublishEvent, 'occurredAt'> & { occurredAt: Date }>(
+      `SELECT event_id AS "eventId", event_type AS "eventType", event_schema_version AS "eventSchemaVersion",
+              resource_type AS "resourceType", resource_id AS "resourceId", resource_version::int AS "resourceVersion",
+              occurred_at AS "occurredAt", payload, 1 AS "attemptCount"
+         FROM app.outbox_events
+        WHERE resource_id = $1 AND event_type = 'delivery.changed.v1' AND payload->>'change' IN ('accepted', 'picked_up', 'completed')
+        ORDER BY resource_version`,
+      [deliveryId],
+    );
+    const consumer = app.running.app.get(NotificationEventService);
+    for (const event of events) {
+      await consumer.consume({ ...event, occurredAt: event.occurredAt.toISOString() });
+    }
+    const inbox = (dataOf(await asCustomer(alice, 'GET', '/notifications')) as Json).items as Json[];
+    const mine = inbox.filter((item) => JSON.stringify(item).includes(deliveryId));
+    expect(mine.map((item) => item.kind).sort()).toEqual(['DELIVERY_ACCEPTED', 'DELIVERY_COMPLETED', 'DELIVERY_PICKED_UP']);
+    const opened = await asCustomer(alice, 'POST', `/notifications/${mine[0]?.notification_id}/open`, {});
+    expect(dataOf(opened)).toMatchObject({ target: { type: 'DELIVERY', id: deliveryId } });
   });
 
   it('6. Cancellation before pickup resets / terminates delivery cleanly', async () => {
