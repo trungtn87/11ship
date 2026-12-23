@@ -123,9 +123,7 @@ export class SepayReconciliationService {
               await this.transactions.withTransaction((context) => this.settlement.settle(context, event, config));
               seen = event.sepayTransactionUuid;
             }
-            if (!failed) {
-              lastSeen = seen ?? lastSeen;
-            }
+            lastSeen = seen ?? lastSeen;
             read += 1;
           } catch (error) {
             failed = true;
@@ -142,8 +140,9 @@ export class SepayReconciliationService {
       return { outcome: 'FAILED', read };
     }
     if (failed) {
-      await this.#record(lastSeen, 'FAILED', null);
-      return { outcome: 'FAILED', read };
+      const failure = opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS ? 'CURSOR_STALLED' : 'FAILED';
+      await this.#record(null, failure, null);
+      return { outcome: failure, read };
     }
     const advanced = lastSeen !== null && lastSeen !== cursorBefore;
     if (!advanced && (cursorBefore !== null || read > 0) && opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS) {

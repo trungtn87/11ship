@@ -229,7 +229,7 @@ describe('SePay reconciliation: cursor, pages and back-off', () => {
     expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
   });
 
-  it('a row that keeps failing does not stop the rows after it; the cursor stays before it so it is read again', async () => {
+  it('a row that keeps failing does not stop the rows after it; the cursor does not move so everything is read again', async () => {
     const store = freshStore();
     const rows = [apiItem(), apiItem({ id: UUID_2 }), apiItem({ id: UUID_3 })];
     const { job, cursor, settlement, options } = jobWith(store, scriptedClient([page(rows, false)]));
@@ -242,7 +242,15 @@ describe('SePay reconciliation: cursor, pages and back-off', () => {
     const result = await job.runOnce(ENV_ON, options);
     expect(result.outcome).toBe('FAILED');
     expect(seen).toEqual([UUID_1, UUID_3]);
-    expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
+    expect(cursor.row.lastTransactionUuid).toBeNull();
+  });
+
+  it('a row that keeps failing for three days raises the stalled-cursor alarm', async () => {
+    const { job, settlement, options } = jobWith(freshStore(), scriptedClient([page([apiItem()], false)]));
+    settlement.settle = async () => {
+      throw new Error('bad row');
+    };
+    await expect(job.runOnce(ENV_ON, { ...options, nowMs: () => NOW * 1000 + 73 * 3_600_000 })).resolves.toMatchObject({ outcome: 'CURSOR_STALLED' });
   });
 
   it('a held transfer that keeps failing does not stop the other held ones or the new read', async () => {
