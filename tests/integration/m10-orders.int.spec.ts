@@ -10,7 +10,8 @@ import { NotificationRuntime } from '../../apps/backend/src/notifications/notifi
 import { OrderSweeper } from '../../apps/backend/src/orders-delivery/orders/order-sweeper';
 import { APP_LOGGER } from '../../apps/backend/src/platform/logging/logging.module';
 import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
-import { ApiResponse, AuthApp, countRows, dataOf, loginUser, sessionIdOfToken, startAuthApp } from './support/auth-fixtures';
+import { ApiResponse, AuthApp, countRows, dataOf, loginUser, rowLockWaitersRunning, sessionIdOfToken, startAuthApp } from './support/auth-fixtures';
+import { eventually } from './support/async-helpers';
 import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, Shipper, setHours, TERMS, vietnamInstant, vietnamWeekday, walletOf } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
@@ -172,6 +173,82 @@ describe('M10 — food orders', () => {
     const bad = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', { ...body, lines: [{ item_id: randomUUID(), quantity: 1 }] }));
     expect(bad.ok).toBe(false);
     expect(bad.lines[0]).toMatchObject({ issue: 'ITEM_UNAVAILABLE' });
+  });
+
+  it('an approved address change moves the fee base: no tip appears, the Shop may still pay, and a real tip stays the same amount', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const moveTo = async (order: Json): Promise<Json> => {
+      routeKm = 4.5;
+      try {
+        const change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(order.order_id)}/address-change-request`, {
+          expected_version: order.version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+        })).address_change_request as Json;
+        ok(await asShop('POST', `/shop/me/orders/${String(order.order_id)}/address-change-request/decide`, { accept: true, expected_version: change.version }));
+        return change;
+      } finally {
+        routeKm = 2.5;
+      }
+    };
+    try {
+      const plain = await confirmed(c, [line(bun, 1)]);
+      const plainChange = await moveTo(plain);
+      const newFee = plainChange.new_fee_vnd as number;
+      expect(newFee).toBeGreaterThan(plainChange.original_fee_vnd as number);
+      const movedPlain = await shopView(String(plain.order_id));
+      expect(movedPlain.money.fee).toMatchObject({ estimate_vnd: newFee, customer_proposed: false });
+      const paidByShop = ok(await callShipper(movedPlain, { fee_payer: 'SHOP' }), 201);
+      expect(paidByShop.money.fee).toMatchObject({ payer: 'SHOP', amount_vnd: newFee, customer_proposed: false });
+      ok(await asShop('POST', `/shop/me/deliveries/${String((paidByShop.delivery as Json).delivery_id)}/cancel`, { reason: 'Test complete', expected_version: (paidByShop.delivery as Json).version }));
+
+      const tipped = await confirmed(c, [line(bun, 1)], { tip_vnd: 5_000 });
+      const tippedChange = await moveTo(tipped);
+      const movedTipped = await shopView(String(tipped.order_id));
+      expect(movedTipped.money.fee).toMatchObject({ estimate_vnd: (tippedChange.new_fee_vnd as number) + 5_000, customer_proposed: true, tip_vnd: 5_000 });
+      expect(refused(await callShipper(movedTipped, { fee_payer: 'SHOP' }))).toEqual({ status: 400, code: 'ORDER_INPUT_INVALID' });
+    } finally {
+      for (const order of (await app.pool.query<{ order_id: string; version: string }>(`SELECT order_id, version::text FROM app.orders WHERE customer_user_id = $1::uuid AND status = 'PREPARING'`, [c.userId])).rows) {
+        await asShop('POST', `/shop/me/orders/${order.order_id}/cancel`, { reason: 'Test complete', expected_version: Number(order.version) });
+      }
+    }
+  });
+
+  it('the Shop approving an address change while a Shipper accepts the same delivery: both succeed, no deadlock', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const s = await shipper();
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    routeKm = 4.5;
+    let change: Json;
+    try {
+      change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: (await customerView(c, orderId)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      })).address_change_request as Json;
+    } finally {
+      routeKm = 2.5;
+    }
+    const blocker = await app.pool.connect();
+    const pending: Promise<ApiResponse>[] = [];
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM app.route_snapshots WHERE id = (SELECT new_route_snapshot_id FROM app.address_change_requests WHERE change_request_id = $1::uuid) FOR UPDATE', [change.change_request_id]);
+      pending.push(asShop('POST', `/shop/me/orders/${orderId}/address-change-request/decide`, { accept: true, expected_version: change.version }));
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the approval waits');
+      pending.push(asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}));
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 2, 'the accept waits');
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    const [approved, accepted] = await Promise.all(pending);
+    expect([approved.status, accepted.status]).toEqual([200, 200]);
+    expect(await deliveryRow(deliveryId)).toMatchObject({ state: 'accepted', dropoff_address_text: '99 Đường Xa' });
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
   });
 
   it('#205: voluntary tip becomes one server-validated agreed delivery fee and retries never add it twice', async () => {

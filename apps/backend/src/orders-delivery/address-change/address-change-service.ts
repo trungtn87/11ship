@@ -18,6 +18,7 @@ import { OrderViews } from '../orders/order-views';
 import { isEnded } from '../orders/order-rules';
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
+import { MAX_FEE_VND } from '../shipping-policy/shipping-fee-policy';
 import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -288,6 +289,13 @@ export class AddressChangeService {
       },
       async (context) => {
         const { shop } = await this.#shopDecider(context, principal);
+        if ((await this.orders.findById(context, orderId))?.shopId !== shop.shopId) {
+          throw new AppError('ORDER_NOT_FOUND');
+        }
+        const linked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
+        if (linked !== undefined) {
+          await this.deliveries.lockById(context, linked.deliveryId);
+        }
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -399,6 +407,7 @@ export class AddressChangeService {
 
         const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
         const feeToApply = agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
+        const tipVnd = order.feeQuoteVnd != null && order.feeEstimateVnd !== null ? Math.max(0, order.feeEstimateVnd - order.feeQuoteVnd) : 0;
 
         await context.query(
           `UPDATE app.orders
@@ -415,7 +424,7 @@ export class AddressChangeService {
             req.newLat,
             req.newLng,
             req.newDistanceM,
-            feeToApply,
+            feeToApply === null ? null : Math.min(feeToApply + tipVnd, MAX_FEE_VND),
             orderId,
             req.newRouteSnapshotId,
           ],
@@ -460,6 +469,7 @@ export class AddressChangeService {
             change_request_id: req.changeRequestId,
             accepted_by: req.targetActor,
             new_address: req.newAddressText,
+            ...(feeToApply === null ? {} : { quote_fee_vnd: feeToApply }),
           },
           operation: ADDRESS_CHANGE_OPERATIONS.orderDecide,
           requestId,
