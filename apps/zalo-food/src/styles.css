@@ -1,0 +1,17 @@
+body { margin: 0; background: var(--c-bg); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: var(--c-ink); }
+.zf-screen { max-width: 520px; margin: 0 auto; min-height: 100vh; padding-bottom: 88px; }
+.zf-body { padding: 12px 16px; }
+.zf-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin-bottom: 8px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.zf-card--static { cursor: default; }
+.zf-card__text { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+.zf-thumb { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--c-yellow-soft); flex: none; }
+.zf-thumb--empty { display: grid; place-items: center; color: var(--c-yellow-strong); font-weight: 700; }
+.zf-tabs { display: flex; gap: 8px; padding: 8px 16px 0; }
+.zf-tab { flex: 1; min-height: var(--tap-min); border: 1px solid var(--c-line); border-radius: var(--r-pill); background: var(--c-surface); font: inherit; cursor: pointer; }
+.zf-tab--on { background: var(--c-yellow); border-color: var(--c-yellow-strong); font-weight: 700; }
+.zf-section { margin: 12px 0 4px; font-size: 16px; }
+.zf-qty { min-width: 24px; text-align: center; font-weight: 700; }
+.zf-total { display: flex; justify-content: space-between; margin: 8px 0; }
+.zf-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.zf-cartbar { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 488px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; min-height: var(--control-h); padding: 0 16px; border: 0; border-radius: var(--r-control); background: var(--c-yellow); font: inherit; cursor: pointer; }
+.zf-area { padding: 8px 16px 0; display: flex; justify-content: flex-end; }
