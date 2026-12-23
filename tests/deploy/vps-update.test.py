@@ -539,6 +539,16 @@ class BackupRetentionTests(unittest.TestCase):
         self.assertEqual(names[0], 'ship11_staging-20260104T000000Z.dump')
         self.assertTrue((self.root / 'manual-before-change.dump').exists())
 
+    def test_the_dump_just_verified_survives_even_when_the_clock_went_backwards(self):
+        for day in range(1, 13):
+            (self.root / f'ship11_staging-209901{day:02d}T000000Z.dump').write_text('future')
+        def dump(*args, **kwargs):
+            kwargs['stdout'].write(b'archive')
+        with patch.object(d.subprocess, 'run', side_effect=dump), patch.object(d, 'run'), \
+             patch.object(d.time, 'strftime', return_value='20260201T000000Z'):
+            d.backup()
+        self.assertIn('ship11_staging-20260201T000000Z.dump', self.dumps())
+
     def test_failed_backup_removes_no_older_dump_and_leaves_no_partial_file(self):
         with patch.object(d.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'pg_dump')):
             with self.assertRaises(RuntimeError):

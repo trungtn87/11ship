@@ -55,4 +55,15 @@ describe('notifications of a delivery a customer booked themself (no shop)', () 
     expect(outcomes).toEqual(['OK']);
     expect(notifications.map((n) => n.recipientUserId)).toContain(REQUESTER);
   });
+
+  it.each([
+    ['fee_counter_rejected', 'waiting_driver'],
+    ['fee_customer_confirmed', 'accepted'],
+    ['cancelled_by_shop', 'cancelled_by_merchant'],
+  ])('still ignores %s, which names the shop side', async (change, state) => {
+    const { service, notifications, outcomes } = harness();
+    await service.consume(event(change, state));
+    expect(outcomes).toEqual(['INVALID_PAYLOAD']);
+    expect(notifications).toEqual([]);
+  });
 });

@@ -46,7 +46,10 @@ function parseDeliveryPayload(payload: Readonly<Record<string, unknown>>): Deliv
   const { delivery_id: deliveryId, code, shop_id: shopId, change, state, version, assignment_id: assignmentId, driver_id: driverId, order_id: orderId, fee_payer: feePayer, source, commission_vnd: commissionVnd } = payload;
   const isAssignedCourierCancellation = (source === 'CUSTOMER' || source === 'DIRECT') && orderId === null
     && change === 'cancelled_by_customer' && isCanonicalUuid(assignmentId) && isCanonicalUuid(driverId);
-  const noShopAllowed = shopId === null && (source === 'CUSTOMER' || isAssignedCourierCancellation);
+  const isCourierCreation = source === 'CUSTOMER' && change === 'created';
+  const isCourierTimeout = source === 'CUSTOMER' && change === 'cancelled_by_system';
+  const isCourierStep = source === 'CUSTOMER' && orderId === null && (change === 'accepted' || change === 'picked_up' || change === 'completed' || change === 'failed');
+  const noShopAllowed = shopId === null && (isCourierCreation || isCourierTimeout || isCourierStep || isAssignedCourierCancellation);
   if (!isCanonicalUuid(deliveryId) || typeof code !== 'string' || !(isCanonicalUuid(shopId) || noShopAllowed) || typeof change !== 'string' || typeof state !== 'string' || typeof version !== 'number') {
     return undefined;
   }

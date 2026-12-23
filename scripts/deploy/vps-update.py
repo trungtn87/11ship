@@ -334,15 +334,16 @@ def backup():
     except RuntimeError:
         output.unlink(missing_ok=True)
         raise
-    prune_backups()
+    prune_backups(output)
     print('backup archive verified; restore into an isolated DB remains a separate recovery procedure')
 
 
-def prune_backups():
+def prune_backups(verified):
     name = re.compile(r'ship11_staging-\d{8}T\d{6}Z\.dump')
     dumps = sorted(path for path in BACKUPS.iterdir() if name.fullmatch(path.name) and path.is_file() and not path.is_symlink())
     for path in dumps[:-PREDEPLOY_DUMPS_KEPT]:
-        path.unlink()
+        if path != verified:
+            path.unlink()
 
 
 def dump_database(output):
