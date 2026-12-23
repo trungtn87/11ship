@@ -37,7 +37,9 @@ export class AccountErasureRepository {
 
   async accountsWithValidRequest(context: TransactionContext, limit: number): Promise<string[]> {
     const result = await context.query<{ user_id: string }>(
-      `SELECT DISTINCT user_id FROM app.account_deletion_requests WHERE consumed_at IS NULL AND expires_at > now() ORDER BY user_id LIMIT $1::int`,
+      `SELECT DISTINCT r.user_id FROM app.account_deletion_requests r
+         JOIN app.users u ON u.user_id = r.user_id AND r.created_at >= u.locked_at
+        WHERE r.consumed_at IS NULL AND r.expires_at > now() ORDER BY r.user_id LIMIT $1::int`,
       [limit],
     );
     return result.rows.map((row) => row.user_id);
@@ -45,9 +47,10 @@ export class AccountErasureRepository {
 
   async validRequest(context: TransactionContext, userId: string): Promise<{ readonly requestId: string; readonly forfeitVnd: bigint } | undefined> {
     const result = await context.query<{ request_id: string; forfeit_vnd: string }>(
-      `SELECT request_id, forfeit_vnd::text FROM app.account_deletion_requests
-        WHERE user_id = $1::uuid AND consumed_at IS NULL AND expires_at > clock_timestamp()
-        ORDER BY created_at DESC, request_id LIMIT 1`,
+      `SELECT r.request_id, r.forfeit_vnd::text FROM app.account_deletion_requests r
+         JOIN app.users u ON u.user_id = r.user_id AND r.created_at >= u.locked_at
+        WHERE r.user_id = $1::uuid AND r.consumed_at IS NULL AND r.expires_at > clock_timestamp()
+        ORDER BY r.created_at DESC, r.request_id LIMIT 1`,
       [userId],
     );
     const row = result.rows[0];

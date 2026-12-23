@@ -15,7 +15,7 @@ import { ACCOUNT_DELETE_REQUESTED_ACTION, RESOURCE_USER } from './account-deleti
 import { AuthPrincipal } from '../auth/auth-principal';
 import { ErasureCodeInput, ErasureConfirmInput } from './account-erasure-validation';
 
-export const ACCOUNT_ERASURE_REQUEST_TTL_SECONDS = 300;
+export const ACCOUNT_ERASURE_REQUEST_TTL_SECONDS = 86_400;
 
 export type ErasureBlocker =
   | { readonly code: 'ACTIVE_WORK'; readonly items: readonly string[] }

@@ -66,7 +66,7 @@ describe('account lifecycle, scopes and system settings', () => {
   const base = (): string => app.running.baseUrl;
   const requestErasure = async (userId: string): Promise<{ failed: number }> => {
     await app.pool.query(
-      "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')",
+      "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, clock_timestamp(), clock_timestamp() + interval '5 minutes')",
       [randomUUID(), userId, randomUUID()],
     );
     return app.running.app.get(AccountDeletionSweeper).sweep();
@@ -206,6 +206,24 @@ describe('account lifecycle, scopes and system settings', () => {
   beforeEach(async () => {
     await resetSettings();
     await drainQueue();
+  });
+
+  describe('registration with OTP switched off', () => {
+    it('limits how many registrations one address may try in an hour', async () => {
+      await resetSettings();
+      await app.pool.query('DELETE FROM app.client_login_limits');
+      expect((await postSettings(sys(), settingsBody(0, false, true))).status).toBe(200);
+      try {
+        const body = registerBody(randomPhone());
+        expect((await registerClient(body)).status).toBe(201);
+        for (let attempt = 1; attempt < 30; attempt += 1) expect(errorCode(await registerClient(body))).not.toBe('LOGIN_RATE_LIMITED');
+        const blocked = await registerClient(registerBody(randomPhone()));
+        expect([blocked.status, errorCode(blocked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+      } finally {
+        await resetSettings();
+        await app.pool.query('DELETE FROM app.client_login_limits');
+      }
+    });
   });
 
   describe('system settings (SYSTEM only)', () => {

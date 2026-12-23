@@ -965,7 +965,7 @@ describe('P5-6a public account deletion', () => {
         ],
         async (client) => {
           const unusable = '$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-          await app.pool.query("INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')", [randomUUID(), c.userId, randomUUID()]);
+          await app.pool.query("INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, clock_timestamp(), clock_timestamp() + interval '5 minutes')", [randomUUID(), c.userId, randomUUID()]);
           const done = await client.query('SELECT app.anonymize_app_user($1::uuid, $2::text) AS done', [c.userId, unusable]);
           expect(done.rows[0]).toEqual({ done: true });
           const row = await client.query('SELECT body FROM app.complaints WHERE complaint_id = $1::uuid', [complaint]);
@@ -1590,6 +1590,35 @@ describe('P5-6a public account deletion', () => {
       expect(await statusOf(c.userId)).toBe('ACTIVE');
     });
 
+    it('still erases an account whose confirmed request could not be processed for half an hour', async () => {
+      const c = await customer();
+      const token = await tokenOf(c.phone);
+      const consent = { accept_forfeit: false, forfeit_vnd: '0' };
+      const code = await app.call('POST', '/account/deletion/code', { bearer: token, body: consent });
+      const verificationId = String(dataOf(code).verification_id);
+      expect(resultOf(await app.call('POST', '/account/deletion/confirm', { bearer: token, body: { verification_id: verificationId, otp: app.provider.lastOtpFor(c.phone.normalized), ...consent } }))).toBe('ERASURE_SCHEDULED');
+      await app.pool.query(
+        "UPDATE app.account_deletion_requests SET created_at = created_at - interval '30 minutes', expires_at = expires_at - interval '30 minutes' WHERE verification_id = $1::uuid",
+        [verificationId],
+      );
+      await app.pool.query("UPDATE app.users SET locked_at = locked_at - interval '30 minutes' WHERE user_id = $1::uuid", [c.userId]);
+      expect(await sweeper().sweep()).toMatchObject({ finalized: 1, failed: 0 });
+      expect(await anonymized(c.userId)).toBe(true);
+    });
+
+    it('does not erase with a confirmation from before the current lock: unlocked, then locked again for another reason', async () => {
+      const c = await customer();
+      const token = await tokenOf(c.phone);
+      const consent = { accept_forfeit: false, forfeit_vnd: '0' };
+      const code = await app.call('POST', '/account/deletion/code', { bearer: token, body: consent });
+      const verificationId = String(dataOf(code).verification_id);
+      expect(resultOf(await app.call('POST', '/account/deletion/confirm', { bearer: token, body: { verification_id: verificationId, otp: app.provider.lastOtpFor(c.phone.normalized), ...consent } }))).toBe('ERASURE_SCHEDULED');
+      await app.pool.query("UPDATE app.users SET status = 'ACTIVE', lock_reason = NULL, locked_at = NULL, version = version + 1 WHERE user_id = $1::uuid", [c.userId]);
+      await app.pool.query("UPDATE app.users SET status = 'DISABLED', lock_reason = 'DELETE_REQUEST', locked_at = date_trunc('milliseconds', clock_timestamp()) + interval '1 second', version = version + 1 WHERE user_id = $1::uuid", [c.userId]);
+      expect(await sweeper().sweep()).toMatchObject({ finalized: 0, failed: 0 });
+      expect(await anonymized(c.userId)).toBe(false);
+    });
+
     it('blocks recovery while erasure is pending, then allows a fresh code after expiry without replaying the old code', async () => {
       const c = await customer();
       const token = await tokenOf(c.phone);
@@ -1683,7 +1712,7 @@ describe('P5-6a public account deletion', () => {
       const c = await customer();
       const requestId = randomUUID();
       await app.pool.query(
-        "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')",
+        "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, clock_timestamp(), clock_timestamp() + interval '5 minutes')",
         [requestId, c.userId, randomUUID()],
       );
       const unusable = '$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

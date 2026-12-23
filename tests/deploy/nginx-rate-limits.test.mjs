@@ -189,8 +189,8 @@ describe('routes and numbers match the backend', () => {
     assert.match(backendSource('accounts/client-auth/client-auth.controller.ts'), /@Controller\('client-auth'\)/);
     assert.match(backendSource('accounts/client-auth/client-auth.controller.ts'), /@Post\('login'\)/);
     const limiter = backendSource('accounts/client-auth/client-login-limiter.ts');
-    assert.match(limiter, /JSON\.stringify\(\['11ship\.client-login\.v1', phoneNormalized\]\)/);
-    assert.match(limiter, /window_started_at \+ interval '1 minute'/);
+    assert.match(limiter, /#count\(\['11ship\.client-login\.v1', phoneNormalized\], 60\)/);
+    assert.match(limiter, /window_started_at \+ make_interval\(secs => \$2::double precision\)/);
     assert.match(limiter, /return \(result\.rows\[0\]\?\.attempts \?\? 31\) <= 30/);
     for (const path of ['/v1/client-auth/login', '/v1/client-auth/login/']) {
       assert.match(path, matches, `${path} must be limited`);
