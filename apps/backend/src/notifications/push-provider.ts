@@ -15,6 +15,7 @@ export interface PushMessage {
   readonly ttlSeconds: number;
   readonly collapseKey: string | null;
   readonly highPriority: boolean;
+  readonly badge: number;
 }
 
 export type PushResult =
@@ -182,7 +183,7 @@ export class FcmPushProvider implements PushProvider {
                 'apns-expiration': String(Math.floor(Date.now() / 1000) + Math.max(1, Math.floor(message.ttlSeconds))),
                 ...(message.collapseKey === null ? {} : { 'apns-collapse-id': message.collapseKey }),
               },
-              payload: { aps: message.sound ? { sound: 'default' } : {} },
+              payload: { aps: { ...(message.sound ? { sound: 'default' } : {}), badge: Math.max(0, Math.min(99999, Math.floor(message.badge))) } },
             },
           },
         }),
