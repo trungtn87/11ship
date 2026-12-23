@@ -42,6 +42,10 @@ export class UnconfiguredPushProvider implements PushProvider {
   }
 }
 
+export function badgeCount(unread: number): number {
+  return Number.isFinite(unread) ? Math.max(0, Math.min(99999, Math.floor(unread))) : 0;
+}
+
 export function channelId(sound: boolean, vibrate: boolean): string {
   return `n11_${sound ? 's' : 'q'}${vibrate ? 'v' : 'n'}`;
 }
@@ -175,7 +179,7 @@ export class FcmPushProvider implements PushProvider {
               priority: message.highPriority ? 'HIGH' : 'NORMAL',
               ttl: `${String(Math.max(1, Math.floor(message.ttlSeconds)))}s`,
               ...(message.collapseKey === null ? {} : { collapse_key: message.collapseKey }),
-              notification: { channel_id: channelId(message.sound, message.vibrate) },
+              notification: { channel_id: channelId(message.sound, message.vibrate), notification_count: badgeCount(message.badge) },
             },
             apns: {
               headers: {
@@ -183,7 +187,7 @@ export class FcmPushProvider implements PushProvider {
                 'apns-expiration': String(Math.floor(Date.now() / 1000) + Math.max(1, Math.floor(message.ttlSeconds))),
                 ...(message.collapseKey === null ? {} : { 'apns-collapse-id': message.collapseKey }),
               },
-              payload: { aps: { ...(message.sound ? { sound: 'default' } : {}), badge: Math.max(0, Math.min(99999, Math.floor(message.badge))) } },
+              payload: { aps: { ...(message.sound ? { sound: 'default' } : {}), badge: badgeCount(message.badge) } },
             },
           },
         }),
