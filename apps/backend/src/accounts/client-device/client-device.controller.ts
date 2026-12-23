@@ -1,5 +1,8 @@
-import { Body, Controller, Headers, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { PublicRateLimitedError } from '../../platform/http/public-rate-limited-error';
+import { OtpClientIp, OtpIpRequest } from '../auth/otp-client-ip';
 import { ClientDeviceService, parseChallengeBody, parseRegistrationBody } from './client-device-service';
+import { DeviceChallengeLimiter } from './device-challenge-limiter';
 
 interface StatusSettableResponse {
   status(code: number): unknown;
@@ -7,10 +10,18 @@ interface StatusSettableResponse {
 
 @Controller('client-auth/device')
 export class ClientDeviceController {
-  constructor(private readonly devices: ClientDeviceService) {}
+  constructor(
+    private readonly devices: ClientDeviceService,
+    private readonly clientIp: OtpClientIp,
+    private readonly challengeLimiter: DeviceChallengeLimiter,
+  ) {}
 
   @Post('challenges')
-  async challenge(@Body() body: unknown, @Res({ passthrough: true }) response: StatusSettableResponse) {
+  async challenge(@Body() body: unknown, @Req() req: OtpIpRequest, @Res({ passthrough: true }) response: StatusSettableResponse) {
+    const decision = this.challengeLimiter.take(this.clientIp.identity(req));
+    if (!decision.allowed) {
+      throw new PublicRateLimitedError(decision.retryAfterSeconds);
+    }
     const created = await this.devices.createChallenge(parseChallengeBody(body));
     response.status(201);
     return { data: { challenge_id: created.challengeId, nonce: created.nonce, expires_at: created.expiresAt } };
