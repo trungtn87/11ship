@@ -412,7 +412,7 @@ export class DeliveryShipperService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         const synced = await this.#syncFee(context, delivery, outcome.agreement);
-        const answerAwaited = outcome.agreement.status === 'COUNTERED' || outcome.agreement.status === 'AWAITING_CUSTOMER';
+        const answerAwaited = operation === OPERATIONS.feeAgree && outcome.agreement.status === 'AWAITING_CUSTOMER';
         const after = answerAwaited ? await this.#update(context, synced, {}) : synced;
         await this.recorder.record(context, { delivery: after, type: change, actorType: 'SHIPPER', actorId: caller.actor.userId, driverId: caller.driver.driverId, operation, requestId, metadata: { agreement_status: outcome.agreement.status, ...extra } });
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, caller.driver.driverId) };
