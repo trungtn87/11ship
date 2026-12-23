@@ -185,7 +185,13 @@ describe('M10 — food orders', () => {
         const change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(order.order_id)}/address-change-request`, {
           expected_version: order.version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
         })).address_change_request as Json;
-        ok(await asShop('POST', `/shop/me/orders/${String(order.order_id)}/address-change-request/decide`, { accept: true, expected_version: change.version }));
+        const key = randomUUID();
+        const decide = () => asShop('POST', `/shop/me/orders/${String(order.order_id)}/address-change-request/decide`, { accept: true, expected_version: change.version }, key);
+        const approved = ok(await decide());
+        const replayed = ok(await decide());
+        const stored = await shopView(String(order.order_id));
+        expect(approved.money.fee).toEqual(stored.money.fee);
+        expect(replayed.money.fee).toEqual(stored.money.fee);
         return change;
       } finally {
         routeKm = 2.5;
@@ -205,8 +211,34 @@ describe('M10 — food orders', () => {
       const tipped = await confirmed(c, [line(bun, 1)], { tip_vnd: 5_000 });
       const tippedChange = await moveTo(tipped);
       const movedTipped = await shopView(String(tipped.order_id));
-      expect(movedTipped.money.fee).toMatchObject({ estimate_vnd: (tippedChange.new_fee_vnd as number) + 5_000, customer_proposed: true, tip_vnd: 5_000 });
+      expect(movedTipped.money.fee).toMatchObject({ estimate_vnd: (plainChange.new_fee_vnd as number) + 5_000, customer_proposed: true, tip_vnd: 5_000 });
       expect(refused(await callShipper(movedTipped, { fee_payer: 'SHOP' }))).toEqual({ status: 400, code: 'ORDER_INPUT_INVALID' });
+      const total = movedTipped.money.fee.estimate_vnd as number;
+      expect(tippedChange).toMatchObject({ new_fee_vnd: total, fee_difference_vnd: total - (tippedChange.original_fee_vnd as number) });
+
+      const renamed = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(tipped.order_id)}/address-change-request`, {
+        expected_version: movedTipped.version, recipient_name: 'Bình', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      })).address_change_request as Json;
+      ok(await asShop('POST', `/shop/me/orders/${String(tipped.order_id)}/address-change-request/decide`, { accept: true, expected_version: renamed.version }));
+      expect((await shopView(String(tipped.order_id))).money.fee).toMatchObject({ estimate_vnd: total, tip_vnd: 5_000 });
+
+      const legacy = await confirmed(c, [line(bun, 1)]);
+      await moveTo(legacy);
+      const client = await app.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('ALTER TABLE app.order_events DISABLE TRIGGER USER');
+        await client.query(`UPDATE app.order_events SET details = details - 'quote_fee_vnd' WHERE order_id = $1::uuid AND type = 'order.address_change_accepted'`, [legacy.order_id]);
+        await client.query('ALTER TABLE app.order_events ENABLE TRIGGER USER');
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+      const back = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(legacy.order_id)}/address-change-request`, {
+        expected_version: (await customerView(c, String(legacy.order_id))).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: ADDRESS.address_text, lat: ADDRESS.lat, lng: ADDRESS.lng,
+      })).address_change_request as Json;
+      ok(await asShop('POST', `/shop/me/orders/${String(legacy.order_id)}/address-change-request/decide`, { accept: true, expected_version: back.version }));
+      expect((await shopView(String(legacy.order_id))).money.fee).toMatchObject({ estimate_vnd: back.new_fee_vnd, customer_proposed: false });
     } finally {
       for (const order of (await app.pool.query<{ order_id: string; version: string }>(`SELECT order_id, version::text FROM app.orders WHERE customer_user_id = $1::uuid AND status = 'PREPARING'`, [c.userId])).rows) {
         await asShop('POST', `/shop/me/orders/${order.order_id}/cancel`, { reason: 'Test complete', expected_version: Number(order.version) });

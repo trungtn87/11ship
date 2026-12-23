@@ -13,7 +13,7 @@ import { DriverRepository } from '../driver/driver-repository';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OrderRecorder } from '../orders/order-recorder';
-import { OrderRepository } from '../orders/order-repository';
+import { OrderRepository, OrderRow } from '../orders/order-repository';
 import { OrderViews } from '../orders/order-views';
 import { isEnded } from '../orders/order-rules';
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
@@ -88,6 +88,16 @@ export class AddressChangeService {
       return true;
     }
     return delivery.orderId !== null && (await this.orders.findById(context, delivery.orderId))?.customerUserId === userId;
+  }
+
+  async #tipOf(context: TransactionContext, order: OrderRow): Promise<number> {
+    if (order.placementQuoteVnd === null || order.placementQuoteVnd === undefined) {
+      return 0;
+    }
+    const first = await this.addressChangeRepo.firstOfOrder(context, order.orderId);
+    const placed = first === undefined ? order.feeEstimateVnd : first.deliveryId === null ? first.originalFeeVnd : null;
+    const [total, quote] = placed === null ? [order.feeEstimateVnd, order.feeQuoteVnd ?? null] : [placed, order.placementQuoteVnd];
+    return total === null || quote === null ? 0 : Math.max(0, total - quote);
   }
 
   async requestOrderChange(
@@ -181,7 +191,11 @@ export class AddressChangeService {
                   : 'ROUTE_UNAVAILABLE',
             );
           }
-          newFeeVnd = quote.feeVnd;
+          const tipVnd = running === undefined ? await this.#tipOf(context, order) : 0;
+          newFeeVnd = quote.feeVnd === null ? null : quote.feeVnd + tipVnd;
+          if (newFeeVnd !== null && newFeeVnd > MAX_FEE_VND) {
+            throw new AppError('OUT_OF_PRICE_RANGE');
+          }
           feeDifferenceVnd = newFeeVnd !== null && originalFeeVnd !== null ? newFeeVnd - originalFeeVnd : null;
         }
 
@@ -289,13 +303,6 @@ export class AddressChangeService {
       },
       async (context) => {
         const { shop } = await this.#shopDecider(context, principal);
-        if ((await this.orders.findById(context, orderId))?.shopId !== shop.shopId) {
-          throw new AppError('ORDER_NOT_FOUND');
-        }
-        const linked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
-        if (linked !== undefined) {
-          await this.deliveries.lockById(context, linked.deliveryId);
-        }
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -307,6 +314,10 @@ export class AddressChangeService {
           throw new AppError('ORDER_NOT_CONFIRMED');
         }
 
+        const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
+        if (peeked !== undefined) {
+          await this.deliveries.lockById(context, peeked.deliveryId);
+        }
         const allDeliveries = await this.deliveries.listOfOrder(context, orderId);
         const running = allDeliveries.find((d) => ACTIVE_STATES.includes(d.state));
         const activeAssignment = running ? await this.deliveries.findActiveAssignment(context, running.deliveryId) : undefined;
@@ -406,8 +417,9 @@ export class AddressChangeService {
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
 
         const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
-        const feeToApply = agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
-        const tipVnd = order.feeQuoteVnd != null && order.feeEstimateVnd !== null ? Math.max(0, order.feeEstimateVnd - order.feeQuoteVnd) : 0;
+        const moved = !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng);
+        const feeToApply = moved && agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
+        const quoteToApply = feeToApply === null ? null : feeToApply - (running === undefined ? await this.#tipOf(context, order) : 0);
 
         await context.query(
           `UPDATE app.orders
@@ -424,7 +436,7 @@ export class AddressChangeService {
             req.newLat,
             req.newLng,
             req.newDistanceM,
-            feeToApply === null ? null : Math.min(feeToApply + tipVnd, MAX_FEE_VND),
+            feeToApply,
             orderId,
             req.newRouteSnapshotId,
           ],
@@ -453,7 +465,7 @@ export class AddressChangeService {
               req.newRouteSnapshotId,
             ],
           );
-          if (feeToApply !== null && !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng)) {
+          if (feeToApply !== null) {
             await this.updateStandardAddressFee(context, running.deliveryId, feeToApply);
           }
         }
@@ -469,14 +481,15 @@ export class AddressChangeService {
             change_request_id: req.changeRequestId,
             accepted_by: req.targetActor,
             new_address: req.newAddressText,
-            ...(feeToApply === null ? {} : { quote_fee_vnd: feeToApply }),
+            ...(quoteToApply === null ? {} : { quote_fee_vnd: quoteToApply }),
           },
           operation: ADDRESS_CHANGE_OPERATIONS.orderDecide,
           requestId,
         });
 
         const updated = await this.addressChangeRepo.findById(context, req.changeRequestId);
-        const orderView = await this.orderViews.forShop(context, freshOrder, true);
+        const recorded = (await this.orders.findById(context, orderId))!;
+        const orderView = await this.orderViews.forShop(context, recorded, true);
         return {
           status: 200,
           replayGuard,

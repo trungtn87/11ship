@@ -230,6 +230,14 @@ export class AddressChangeRepository {
     return result.rows.map(mapRow);
   }
 
+  async firstOfOrder(context: TransactionContext, orderId: string): Promise<AddressChangeRequestRow | undefined> {
+    const result = await context.query<RawAddressChangeRequest>(
+      `SELECT ${SELECT_COLUMNS} FROM app.address_change_requests WHERE order_id = $1::uuid ORDER BY created_at, change_request_id LIMIT 1`,
+      [orderId],
+    );
+    return result.rows.map(mapRow)[0];
+  }
+
   async listByDeliveryId(context: TransactionContext, deliveryId: string, limit = 5): Promise<AddressChangeRequestRow[]> {
     const result = await context.query<RawAddressChangeRequest>(
       `SELECT ${SELECT_COLUMNS} FROM app.address_change_requests WHERE delivery_id = $1::uuid ORDER BY created_at DESC LIMIT $2`,
