@@ -6,7 +6,7 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { DriverRepository } from '../driver/driver-repository';
-import { answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
+import { answerIsWaiting, offeredFeeVnd, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -20,7 +20,7 @@ import { DeliveryRecorder } from './delivery-recorder';
 import { issueShareToken, trackingUrlFor } from './delivery-share-link';
 import { DeliveryRepository, DeliveryRow, NewDelivery } from './delivery-repository';
 import { dropoffAreaOf, locationValid, newDeliveryCode } from './delivery-rules';
-import { CreateCustomerDeliveryInput, ReasonInput, VersionInput } from './delivery-validation';
+import { CreateCustomerDeliveryInput, FeeAnswerInput, ReasonInput } from './delivery-validation';
 import { DeliveryViews } from './delivery-views';
 import { M14RouteClient } from './m14-route-client';
 import { ShipperLocationRepository } from './shipper-location';
@@ -334,14 +334,14 @@ export class DeliveryCustomerService {
     return delivery;
   }
 
-  async counterAccept(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  async counterAccept(principal: AuthPrincipal, deliveryId: string, input: FeeAnswerInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
         scopeType: DELIVERY_SCOPE_TYPE,
         scopeId: principal.userId,
         operationId: OPERATIONS.counterAccept,
         idempotencyKey: key,
-        logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion },
+        logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion, ...(input.expectedFeeVnd === undefined ? {} : { expected_fee_vnd: input.expectedFeeVnd }) },
         replay: this.#replay(principal),
       },
       async (context) => {
@@ -354,7 +354,7 @@ export class DeliveryCustomerService {
         if (!answerIsWaiting(agreement) && (await this.agreements.answerWasDropped(context, agreement.agreementId))) {
           throw new AppError('FEE_ANSWER_EXPIRED');
         }
-        if (delivery.version !== input.expectedVersion) {
+        if (delivery.version !== input.expectedVersion || (input.expectedFeeVnd !== undefined && offeredFeeVnd(agreement) !== input.expectedFeeVnd)) {
           throw new AppError('VERSION_CONFLICT');
         }
 
@@ -410,14 +410,14 @@ export class DeliveryCustomerService {
     );
   }
 
-  async counterReject(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  async counterReject(principal: AuthPrincipal, deliveryId: string, input: FeeAnswerInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
         scopeType: DELIVERY_SCOPE_TYPE,
         scopeId: principal.userId,
         operationId: OPERATIONS.counterReject,
         idempotencyKey: key,
-        logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion },
+        logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion, ...(input.expectedFeeVnd === undefined ? {} : { expected_fee_vnd: input.expectedFeeVnd }) },
         replay: this.#replay(principal),
       },
       async (context) => {
@@ -430,7 +430,7 @@ export class DeliveryCustomerService {
         if (!answerIsWaiting(agreement) && (await this.agreements.answerWasDropped(context, agreement.agreementId))) {
           throw new AppError('FEE_ANSWER_EXPIRED');
         }
-        if (delivery.version !== input.expectedVersion) {
+        if (delivery.version !== input.expectedVersion || (input.expectedFeeVnd !== undefined && offeredFeeVnd(agreement) !== input.expectedFeeVnd)) {
           throw new AppError('VERSION_CONFLICT');
         }
 

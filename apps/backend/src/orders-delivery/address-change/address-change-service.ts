@@ -359,7 +359,7 @@ export class AddressChangeService {
         if (req === undefined) {
           throw new AppError('ADDRESS_CHANGE_NOT_FOUND');
         }
-        if (req.version !== input.expectedVersion) {
+        if (req.version !== input.expectedVersion || (input.changeRequestId !== undefined && req.changeRequestId !== input.changeRequestId)) {
           throw new AppError('VERSION_CONFLICT');
         }
 
@@ -564,7 +564,7 @@ export class AddressChangeService {
         if (req.requestedBy !== principal.userId) {
           throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
         }
-        if (req.version !== input.expectedVersion) {
+        if (req.version !== input.expectedVersion || (input.changeRequestId !== undefined && req.changeRequestId !== input.changeRequestId)) {
           throw new AppError('VERSION_CONFLICT');
         }
 
@@ -919,7 +919,7 @@ export class AddressChangeService {
         if (req === undefined) {
           throw new AppError('ADDRESS_CHANGE_NOT_FOUND');
         }
-        if (req.version !== input.expectedVersion) {
+        if (req.version !== input.expectedVersion || (input.changeRequestId !== undefined && req.changeRequestId !== input.changeRequestId)) {
           throw new AppError('VERSION_CONFLICT');
         }
 
@@ -1138,7 +1138,7 @@ export class AddressChangeService {
         if (req.requestedBy !== principal.userId) {
           throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
         }
-        if (req.version !== input.expectedVersion) {
+        if (req.version !== input.expectedVersion || (input.changeRequestId !== undefined && req.changeRequestId !== input.changeRequestId)) {
           throw new AppError('VERSION_CONFLICT');
         }
 

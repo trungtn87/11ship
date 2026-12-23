@@ -7,7 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { DriverRepository } from '../driver/driver-repository';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { requireActiveShop } from '../../merchants/shop/shop-guards';
-import { answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
+import { answerIsWaiting, offeredFeeVnd, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { AgreementOutcome, ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -21,7 +21,7 @@ import { DeliveryHandback, FEE_NOT_AGREED_REASON } from './delivery-handback';
 import { DeliveryRecorder } from './delivery-recorder';
 import { DeliveryRepository, DeliveryRow, NewDelivery } from './delivery-repository';
 import { creatorMayCancelAfterPickup, dropoffAreaOf, mayRecall, newDeliveryCode } from './delivery-rules';
-import { CustodyInput, ReasonInput, ShopListQuery, VersionInput } from './delivery-validation';
+import { CustodyInput, FeeAnswerInput, ReasonInput, ShopListQuery } from './delivery-validation';
 import { DeliveryViews, feeDeciderOf } from './delivery-views';
 import { M14RouteClient, RouteLeg } from './m14-route-client';
 
@@ -336,22 +336,22 @@ export class DeliveryShopService {
     );
   }
 
-  counterAccept(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  counterAccept(principal: AuthPrincipal, deliveryId: string, input: FeeAnswerInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#feeCommand(principal, deliveryId, input, key, requestId, OPERATIONS.counterAccept, { type: 'SHOP_ACCEPT_COUNTER' }, 'fee_counter_accepted');
   }
 
-  counterReject(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  counterReject(principal: AuthPrincipal, deliveryId: string, input: FeeAnswerInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#feeCommand(principal, deliveryId, input, key, requestId, OPERATIONS.counterReject, { type: 'SHOP_REJECT_COUNTER' }, 'fee_counter_rejected');
   }
 
-  customerConfirm(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  customerConfirm(principal: AuthPrincipal, deliveryId: string, input: FeeAnswerInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#feeCommand(principal, deliveryId, input, key, requestId, OPERATIONS.customerConfirm, { type: 'CUSTOMER_CONFIRM', approve: true }, 'fee_customer_confirmed');
   }
 
   async #feeCommand(
     principal: AuthPrincipal,
     deliveryId: string,
-    input: VersionInput,
+    input: FeeAnswerInput,
     key: string | readonly string[] | undefined,
     requestId: string,
     operation: string,
@@ -365,7 +365,7 @@ export class DeliveryShopService {
   async #feeCommandRun(
     principal: AuthPrincipal,
     deliveryId: string,
-    input: VersionInput,
+    input: FeeAnswerInput,
     key: string | readonly string[] | undefined,
     requestId: string,
     operation: string,
@@ -373,7 +373,7 @@ export class DeliveryShopService {
     change: string,
   ): Promise<IdempotentOutcome> {
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: operation, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: operation, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion, ...(input.expectedFeeVnd === undefined ? {} : { expected_fee_vnd: input.expectedFeeVnd }) }, replay: this.#replay(principal) },
       async (context) => {
         const caller = await this.actors.shopWriter(context, principal);
         const delivery = await this.lockForShop(context, caller, deliveryId);
@@ -390,7 +390,7 @@ export class DeliveryShopService {
         if (!answerIsWaiting(agreement) && (await this.agreements.answerWasDropped(context, agreement.agreementId))) {
           throw new AppError('FEE_ANSWER_EXPIRED');
         }
-        if (delivery.version !== input.expectedVersion) {
+        if (delivery.version !== input.expectedVersion || (input.expectedFeeVnd !== undefined && offeredFeeVnd(agreement) !== input.expectedFeeVnd)) {
           throw new AppError('VERSION_CONFLICT');
         }
         const onBehalf = 'SHOP_ON_BEHALF_OF_CUSTOMER';

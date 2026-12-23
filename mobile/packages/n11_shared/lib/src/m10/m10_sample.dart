@@ -524,7 +524,7 @@ class SampleCustomerOrders extends CustomerOrderSource {
   }
 
   @override
-  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, required String key}) async {
+  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, String? deliveryId, required String key}) async {
     final _Order o = store._find(id);
     if (o.feeCounter == null) {
       throw const M07Failure(M07FailureKind.conflict, code: 'DELIVERY_STATE_CONFLICT');

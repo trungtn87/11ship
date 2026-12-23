@@ -82,7 +82,7 @@ class FeeBand {
 }
 
 class AgreementSummary {
-  const AgreementSummary({required this.state, required this.proposedVnd, this.counterVnd, required this.reasonCode, this.reasonNote, required this.expiresAt});
+  const AgreementSummary({required this.state, required this.proposedVnd, this.counterVnd, this.pendingVnd, required this.reasonCode, this.reasonNote, required this.expiresAt});
 
   factory AgreementSummary.fromJson(Object? raw) {
     final Map<String, Object?> m = _obj(raw);
@@ -90,6 +90,7 @@ class AgreementSummary {
       state: _str(m['state']),
       proposedVnd: _int(m['proposed_vnd']),
       counterVnd: _intOrNull(m['counter_vnd']),
+      pendingVnd: _intOrNull(m['pending_vnd']),
       reasonCode: _str(m['reason_code']),
       reasonNote: _strOrNull(m['reason_note']),
       expiresAt: _time(m['expires_at']),
@@ -99,6 +100,7 @@ class AgreementSummary {
   final String state;
   final int proposedVnd;
   final int? counterVnd;
+  final int? pendingVnd;
   final String reasonCode;
   final String? reasonNote;
   final DateTime expiresAt;
@@ -170,6 +172,9 @@ class FeeView {
   final AgreementSummary? agreement;
 
   bool get isFinal => status == 'FINAL' && amountVnd != null;
+
+  int? get shownOfferVnd => negotiation?.offeredVnd ?? switch (agreement?.state) { 'COUNTERED' => agreement?.counterVnd, 'AWAITING_CUSTOMER' => agreement?.pendingVnd, _ => null };
+
   String get payerText => switch (payer) {
     'SENDER' => 'Người gửi trả ship',
     'RECIPIENT' => 'Người nhận trả ship',
@@ -548,6 +553,7 @@ class OfferView {
     this.feeDecider,
     this.feeCounterAllowed,
     this.negotiation,
+    this.version,
   });
 
   factory OfferView.fromJson(Object? raw) {
@@ -578,8 +584,11 @@ class OfferView {
       feeDecider: _strOrNull(m['fee_decider']),
       feeCounterAllowed: m['fee_counter_allowed'] is bool ? m['fee_counter_allowed'] as bool : null,
       negotiation: m['negotiation'] == null ? null : FeeNegotiation.fromJson(m['negotiation']),
+      version: _intOrNull(m['version']),
     );
   }
+
+  final int? version;
 
   final bool? feeCounterAllowed;
 

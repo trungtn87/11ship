@@ -193,7 +193,7 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
     if (busy || _pendingAcceptId != null) return;
     _acceptNotFound = false;
     DeliveryView? taken;
-    final bool ok = await act('accept-${o.deliveryId}', (String key) async => taken = await widget.source.accept(o.deliveryId, key: key), onConflict: () async {
+    final bool ok = await act('accept-${o.deliveryId}', (String key) async => taken = await widget.source.accept(o.deliveryId, expectedVersion: o.version, key: key), onConflict: () async {
       if (mounted) {
         setState(() => _rev++);
       }
@@ -813,7 +813,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
   }
 
   Future<void> _decideAddressChange(DeliveryView d, bool accept, String? reason) async {
-    if (await act('address-change-decide-$accept', (String key) => widget.source.decideAddressChange(d.deliveryId, accept: accept, reason: reason, expectedVersion: d.addressChange?.version ?? 1, key: key), onConflict: _reload)) {
+    if (await act('address-change-decide-$accept-${d.addressChange?.changeRequestId}', (String key) => widget.source.decideAddressChange(d.deliveryId, accept: accept, reason: reason, expectedVersion: d.addressChange?.version ?? 1, changeRequestId: d.addressChange?.changeRequestId, key: key), onConflict: _reload)) {
       await _reload();
     }
   }

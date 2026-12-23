@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
+import 'package:n11_shared/src/address_change/address_change_models.dart';
 
 Future<void> mount(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1080, 7200);
@@ -767,6 +768,37 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('CustomerDeliveryDetailScreen: a refused counter answer reloads what is on screen', (WidgetTester tester) async {
+      final _StaleCounterCustomer source = _StaleCounterCustomer();
+      await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-counter'));
+      final int before = source.gets;
+      await tap(tester, find.byKey(const Key('customer-counter-accept')));
+      await settle(tester);
+      expect(source.sentFee, 30000);
+      expect(source.gets, greaterThan(before));
+      await unmount(tester);
+    });
+
+    testWidgets('CustomerDeliveryDetailScreen: the key of an unanswered cancel is not reused for a newer address change request', (WidgetTester tester) async {
+      final _ReplacedAddressCustomer source = _ReplacedAddressCustomer();
+      await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-counter'));
+      Future<void> cancelChange() async {
+        await tap(tester, find.text('Hủy yêu cầu đổi địa chỉ'));
+        await tap(tester, find.text('Hủy yêu cầu'));
+        await settle(tester);
+      }
+
+      await cancelChange();
+      source.requestId = 'req-b';
+      await tap(tester, find.byKey(const Key('customer-counter-accept')));
+      await settle(tester);
+      await cancelChange();
+
+      expect(source.cancelled.map(((String, String) c) => c.$1), <String>['req-a', 'req-b']);
+      expect(source.cancelled[0].$2, isNot(source.cancelled[1].$2));
+      await unmount(tester);
+    });
+
     testWidgets('CustomerDeliveryDetailScreen: handles counter fee accept', (WidgetTester tester) async {
       final SampleCustomerDeliverySource source = SampleCustomerDeliverySource();
       await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-counter'));
@@ -843,6 +875,67 @@ class _ConflictShop extends SampleShopSource {
   @override
   Future<DeliveryView> cancel(String id, {required String reason, required int expectedVersion, required String key}) async =>
       throw const M07Failure(M07FailureKind.conflict, code: 'DELIVERY_STATE_CONFLICT');
+}
+
+class _StaleCounterCustomer extends SampleCustomerDeliverySource {
+  int gets = 0;
+  int? sentFee;
+
+  @override
+  Future<DeliveryView> get(String id) {
+    gets++;
+    return super.get(id);
+  }
+
+  @override
+  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async {
+    sentFee = expectedFeeVnd;
+    throw const M07Failure(M07FailureKind.conflict, code: 'VERSION_CONFLICT');
+  }
+}
+
+class _ReplacedAddressCustomer extends _StaleCounterCustomer {
+  String requestId = 'req-a';
+  final List<(String, String)> cancelled = <(String, String)>[];
+
+  @override
+  Future<DeliveryView> get(String id) async {
+    final DeliveryView base = await super.get(id);
+    return DeliveryView(
+      deliveryId: base.deliveryId,
+      code: base.code,
+      source: base.source,
+      state: base.state,
+      version: base.version,
+      pickup: base.pickup,
+      recipient: base.recipient,
+      goods: base.goods,
+      fee: base.fee,
+      search: base.search,
+      can: <String>{...base.can, 'cancel_address_change'},
+      addressChange: AddressChangeView.fromJson(<String, Object?>{
+        'change_request_id': requestId,
+        'status': 'PENDING',
+        'is_expired': false,
+        'time_remaining_seconds': 120,
+        'source': 'CUSTOMER',
+        'target_actor': 'SHIPPER',
+        'original_recipient': <String, Object?>{'name': 'A', 'phone': '0912345678', 'address_text': 'Cũ'},
+        'new_recipient': <String, Object?>{'name': 'B', 'phone': '0987654321', 'address_text': 'Mới'},
+        'original_fee_vnd': 20000,
+        'new_fee_vnd': 20000,
+        'created_at': '2026-12-23T00:00:00.000Z',
+        'expires_at': '2026-12-23T00:02:00.000Z',
+        'version': 1,
+      }),
+    );
+  }
+
+  @override
+  Future<DeliveryView> cancelAddressChange(String id, {required int expectedVersion, String? changeRequestId, required String key}) async {
+    cancelled.add((changeRequestId!, key));
+    throw const M07Failure(M07FailureKind.offline);
+  }
 }
 
 DeliveryView _held({String ownOutcome = '', DeliveryState state = DeliveryState.accepted, Set<String> can = const <String>{'release', 'pickup', 'propose_fee'}, FeeNegotiation? negotiation, String decider = 'CUSTOMER', int version = 1}) {
@@ -959,7 +1052,7 @@ class _NegotiationShop extends SampleShopSource {
   }
 
   @override
-  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key}) async {
+  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key}) async {
     answers.add(accept);
     return get(id);
   }
@@ -988,7 +1081,7 @@ class _LostAcceptShipper extends SampleShipperSource {
   int accepts = 0;
 
   @override
-  Future<DeliveryView> accept(String id, {required String key}) async {
+  Future<DeliveryView> accept(String id, {int? expectedVersion, required String key}) async {
     accepts++;
     if (commits) await super.accept(id, key: key);
     offline = true;

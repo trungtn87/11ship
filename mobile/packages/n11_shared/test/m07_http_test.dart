@@ -216,6 +216,54 @@ void main() {
     expect(t.api.to('POST', '/v1/driver/deliveries/d1/fail'), isEmpty);
   });
 
+  test('every answer names what was on screen: the offered fee, the offer version and the address change request', () async {
+    final t = await signedIn();
+    final List<String> paths = <String>[
+      '/v1/driver/deliveries/d1/accept',
+      '/v1/driver/deliveries/d1/address-change-request/decide',
+      '/v1/customers/me/deliveries/d1/fee/counter-accept',
+      '/v1/customers/me/deliveries/d1/address-change-request/cancel',
+      '/v1/shop/me/deliveries/d1/fee/counter-reject',
+      '/v1/shop/me/deliveries/d1/fee/customer-confirm',
+    ];
+    for (final String path in paths) {
+      t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'delivery': deliveryJson(state: 'accepted')}});
+    }
+    const String k = '44444444-4444-4444-8444-444444444444';
+    final HttpShipperDeliverySource shipper = HttpShipperDeliverySource(session: t.session);
+    final HttpCustomerDeliverySource customer = HttpCustomerDeliverySource(session: t.session);
+    await shipper.accept('d1', expectedVersion: 7, key: k);
+    await shipper.decideAddressChange('d1', accept: true, expectedVersion: 1, changeRequestId: 'c1', key: k);
+    await customer.counterAccept('d1', expectedVersion: 3, expectedFeeVnd: 28000, key: k);
+    await customer.cancelAddressChange('d1', expectedVersion: 1, changeRequestId: 'c1', key: k);
+    await HttpShopDeliverySource(session: t.session).answerCounter('d1', accept: false, expectedVersion: 3, expectedFeeVnd: 17000, key: k);
+    await HttpShopDeliverySource(session: t.session).confirmCustomerFee('d1', expectedVersion: 3, expectedFeeVnd: 25000, key: k);
+    Map<String, Object?> bodyOf(String path) => jsonDecode(t.api.to('POST', path).single.body) as Map<String, Object?>;
+    expect(bodyOf(paths[5]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 25000});
+    expect(bodyOf(paths[0]), <String, Object?>{'expected_version': 7});
+    expect(bodyOf(paths[1]), <String, Object?>{'accept': true, 'expected_version': 1, 'change_request_id': 'c1'});
+    expect(bodyOf(paths[2]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 28000});
+    expect(bodyOf(paths[3]), <String, Object?>{'expected_version': 1, 'change_request_id': 'c1'});
+    expect(bodyOf(paths[4]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 17000});
+  });
+
+  test('the offered fee on screen is the amount the server compares, in every state that asks for an answer', () {
+    Map<String, Object?> fee(Map<String, Object?> extra) => <String, Object?>{'mode': 'AGREED', 'payer': 'CUSTOMER', 'status': 'PENDING', ...extra};
+    Map<String, Object?> agreement(String state, {int? counter, int? pending}) => <String, Object?>{
+          'state': state,
+          'proposed_vnd': 14000,
+          'counter_vnd': counter,
+          if (pending != null) 'pending_vnd': pending,
+          'reason_code': 'URGENT',
+          'expires_at': '2026-10-18T09:30:00Z',
+        };
+    int? shown(Map<String, Object?> extra) => FeeView.fromJson(fee(extra)).shownOfferVnd;
+    expect(shown(<String, Object?>{'agreement': agreement('COUNTERED', counter: 17000)}), 17000);
+    expect(shown(<String, Object?>{'agreement': agreement('AWAITING_CUSTOMER', pending: 16000)}), 16000);
+    expect(shown(<String, Object?>{'agreement': agreement('ACCEPTED'), 'negotiation': <String, Object?>{'current_vnd': 14000, 'offered_vnd': 19000, 'decider': 'CUSTOMER', 'by_me': false}}), 19000);
+    expect(shown(<String, Object?>{'agreement': agreement('PROPOSED')}), isNull);
+  });
+
   test('shipper: an offer parses with no field for a phone, a street address or a drop-off position', () async {
     final t = await signedIn();
     t.api.routes['GET /v1/driver/deliveries/offers'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{

@@ -2885,6 +2885,8 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
         o.orderId,
         accept: accept,
         deliveryVersion: d.version,
+        expectedFeeVnd: d.feeDecision?.offeredVnd,
+        deliveryId: d.deliveryId,
         key: key,
       );
       await _fetcher.reload();
@@ -2935,10 +2937,11 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
       confirmLabel: 'Hủy yêu cầu',
     );
     if (!yes) return;
-    await act('address-change-cancel', (String key) async {
+    await act('address-change-cancel-${o.addressChange?.changeRequestId}', (String key) async {
       await widget.runtime.customer.cancelAddressChange(
         o.orderId,
         expectedVersion: o.addressChange?.version ?? 1,
+        changeRequestId: o.addressChange?.changeRequestId,
         key: key,
       );
       await _fetcher.reload();

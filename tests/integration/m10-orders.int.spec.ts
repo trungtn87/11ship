@@ -1247,7 +1247,10 @@ describe('M10 — food orders', () => {
     const still = await deliveryOfOrder(alice, oid);
     expect(still.fee_decision).toMatchObject({ state: 'AWAITING_CUSTOMER', current_vnd: 14_000, offered_vnd: 14_000, can_decline: false });
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'REJECT', expected_version: still.version })).status).toBe(409);
-    ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version }));
+    expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 13_000 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 14_000, expected_delivery_id: randomUUID() }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_delivery_id: 'abc' })).status).toBe(400);
+    ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 14_000, expected_delivery_id: did }));
     const taken = ok(await asShipper(s2, 'POST', `/driver/deliveries/${did}/accept`, {}));
     expect(taken.fee).toMatchObject({ amount_vnd: 14_000, status: 'FINAL' });
     expect(taken.can).toMatchObject({ confirm_fee: false, pickup: true, fail: false });
@@ -1284,6 +1287,46 @@ describe('M10 — food orders', () => {
     expect(accepted.fee).toMatchObject({ amount_vnd: 15_000, status: 'FINAL' });
     const taken = ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/accept`, {}));
     expect(taken.fee.amount_vnd).toBe(15_000);
+  });
+
+  it('a fee answer and an acceptance name what was seen: another amount or an older delivery version is refused, the right ones pass', async () => {
+    const s = await shipper();
+    const order = await confirmed(alice);
+    const oid = String(order.order_id);
+    const called = ok(await callShipper(order, { fee_payer: 'SHOP', agreed_fee: { reason_code: 'BAD_WEATHER', amount_vnd: 14_000 } }), 201);
+    const did = String((called.delivery as Json).delivery_id);
+    ok(await counter(s, did, 17_000));
+    const version = Number(((await shopView(oid)).delivery as Json).version);
+    for (const path of ['counter-accept', 'counter-reject']) {
+      expect(refused(await asShop('POST', `/shop/me/deliveries/${did}/fee/${path}`, { expected_version: version, expected_fee_vnd: 15_000 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    }
+    ok(await asShop('POST', `/shop/me/deliveries/${did}/fee/counter-accept`, { expected_version: version, expected_fee_vnd: 17_000 }));
+    const listed = ok(await asShipper(s, 'GET', '/driver/deliveries/offers')) as Json;
+    const offer = (listed.offers as Json[]).find((o) => o.delivery_id === did) as Json;
+    expect(offer.version).toEqual(expect.any(Number));
+    expect(refused(await asShipper(s, 'POST', `/driver/deliveries/${did}/accept`, { expected_version: offer.version - 1 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    const taken = ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/accept`, { expected_version: offer.version }));
+    expect(taken.fee.amount_vnd).toBe(17_000);
+    ok(await asShop('POST', `/shop/me/orders/${oid}/cancel`, { reason: 'Test complete', expected_version: (await shopView(oid)).version }));
+  });
+
+  it('deciding or withdrawing an address change names the request that was seen, not a later one of the same version', async () => {
+    const order = await confirmed(alice);
+    const oid = String(order.order_id);
+    const ask = async (text: string): Promise<Json> => (ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/address-change-request`, {
+      expected_version: (await customerView(alice, oid)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: text, lat: 21.025, lng: 105.85,
+    })) as Json).address_change_request as Json;
+    const first = await ask('1 Đường Cũ');
+    const withdraw = `/customers/me/orders/${oid}/address-change-request/cancel`;
+    ok(await asCustomer(alice, 'POST', withdraw, { expected_version: first.version, change_request_id: first.change_request_id }));
+    const second = await ask('2 Đường Mới');
+    expect(second.version).toBe(first.version);
+    const decide = `/shop/me/orders/${oid}/address-change-request/decide`;
+    expect(refused(await asShop('POST', decide, { accept: true, expected_version: second.version, change_request_id: first.change_request_id }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(refused(await asCustomer(alice, 'POST', withdraw, { expected_version: second.version, change_request_id: first.change_request_id }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    const decided = ok(await asShop('POST', decide, { accept: true, expected_version: second.version, change_request_id: second.change_request_id })) as Json;
+    expect(decided.address_change_request.status).toBe('ACCEPTED');
+    ok(await asShop('POST', `/shop/me/orders/${oid}/cancel`, { reason: 'Test complete', expected_version: (await shopView(oid)).version }));
   });
 
   it('an ORDER whose fee cannot be priced is told so instead of creating a call no Shipper could take; the shop then proposes a fee, and an address-only order works with the checkout distance', async () => {
@@ -2197,7 +2240,10 @@ describe('M10 — food orders', () => {
     const s = await shipper();
     const did = await agreedCall({ fee_payer: 'CUSTOMER', agreed_fee: { reason_code: 'URGENT', amount_vnd: 14_000 } });
     ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/fee/agree`, {}));
-    ok(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: (await shopSees(did)).version }));
+    const onScreen = await shopSees(did);
+    expect((onScreen.fee as Json).agreement).toMatchObject({ state: 'AWAITING_CUSTOMER', pending_vnd: 14_000 });
+    expect(refused(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: onScreen.version, expected_fee_vnd: 13_000 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    ok(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: onScreen.version, expected_fee_vnd: 14_000 }));
     const taken = ok(await acceptOf(s, did));
     expect(taken.fee.amount_vnd).toBe(14_000);
     expect(taken.can).toMatchObject({ propose_fee: true });

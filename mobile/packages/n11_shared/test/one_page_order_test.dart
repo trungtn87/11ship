@@ -194,13 +194,13 @@ class _Deliveries extends ShopDeliverySource {
   }
 
   @override
-  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key}) async {
+  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key}) async {
     calls.add('counter:$id:$accept');
     return DeliveryView.fromJson(json);
   }
 
   @override
-  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key}) async {
+  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async {
     calls.add('customer-fee:$id');
     return DeliveryView.fromJson(json);
   }

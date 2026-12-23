@@ -162,7 +162,7 @@ export class DeliveryShipperService {
     });
   }
 
-  async accept(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  async accept(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string, expectedVersion?: number): Promise<IdempotentOutcome> {
     const pre = await this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.shipperReader(context, principal);
       const delivery = await this.deliveries.findById(context, deliveryId);
@@ -181,7 +181,7 @@ export class DeliveryShipperService {
       etaMs = await this.#originalEta(pre.delivery, pre.location, pre.nowMs, pre.params.pickupServiceSeconds, pre.params.handoffServiceSeconds);
     }
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.accept, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.accept, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }) }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: true });
         const driverId = caller.driver.driverId;
@@ -203,6 +203,9 @@ export class DeliveryShipperService {
         }
         if (searchExpired(nowMs, delivery.searchExpiresAtMs)) {
           throw new AppError('DELIVERY_SEARCH_EXPIRED');
+        }
+        if (expectedVersion !== undefined && delivery.version !== expectedVersion) {
+          throw new AppError('VERSION_CONFLICT');
         }
         let current = delivery;
         let agreement = await this.agreements.readByDelivery(context, deliveryId);
@@ -363,7 +366,7 @@ export class DeliveryShipperService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         const synced = await this.#syncFee(context, delivery, outcome.agreement);
-        const after = outcome.agreement.status === 'ACCEPTED' ? await this.#update(context, synced, {}) : synced;
+        const after = await this.#update(context, synced, {});
         await this.recorder.record(context, { delivery: after, type: 'fee_countered', actorType: 'SHIPPER', actorId: caller.actor.userId, assignmentId: held?.assignmentId ?? null, driverId, operation: OPERATIONS.feeCounter, requestId, metadata: { agreement_status: outcome.agreement.status, amount_vnd: amountVnd, held: holding } });
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, driverId, held !== undefined) };
       },
@@ -408,7 +411,9 @@ export class DeliveryShipperService {
         if (outcome.kind !== 'ok' && outcome.kind !== 'replayed') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
-        const after = await this.#syncFee(context, delivery, outcome.agreement);
+        const synced = await this.#syncFee(context, delivery, outcome.agreement);
+        const answerAwaited = operation === OPERATIONS.feeAgree && outcome.agreement.status === 'AWAITING_CUSTOMER';
+        const after = answerAwaited ? await this.#update(context, synced, {}) : synced;
         await this.recorder.record(context, { delivery: after, type: change, actorType: 'SHIPPER', actorId: caller.actor.userId, driverId: caller.driver.driverId, operation, requestId, metadata: { agreement_status: outcome.agreement.status, ...extra } });
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, caller.driver.driverId) };
       },
