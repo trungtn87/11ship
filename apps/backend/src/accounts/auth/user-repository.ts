@@ -356,8 +356,9 @@ export class UserRepository {
   async hasPendingErasure(context: TransactionContext, userId: string): Promise<boolean> {
     const result = await context.query<{ found: boolean }>(
       `SELECT EXISTS (
-         SELECT 1 FROM app.account_deletion_requests
-          WHERE user_id = $1::uuid AND consumed_at IS NULL AND expires_at > clock_timestamp()
+         SELECT 1 FROM app.account_deletion_requests r
+           JOIN app.users u ON u.user_id = r.user_id AND r.created_at >= u.locked_at
+          WHERE r.user_id = $1::uuid AND r.consumed_at IS NULL AND r.expires_at > clock_timestamp()
        ) AS found`,
       [userId],
     );

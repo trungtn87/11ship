@@ -40,7 +40,7 @@ export class ClientPasswordService {
       await this.limiter.settle(attempt, matches ? 'SUCCESS' : 'ABORTED');
       return { data: outcome.payload };
     } catch (error) {
-      const wrong = !matches && error instanceof AppError && error.code === 'CURRENT_PASSWORD_INVALID';
+      const wrong = !matches && error instanceof AppError && (error.code === 'CURRENT_PASSWORD_INVALID' || error.code === 'IDEMPOTENCY_KEY_REUSED');
       await this.limiter.settle(attempt, wrong ? 'FAILURE' : 'ABORTED');
       throw error;
     }

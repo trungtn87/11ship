@@ -16,7 +16,7 @@ describe('account lock / delete against the real records of every module', () =>
   let app: AdminApp;
   const requestErasure = async (userId: string): Promise<{ failed: number }> => {
     await app.pool.query(
-      "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')",
+      "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, clock_timestamp(), clock_timestamp() + interval '5 minutes')",
       [randomUUID(), userId, randomUUID()],
     );
     return app.running.app.get(AccountDeletionSweeper).sweep();
