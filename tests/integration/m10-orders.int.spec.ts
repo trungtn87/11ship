@@ -1021,7 +1021,9 @@ describe('M10 — food orders', () => {
     expect(still.fee_decision).toMatchObject({ state: 'AWAITING_CUSTOMER', current_vnd: 14_000, offered_vnd: 14_000, can_decline: false });
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'REJECT', expected_version: still.version })).status).toBe(409);
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 13_000 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
-    ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 14_000 }));
+    expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 14_000, expected_delivery_id: randomUUID() }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_delivery_id: 'abc' })).status).toBe(400);
+    ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version, expected_fee_vnd: 14_000, expected_delivery_id: did }));
     const taken = ok(await asShipper(s2, 'POST', `/driver/deliveries/${did}/accept`, {}));
     expect(taken.fee).toMatchObject({ amount_vnd: 14_000, status: 'FINAL' });
     expect(taken.can).toMatchObject({ confirm_fee: false, pickup: true, fail: false });

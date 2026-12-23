@@ -813,7 +813,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
   }
 
   Future<void> _decideAddressChange(DeliveryView d, bool accept, String? reason) async {
-    if (await act('address-change-decide-$accept', (String key) => widget.source.decideAddressChange(d.deliveryId, accept: accept, reason: reason, expectedVersion: d.addressChange?.version ?? 1, changeRequestId: d.addressChange?.changeRequestId, key: key), onConflict: _reload)) {
+    if (await act('address-change-decide-$accept-${d.addressChange?.changeRequestId}', (String key) => widget.source.decideAddressChange(d.deliveryId, accept: accept, reason: reason, expectedVersion: d.addressChange?.version ?? 1, changeRequestId: d.addressChange?.changeRequestId, key: key), onConflict: _reload)) {
       await _reload();
     }
   }

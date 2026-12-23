@@ -100,7 +100,7 @@ export class OrderCustomerDeliveryService {
         scopeId: principal.userId,
         operationId: OPERATIONS.customerFee,
         idempotencyKey: key,
-        logicalRequest: { order_id: orderId, accept: input.accept, expected_version: input.expectedVersion, ...(input.expectedFeeVnd === undefined ? {} : { expected_fee_vnd: input.expectedFeeVnd }) },
+        logicalRequest: { order_id: orderId, accept: input.accept, expected_version: input.expectedVersion, ...(input.expectedFeeVnd === undefined ? {} : { expected_fee_vnd: input.expectedFeeVnd }), ...(input.expectedDeliveryId === undefined ? {} : { expected_delivery_id: input.expectedDeliveryId }) },
         replay: this.#replay(principal),
       },
       async (context) => {
@@ -116,7 +116,7 @@ export class OrderCustomerDeliveryService {
         if (agreement !== undefined && !answerIsWaiting(agreement) && (await this.agreements.answerWasDropped(context, agreement.agreementId))) {
           throw new AppError('FEE_ANSWER_EXPIRED');
         }
-        if (delivery.version !== input.expectedVersion) {
+        if (delivery.version !== input.expectedVersion || (input.expectedDeliveryId !== undefined && delivery.deliveryId !== input.expectedDeliveryId)) {
           throw new AppError('VERSION_CONFLICT');
         }
         const revisionOpen = agreement !== undefined && revisionIsPending(agreement);

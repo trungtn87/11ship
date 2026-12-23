@@ -101,7 +101,7 @@ abstract class CustomerOrderSource {
 
   Future<OrderView> cancelAfterPickup(String id, {required String reason, required int expectedVersion, required String key});
 
-  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, required String key});
+  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, String? deliveryId, required String key});
   Future<ReorderResult> reorder(String id, {required bool replaceCart, required String key});
   Future<OrderView> requestAddressChange(
     String id, {

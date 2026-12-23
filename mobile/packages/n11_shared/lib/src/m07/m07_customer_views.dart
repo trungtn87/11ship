@@ -1084,7 +1084,7 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
       confirmLabel: 'Hủy yêu cầu',
     );
     if (!yes) return;
-    final bool ok = await act('customer-address-change-cancel-${d.deliveryId}', (String key) => widget.source.cancelAddressChange(
+    final bool ok = await act('customer-address-change-cancel-${d.deliveryId}-${d.addressChange?.changeRequestId}', (String key) => widget.source.cancelAddressChange(
       d.deliveryId,
       expectedVersion: d.addressChange?.version ?? 1,
       changeRequestId: d.addressChange?.changeRequestId,

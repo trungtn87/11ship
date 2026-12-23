@@ -864,6 +864,33 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(acceptedData.fee.amount_vnd).toBe(28000);
   });
 
+  it('a refused counter replaced by another Shipper at the same amount cannot be accepted from the earlier screen', async () => {
+    const first = await newShipper(app, drivers, 100_000);
+    const second = await newShipper(app, drivers, 100_000);
+    const res = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
+      recipient_name: 'Khách Màn Cũ',
+      recipient_phone: '0912345678',
+      pickup_address_text: 'Điểm lấy hàng 3',
+      dropoff_address_text: 'Điểm trả hàng 3',
+      goods_description: 'Giấy tờ',
+      agreed_fee: { amount_vnd: 20000 },
+      fee_payer: 'SENDER',
+    });
+    const path = `/customers/me/deliveries/${String((dataOf(res) as Json).delivery_id)}`;
+    createdDeliveryIds.push(String((dataOf(res) as Json).delivery_id));
+    const driverPath = `/driver/deliveries/${String((dataOf(res) as Json).delivery_id)}/fee/counter`;
+
+    expect((await asShipper(first, 'POST', driverPath, { amount_vnd: 28000 })).status).toBe(200);
+    const seen = dataOf(await asCustomer(alice, 'GET', path)) as Json;
+    expect((await asCustomer(alice, 'POST', `${path}/fee/counter-reject`, { expected_version: seen.version })).status).toBe(200);
+    expect((await asShipper(second, 'POST', driverPath, { amount_vnd: 28000 })).status).toBe(200);
+
+    const stale = await asCustomer(alice, 'POST', `${path}/fee/counter-accept`, { expected_version: seen.version, expected_fee_vnd: 28000 });
+    expect([stale.status, errorCode(stale)]).toEqual([409, 'VERSION_CONFLICT']);
+    const fresh = dataOf(await asCustomer(alice, 'GET', path)) as Json;
+    expect((await asCustomer(alice, 'POST', `${path}/fee/counter-accept`, { expected_version: fresh.version, expected_fee_vnd: 28000 })).status).toBe(200);
+  });
+
   it('12. Customer rejects shipper counter fee', async () => {
     const s = await newShipper(app, drivers, 100_000);
 

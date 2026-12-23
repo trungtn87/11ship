@@ -378,7 +378,7 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
   }
 
   Future<void> _decideAddressChange(OrderView o, bool accept, String? reason) async {
-    await act('address-change-decide-$accept', (String key) async {
+    await act('address-change-decide-$accept-${o.addressChange?.changeRequestId}', (String key) async {
       await source.decideAddressChange(
         o.orderId,
         accept: accept,

@@ -328,14 +328,19 @@ export interface FeeDecisionInput {
   readonly accept: boolean;
   readonly expectedVersion: number;
   readonly expectedFeeVnd?: number;
+  readonly expectedDeliveryId?: string;
 }
 
 export function parseFeeDecisionBody(body: unknown): FeeDecisionInput {
-  const b = shaped(body, ['decision', 'expected_version'], ['expected_fee_vnd']);
+  const b = shaped(body, ['decision', 'expected_version'], ['expected_fee_vnd', 'expected_delivery_id']);
   if (b.decision !== 'ACCEPT' && b.decision !== 'REJECT') {
     return reject();
   }
-  const decision = { accept: b.decision === 'ACCEPT', expectedVersion: versionOf(b.expected_version) };
+  const decision = {
+    accept: b.decision === 'ACCEPT',
+    expectedVersion: versionOf(b.expected_version),
+    ...(b.expected_delivery_id === undefined ? {} : { expectedDeliveryId: uuid(b.expected_delivery_id) }),
+  };
   if (b.expected_fee_vnd === undefined) {
     return decision;
   }

@@ -58,11 +58,11 @@ void main() {
       api.routes['POST $path'] = (m, p, h, b) async => apiError(409, 'VERSION_CONFLICT');
     }
     final HttpCustomerOrderSource customer = HttpCustomerOrderSource(session: session);
-    await expectLater(customer.decideFee('o1', accept: true, deliveryVersion: 3, expectedFeeVnd: 14000, key: 'k1'), throwsA(isA<M07Failure>()));
+    await expectLater(customer.decideFee('o1', accept: true, deliveryVersion: 3, expectedFeeVnd: 14000, deliveryId: 'd1', key: 'k1'), throwsA(isA<M07Failure>()));
     await expectLater(customer.cancelAddressChange('o1', expectedVersion: 1, changeRequestId: 'c1', key: 'k2'), throwsA(isA<M07Failure>()));
     await expectLater(HttpShopOrderSource(session: session).decideAddressChange('o1', accept: true, expectedVersion: 1, changeRequestId: 'c1', key: 'k3'), throwsA(isA<M07Failure>()));
     Object? bodyOf(String path) => jsonDecode(api.to('POST', path).single.body);
-    expect(bodyOf(paths[0]), <String, Object?>{'decision': 'ACCEPT', 'expected_version': 3, 'expected_fee_vnd': 14000});
+    expect(bodyOf(paths[0]), <String, Object?>{'decision': 'ACCEPT', 'expected_version': 3, 'expected_fee_vnd': 14000, 'expected_delivery_id': 'd1'});
     expect(bodyOf(paths[1]), <String, Object?>{'expected_version': 1, 'change_request_id': 'c1'});
     expect(bodyOf(paths[2]), <String, Object?>{'accept': true, 'expected_version': 1, 'change_request_id': 'c1'});
   });

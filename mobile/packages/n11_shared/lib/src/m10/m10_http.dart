@@ -162,7 +162,7 @@ class HttpCustomerOrderSource extends CustomerOrderSource {
   Future<OrderView> cancelAfterPickup(String id, {required String reason, required int expectedVersion, required String key}) async => _order(await _call(session, 'POST', '/v1/customers/me/orders/$id/cancel-after-pickup', body: <String, Object?>{'expected_version': expectedVersion, 'reason': reason.trim()}, key: key));
 
   @override
-  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, required String key}) async => _order(await _call(session, 'POST', '/v1/customers/me/orders/$id/delivery/fee', body: <String, Object?>{'decision': accept ? 'ACCEPT' : 'REJECT', 'expected_version': deliveryVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
+  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, String? deliveryId, required String key}) async => _order(await _call(session, 'POST', '/v1/customers/me/orders/$id/delivery/fee', body: <String, Object?>{'decision': accept ? 'ACCEPT' : 'REJECT', 'expected_version': deliveryVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd, if (deliveryId != null) 'expected_delivery_id': deliveryId}, key: key));
 
   @override
   @override
