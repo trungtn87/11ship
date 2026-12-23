@@ -2067,6 +2067,34 @@ void main() {
       expect(await source.cart(), isNull);
     });
 
+    testWidgets('a restored cart is removed from the server too when checkout itself finds the order', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends source, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await source.saveCart(shopId: kSampleShopId, lines: runtime.cart.lines);
+
+      await tap(tester, key('checkout-lookup'));
+      await settle(tester);
+
+      expect(runtime.cart.isEmpty, isTrue);
+      expect(await source.cart(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('finding an arrived order leaves a newer cart saved from another phone', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends source, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      final DraftLine sent = runtime.cart.lines.single;
+      await source.saveCart(shopId: kSampleShopId, lines: <DraftLine>[DraftLine(itemId: sent.itemId, name: sent.name, quantity: 3, priceVnd: sent.priceVnd)]);
+
+      expect(await runtime.settleArrived(runtime.pendingCheckouts.single.sessionEpoch), isTrue);
+      await settle(tester);
+
+      expect((await source.cart())?.lines.single.quantity, 3);
+    });
+
     testWidgets('a late success does not clear a cart the customer changed while it was on the way', (WidgetTester tester) async {
       final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
       final Completer<void> arrival = Completer<void>();

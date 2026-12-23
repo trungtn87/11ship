@@ -202,6 +202,7 @@ class CartController extends ChangeNotifier {
   }
 
   Future<void> clear() async {
+    _arrived = null;
     _lines = <DraftLine>[];
     _shopId = null;
     _shopName = '';
@@ -226,19 +227,28 @@ class CartController extends ChangeNotifier {
     _notify();
   }
 
-  bool holds(CheckoutDraft draft) =>
-      draft.shopId == _shopId &&
-      draft.lines.length == _lines.length &&
-      draft.lines.every((DraftLine sent) => _lines.any((DraftLine l) =>
+  bool holds(CheckoutDraft draft) => _sameOrder(draft, _shopId, _lines);
+
+  bool _sameOrder(CheckoutDraft draft, String? shopId, List<DraftLine> lines) =>
+      draft.shopId == shopId &&
+      draft.lines.length == lines.length &&
+      draft.lines.every((DraftLine sent) => lines.any((DraftLine l) =>
           l.itemId == sent.itemId &&
           l.note == sent.note &&
           l.quantity == sent.quantity));
 
-  Future<void> saveAsShown() => _save();
+  CheckoutDraft? _arrived;
+
+  Future<bool> _serverHolds(CheckoutDraft draft) async {
+    final CartView? server = await source.cart();
+    return server != null && _sameOrder(draft, server.shopId, <DraftLine>[for (final CartLine l in server.lines) DraftLine(itemId: l.itemId, name: l.name, quantity: l.quantity, priceVnd: l.priceVnd ?? 0, note: l.note)]);
+  }
 
   void settleSent(CheckoutDraft draft) {
     if (holds(draft)) {
       sent();
+      _arrived = draft;
+      unawaited(_save());
     } else if (!isEmpty) {
       unawaited(_save());
     }
@@ -260,8 +270,11 @@ class CartController extends ChangeNotifier {
         final String? shop = _shopId;
         try {
           if (_lines.isEmpty || shop == null) {
-            await source.clearCart();
+            final CheckoutDraft? arrived = _arrived;
+            if (arrived == null || await _serverHolds(arrived)) await source.clearCart();
+            _arrived = null;
           } else {
+            _arrived = null;
             final CartView? saved = await source.saveCart(shopId: shop, lines: _lines, note: _note);
             if (_shopId == shop) {
               _feeEstimateVnd = saved?.feeEstimateVnd;
@@ -393,9 +406,7 @@ class OrderRuntime {
       }
       if (!isPending(pending.clientRef)) continue;
       forgetPending(pending.clientRef);
-      final bool held = cart.holds(pending.draft);
       cart.settleSent(pending.draft);
-      if (held) unawaited(cart.saveAsShown());
       unseenArrivals.add(sessionEpoch);
     }
     return unseenArrivals.contains(sessionEpoch);
