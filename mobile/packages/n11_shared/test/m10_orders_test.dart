@@ -2018,6 +2018,41 @@ void main() {
       expect((await source.cart())?.lines.length, 2);
     });
 
+    testWidgets('opening the cart does not lose a changed cart the server emptied for the earlier order', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends source, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      await runtime.cart.add(shopId: kSampleShopId, shopName: 'Quán Phở', itemId: tea.id, name: tea.name, priceVnd: 5000);
+      await source.clearCart();
+
+      await mount(tester, CartScreen(runtime: runtime));
+      await settle(tester);
+
+      expect(runtime.cart.count, 2);
+      expect((await source.cart())?.lines.length, 2);
+      await unmount(tester);
+    });
+
+    testWidgets('a send after a refused resend uses a new idempotency key with the same order reference', (WidgetTester tester) async {
+      final (OrderRuntime _, SampleOrderStore store, _RecordedSends source, Future<void> Function() open) = await resumable(tester);
+      store.failNextPlaceOffline = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      store.failNextLookupOffline = true;
+      await open();
+      source.refuseNext = 'IDEMPOTENCY_BUSY';
+      await tap(tester, key('checkout-resend'));
+      await settle(tester);
+      await tap(tester, key('checkout-send'));
+
+      expect(key('order-sent'), findsOneWidget);
+      expect(store.orderCount, 1);
+      expect(source.sends.last.$1, source.sends.first.$1);
+      expect(source.sends.last.$2, isNot(source.sends[source.sends.length - 2].$2));
+      await unmount(tester);
+    });
+
     testWidgets('a late success does not clear a cart the customer changed while it was on the way', (WidgetTester tester) async {
       final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
       final Completer<void> arrival = Completer<void>();

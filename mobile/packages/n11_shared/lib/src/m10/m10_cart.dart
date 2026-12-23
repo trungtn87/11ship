@@ -20,6 +20,8 @@ class CartController extends ChangeNotifier {
 
   final Future<bool> Function(String shopId)? isOwnShop;
 
+  bool Function()? keepsLinesOverEmpty;
+
   Future<bool> ownsShop(String shopId) async => await isOwnShop?.call(shopId) ?? false;
 
   late final AvailabilityRefresh freshness = AvailabilityRefresh(refresh: load, invalidate: () {
@@ -95,10 +97,12 @@ class CartController extends ChangeNotifier {
     _reading = true;
     final int epoch = _mutationEpoch;
     bool applied = false;
+    bool restore = false;
     try {
       final CartView? view = await source.cart();
       if (_disposed || epoch != _mutationEpoch) return false;
-      _apply(view);
+      restore = view == null && !isEmpty && (keepsLinesOverEmpty?.call() ?? false);
+      if (!restore) _apply(view);
       _loaded = true;
       _failure = null;
       _dirty = false;
@@ -112,6 +116,7 @@ class CartController extends ChangeNotifier {
       _inFlight = null;
       done.complete();
     }
+    if (restore) unawaited(_save());
     _notify();
     return applied;
   }
@@ -333,7 +338,9 @@ class PendingCheckout {
 }
 
 class OrderRuntime {
-  OrderRuntime({required this.customer, required this.shop, required this.cart, this.mapBuilder, this.pinPicker, this.canOrder = _always, this.addresses, this.session, this.location, this.feedback, this.picker});
+  OrderRuntime({required this.customer, required this.shop, required this.cart, this.mapBuilder, this.pinPicker, this.canOrder = _always, this.addresses, this.session, this.location, this.feedback, this.picker}) {
+    cart.keepsLinesOverEmpty = () => pendingOf(session?.sessionEpoch).any((PendingCheckout p) => p.draft.shopId == cart.shopId && !cart.holds(p.draft));
+  }
 
   final AddressBookController? addresses;
   final SessionController? session;

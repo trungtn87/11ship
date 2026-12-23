@@ -895,10 +895,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   void _adoptReference() {
     final PendingCheckout? earlier = _earlierSendOfCart();
     if (earlier != null) {
-      if (earlier.clientRef == _clientRef) return;
       _clientRef = earlier.clientRef;
-    } else {
-      if (!widget.runtime.isPending(_clientRef)) return;
+    } else if (widget.runtime.isPending(_clientRef)) {
       _clientRef = newIdempotencyKey();
     }
     _key = newIdempotencyKey();
