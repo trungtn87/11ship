@@ -216,6 +216,10 @@
     "1800489600000_audit-logs-resource-action-index": {
       "sha256": "4643477164261bef644c99f54fb41dafa3908f0a57a2fc6a274a4f0c7813510c",
       "review": "Issue 676 (menu moderation decision lookup by resource, action and revision; drafted by the implementing agent, pending Codex and Owner review). Up only ADDS one btree index on app.audit_logs (resource_id, action); no column, constraint, trigger, row or grant changes, and the table stays append-only. The previous backend keeps working after Up and simply gains faster lookups; the new backend works without the index but scans the audit table. Index build takes a short write lock on app.audit_logs. No runtime grant change. Down drops the index and loses no data. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800576000000_client-device-proof-cleanup": {
+      "sha256": "d430e772da5791f91648359d1cdbaa1aa5ad4a7488121f1c2e9bb7e95416d795",
+      "review": "2026-12-23, cleanup of expired device challenges and request nonces (database and security area, pending Codex review). Up only ADDS the SECURITY DEFINER function app.purge_expired_client_device_proofs(integer), revokes it from PUBLIC and grants EXECUTE to ship11_app when that role exists. The function deletes, in batches of at most 5000 per table, only rows of client_device_challenges and client_device_request_nonces whose expiry is more than one hour past. No table, column, constraint, trigger or existing function changes, and the runtime role still has no DELETE on any table. The previous backend keeps working after Up because it never calls the function. The new backend needs the schema first, otherwise it only logs a janitor failure. Runtime grants must be re-applied after Up (ops/selfhosted/03-runtime-function-grants.sql). Down drops the function and loses no data; rows already purged were expired and unusable. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

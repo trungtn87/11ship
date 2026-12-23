@@ -10,6 +10,7 @@ import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { ClientAuthController } from '../client-auth/client-auth.controller';
 import { CLIENT_AUTH_SETTINGS, clientAuthSettingsFrom } from '../client-auth/client-auth-policy';
 import { ClientDeviceBindingParticipant } from '../client-device/client-device-binding-participant';
+import { ClientDeviceProofJanitor } from '../client-device/client-device-proof-janitor';
 import { ClientDeviceProofService } from '../client-device/client-device-proof-service';
 import { ClientDeviceRepository } from '../client-device/client-device-repository';
 import { ClientDeviceService } from '../client-device/client-device-service';
@@ -108,6 +109,7 @@ export class AuthModule {
         ClientDeviceService,
         ClientDeviceProofService,
         ClientDeviceBindingParticipant,
+        ClientDeviceProofJanitor,
         ClientIdentityReader,
         ClientRegistrationService,
         ClientLoginService,

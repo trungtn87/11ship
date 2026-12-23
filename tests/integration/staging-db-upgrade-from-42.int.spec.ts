@@ -292,7 +292,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(NAMES[NAMES.length - 4]).toBe('1800230400000_shop-wallet-arrears-payment');
     expect(NAMES[NAMES.length - 3]).toBe('1800316800000_shop-debt-reminder');
     expect(NAMES[NAMES.length - 2]).toBe('1800403200000_menu-moderation');
-    expect(NAMES[NAMES.length - 1]).toBe('1800489600000_audit-logs-resource-action-index');
+    expect(NAMES[NAMES.length - 1]).toBe('1800576000000_client-device-proof-cleanup');
     const customerTables = await client.query<{ profiles: number; consents: number }>(
       `SELECT (SELECT count(*) FROM app.customer_profiles)::int AS profiles, (SELECT count(*) FROM app.user_consents)::int AS consents`,
     );
