@@ -144,8 +144,8 @@ class HttpShopDeliverySource extends ShopDeliverySource {
       _delivery(await _call(session, 'POST', _path(id, accept ? '/fee/counter-accept' : '/fee/counter-reject'), body: <String, Object?>{'expected_version': expectedVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
 
   @override
-  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key}) async =>
-      _delivery(await _call(session, 'POST', _path(id, '/fee/customer-confirm'), body: <String, Object?>{'expected_version': expectedVersion}, key: key));
+  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async =>
+      _delivery(await _call(session, 'POST', _path(id, '/fee/customer-confirm'), body: <String, Object?>{'expected_version': expectedVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
 
   @override
   Future<List<FeeBand>> feeBands() async => _items<FeeBand>(await _call(session, 'GET', '/v1/shop/me/delivery-fee-bands'), 'bands', FeeBand.fromJson);

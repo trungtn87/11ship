@@ -2011,7 +2011,10 @@ describe('M10 — food orders', () => {
     const s = await shipper();
     const did = await agreedCall({ fee_payer: 'CUSTOMER', agreed_fee: { reason_code: 'URGENT', amount_vnd: 14_000 } });
     ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/fee/agree`, {}));
-    ok(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: (await shopSees(did)).version }));
+    const onScreen = await shopSees(did);
+    expect((onScreen.fee as Json).agreement).toMatchObject({ state: 'AWAITING_CUSTOMER', pending_vnd: 14_000 });
+    expect(refused(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: onScreen.version, expected_fee_vnd: 13_000 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    ok(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: onScreen.version, expected_fee_vnd: 14_000 }));
     const taken = ok(await acceptOf(s, did));
     expect(taken.fee.amount_vnd).toBe(14_000);
     expect(taken.can).toMatchObject({ propose_fee: true });

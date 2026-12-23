@@ -151,7 +151,7 @@ class SampleShopSource extends ShopDeliverySource {
   Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key}) async => _find(id);
 
   @override
-  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key}) async => _find(id);
+  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async => _find(id);
 
   @override
   Future<DeliveryView> resolveCustody(String id, {required String resolution, String? note, required String key}) async {

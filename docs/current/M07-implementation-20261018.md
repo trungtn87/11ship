@@ -55,7 +55,7 @@ delivery: { delivery_id, code, source: DIRECT|ORDER, order_id|null, previous_del
   recipient: { name, phone, address_text, lat|null, lng|null },
   goods: { description, value_vnd, paid_vnd, unpaid_vnd },
   fee: { mode: STANDARD|AGREED|PICKUP_AGREEMENT, payer: CUSTOMER|SHOP, amount_vnd|null, status: FINAL|UNKNOWN|PENDING_AGREEMENT|AWAITING_CUSTOMER,
-         distance_m|null, agreement: { state, proposed_vnd, counter_vnd|null, reason_code, reason_note|null, expires_at } | null },
+         distance_m|null, agreement: { state, proposed_vnd, counter_vnd|null, pending_vnd? (only while AWAITING_CUSTOMER), reason_code, reason_note|null, expires_at } | null },
   search: { started_at, expires_at, server_now, stopped_at|null },
   assignment: null | { assignment_id, shipper: { name, phone, plate_number }, accepted_at, picked_up_at|null, destination_confirmed },
   location: null | { lat, lng, recorded_at, age_seconds, freshness: LIVE|STALE|LOST },

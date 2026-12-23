@@ -30,6 +30,7 @@ export function agreementView(agreement: Agreement | undefined): JsonObject | nu
     state: agreement.status,
     proposed_vnd: agreement.proposedFeeVnd,
     counter_vnd: agreement.counterFeeVnd,
+    ...(agreement.status === 'AWAITING_CUSTOMER' ? { pending_vnd: agreement.pendingFeeVnd } : {}),
     reason_code: agreement.reasonCode,
     reason_note: agreement.reasonNote,
     expires_at: new Date(agreement.expiresAtMs).toISOString(),

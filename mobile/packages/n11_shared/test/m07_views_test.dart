@@ -766,6 +766,17 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('CustomerDeliveryDetailScreen: a refused counter answer reloads what is on screen', (WidgetTester tester) async {
+      final _StaleCounterCustomer source = _StaleCounterCustomer();
+      await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-counter'));
+      final int before = source.gets;
+      await tap(tester, find.byKey(const Key('customer-counter-accept')));
+      await settle(tester);
+      expect(source.sentFee, 30000);
+      expect(source.gets, greaterThan(before));
+      await unmount(tester);
+    });
+
     testWidgets('CustomerDeliveryDetailScreen: handles counter fee accept', (WidgetTester tester) async {
       final SampleCustomerDeliverySource source = SampleCustomerDeliverySource();
       await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-counter'));
@@ -842,6 +853,23 @@ class _ConflictShop extends SampleShopSource {
   @override
   Future<DeliveryView> cancel(String id, {required String reason, required int expectedVersion, required String key}) async =>
       throw const M07Failure(M07FailureKind.conflict, code: 'DELIVERY_STATE_CONFLICT');
+}
+
+class _StaleCounterCustomer extends SampleCustomerDeliverySource {
+  int gets = 0;
+  int? sentFee;
+
+  @override
+  Future<DeliveryView> get(String id) {
+    gets++;
+    return super.get(id);
+  }
+
+  @override
+  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async {
+    sentFee = expectedFeeVnd;
+    throw const M07Failure(M07FailureKind.conflict, code: 'VERSION_CONFLICT');
+  }
 }
 
 DeliveryView _held({String ownOutcome = '', DeliveryState state = DeliveryState.accepted, Set<String> can = const <String>{'release', 'pickup', 'propose_fee'}, FeeNegotiation? negotiation, String decider = 'CUSTOMER', int version = 1}) {

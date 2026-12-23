@@ -339,7 +339,7 @@ export function parseFeeDecisionBody(body: unknown): FeeDecisionInput {
   if (b.expected_fee_vnd === undefined) {
     return decision;
   }
-  if (!Number.isSafeInteger(b.expected_fee_vnd) || (b.expected_fee_vnd as number) < 0) {
+  if (!Number.isSafeInteger(b.expected_fee_vnd) || (b.expected_fee_vnd as number) < 0 || (b.expected_fee_vnd as number) > MAX_FEE_VND) {
     return reject();
   }
   return { ...decision, expectedFeeVnd: b.expected_fee_vnd as number };

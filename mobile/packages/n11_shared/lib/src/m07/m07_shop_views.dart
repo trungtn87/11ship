@@ -238,7 +238,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
   }
 
   Future<void> _customerAgreed(DeliveryView d) async {
-    if (await act('customer-${d.deliveryId}', (String key) => widget.source.confirmCustomerFee(d.deliveryId, expectedVersion: d.version, key: key), onConflict: _reload)) {
+    if (await act('customer-${d.deliveryId}', (String key) => widget.source.confirmCustomerFee(d.deliveryId, expectedVersion: d.version, expectedFeeVnd: d.fee.shownOfferVnd, key: key), onConflict: _reload)) {
       await _reload();
     }
   }
@@ -361,6 +361,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
             KeyValueRows(<(String, String)>[
               ('Mức đề xuất', m07Vnd(a.proposedVnd)),
               if (a.counterVnd != null) ('Shipper đề xuất lại', m07Vnd(a.counterVnd)),
+              if (a.pendingVnd != null) ('Mức chờ khách đồng ý', m07Vnd(a.pendingVnd)),
               ('Lý do', _reasonText(a.reasonCode)),
               ('Trạng thái', _agreementText(a.state)),
             ]),

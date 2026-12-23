@@ -137,7 +137,7 @@ abstract class ShopDeliverySource {
 
   Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key});
 
-  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key});
+  Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, int? expectedFeeVnd, required String key});
 
   Future<List<FeeBand>> feeBands();
 
