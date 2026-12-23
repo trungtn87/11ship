@@ -484,6 +484,7 @@ class _CartScreenState extends State<CartScreen> {
     final int? epoch =
         (widget.session ?? widget.runtime.session)?.sessionEpoch;
     if (!await widget.runtime.settleArrived(epoch) || !mounted) return;
+    widget.runtime.unseenArrivals.remove(epoch);
     m02Toast(context, _earlierArrived);
   }
 
@@ -882,6 +883,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _findEarlier() async {
     if (!await widget.runtime.settleArrived(_sessionEpoch) || !mounted) return;
+    widget.runtime.unseenArrivals.remove(_sessionEpoch);
     m02Toast(context, _earlierArrived);
   }
 

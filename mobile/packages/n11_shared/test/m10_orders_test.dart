@@ -1984,6 +1984,40 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('an arrival learned after the cart screen was left is still told the next time it opens', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      final Completer<void> found = Completer<void>();
+      store.pendingLookupCompleter = found;
+      await mount(tester, CartScreen(runtime: runtime));
+      await unmount(tester);
+      found.complete();
+      await settle(tester);
+      expect(runtime.pendingCheckouts, isEmpty);
+
+      await mount(tester, CartScreen(runtime: runtime));
+      await settle(tester);
+
+      expect(find.text('Đơn gửi trước đó đã tới quán. Xem trong mục Đơn hàng.'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('a changed cart is saved again when the earlier order turns out to have arrived', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends source, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      await runtime.cart.add(shopId: kSampleShopId, shopName: 'Quán Phở', itemId: tea.id, name: tea.name, priceVnd: 5000);
+      await source.clearCart();
+
+      expect(await runtime.settleArrived(runtime.pendingCheckouts.single.sessionEpoch), isTrue);
+      await settle(tester);
+
+      expect((await source.cart())?.lines.length, 2);
+    });
+
     testWidgets('a late success does not clear a cart the customer changed while it was on the way', (WidgetTester tester) async {
       final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
       final Completer<void> arrival = Completer<void>();

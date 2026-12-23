@@ -358,6 +358,8 @@ class OrderRuntime {
 
   final List<PendingCheckout> pendingCheckouts = <PendingCheckout>[];
 
+  final Set<int?> unseenArrivals = <int?>{};
+
   List<PendingCheckout> pendingOf(int? sessionEpoch) => pendingCheckouts
       .where((PendingCheckout p) => p.sessionEpoch == sessionEpoch)
       .toList();
@@ -374,7 +376,6 @@ class OrderRuntime {
       .removeWhere((PendingCheckout p) => p.clientRef == clientRef);
 
   Future<bool> settleArrived(int? sessionEpoch) async {
-    bool arrived = false;
     for (final PendingCheckout pending in pendingOf(sessionEpoch)) {
       try {
         if (await customer.lookup(pending.clientRef) == null) continue;
@@ -383,9 +384,9 @@ class OrderRuntime {
       }
       if (!isPending(pending.clientRef)) continue;
       forgetPending(pending.clientRef);
-      if (cart.holds(pending.draft)) cart.sent();
-      arrived = true;
+      cart.settleSent(pending.draft);
+      unseenArrivals.add(sessionEpoch);
     }
-    return arrived;
+    return unseenArrivals.contains(sessionEpoch);
   }
 }
