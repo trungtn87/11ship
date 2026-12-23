@@ -20,6 +20,7 @@ OPERATOR = '/root/ship11-secrets/operator.env'
 SERVICE = '11ship-staging'
 URL = 'https://103.9.78.67.sslip.io'
 BACKUPS = Path('/var/backups/11ship')
+PREDEPLOY_DUMPS_KEPT = 10
 POLICY = Path('/etc/11ship/migration-compatibility.json')
 BACKUP_ENV = Path('/etc/11ship/backup/backup.env')
 PREDEPLOY_BACKUP_UNIT = '11ship-backup-predeploy.service'
@@ -328,6 +329,23 @@ def backup():
     if shutil.disk_usage(BACKUPS).free < 512 * 1024 * 1024:
         raise RuntimeError('insufficient backup space')
     output = BACKUPS / ('ship11_staging-' + time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '.dump')
+    try:
+        dump_database(output)
+    except RuntimeError:
+        output.unlink(missing_ok=True)
+        raise
+    prune_backups()
+    print('backup archive verified; restore into an isolated DB remains a separate recovery procedure')
+
+
+def prune_backups():
+    name = re.compile(r'ship11_staging-\d{8}T\d{6}Z\.dump')
+    dumps = sorted(path for path in BACKUPS.iterdir() if name.fullmatch(path.name) and path.is_file() and not path.is_symlink())
+    for path in dumps[:-PREDEPLOY_DUMPS_KEPT]:
+        path.unlink()
+
+
+def dump_database(output):
     with output.open('xb') as file:
         os.chmod(output, 0o600)
         try:
@@ -341,7 +359,6 @@ def backup():
     run(['pg_restore', '--file=/dev/null', output])
     if output.stat().st_size == 0:
         raise RuntimeError('empty backup')
-    print('backup archive verified; restore into an isolated DB remains a separate recovery procedure')
 
 
 def backup_offsite():

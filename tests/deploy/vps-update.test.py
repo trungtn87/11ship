@@ -513,5 +513,38 @@ class DeployTests(unittest.TestCase):
             switch.assert_not_called()
 
 
+class BackupRetentionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        backups = patch.object(d, 'BACKUPS', self.root)
+        backups.start()
+        self.addCleanup(backups.stop)
+        for day in range(1, 13):
+            (self.root / f'ship11_staging-202601{day:02d}T000000Z.dump').write_text('old')
+        (self.root / 'manual-before-change.dump').write_text('keep')
+        (self.root / 'spool').mkdir()
+
+    def dumps(self):
+        return sorted(path.name for path in self.root.glob('ship11_staging-*.dump'))
+
+    def test_verified_backup_keeps_only_the_newest_ten_predeploy_dumps(self):
+        def dump(*args, **kwargs):
+            kwargs['stdout'].write(b'archive')
+        with patch.object(d.subprocess, 'run', side_effect=dump), patch.object(d, 'run'):
+            d.backup()
+        names = self.dumps()
+        self.assertEqual(len(names), 10)
+        self.assertEqual(names[0], 'ship11_staging-20260104T000000Z.dump')
+        self.assertTrue((self.root / 'manual-before-change.dump').exists())
+
+    def test_failed_backup_removes_no_older_dump_and_leaves_no_partial_file(self):
+        with patch.object(d.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'pg_dump')):
+            with self.assertRaises(RuntimeError):
+                d.backup()
+        self.assertEqual(len(self.dumps()), 12)
+
+
 if __name__ == '__main__':
     unittest.main()
