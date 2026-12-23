@@ -105,6 +105,10 @@ export class AddressChangeService {
   async #lockActiveDelivery(context: TransactionContext, orderId: string): Promise<void> {
     const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
     if (peeked !== undefined) {
+      const assignment = await this.deliveries.findActiveAssignment(context, peeked.deliveryId);
+      if (assignment !== undefined) {
+        await this.drivers.shareById(context, assignment.driverId);
+      }
       await this.deliveries.lockById(context, peeked.deliveryId);
     }
   }

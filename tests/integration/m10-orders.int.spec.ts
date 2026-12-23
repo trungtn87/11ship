@@ -350,6 +350,35 @@ describe('M10 — food orders', () => {
     ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
   });
 
+  it('a customer asking for a new address waits for the assigned Shipper row before holding the delivery, the lock order of a pickup', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const s = await shipper();
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    ok(await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}));
+    const version = (await customerView(c, orderId)).version;
+    const blocker = await app.pool.connect();
+    let asked: Promise<ApiResponse>;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM app.drivers WHERE driver_id = (SELECT driver_id FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = \'ACTIVE\') FOR UPDATE', [deliveryId]);
+      asked = asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      });
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the request waits');
+      await blocker.query('SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid FOR UPDATE NOWAIT', [deliveryId]);
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    expect((await asked).status).toBe(200);
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
+  });
+
   it('#205: voluntary tip becomes one server-validated agreed delivery fee and retries never add it twice', async () => {
     const lines = [line(pho, 10), line(tea, 1)];
     const previewBody = { shop_id: shop.shopId, lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, ...(l.note === undefined ? {} : { note: l.note }) })), recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS, tip_vnd: 20_000 };
