@@ -91,13 +91,15 @@ export class AddressChangeService {
   }
 
   async #tipOf(context: TransactionContext, order: OrderRow): Promise<number> {
+    if (order.placementTipVnd !== null && order.placementTipVnd !== undefined) {
+      return order.placementTipVnd;
+    }
     if (order.placementQuoteVnd === null || order.placementQuoteVnd === undefined) {
       return 0;
     }
     const first = await this.addressChangeRepo.firstOfOrder(context, order.orderId);
-    const placed = first === undefined ? order.feeEstimateVnd : first.deliveryId === null ? first.originalFeeVnd : null;
-    const [total, quote] = placed === null ? [order.feeEstimateVnd, order.feeQuoteVnd ?? null] : [placed, order.placementQuoteVnd];
-    return total === null || quote === null ? 0 : Math.max(0, total - quote);
+    const placed = first === undefined ? order.feeEstimateVnd : first.originalFeeVnd;
+    return placed === null ? 0 : Math.max(0, placed - order.placementQuoteVnd);
   }
 
   async requestOrderChange(
@@ -191,7 +193,7 @@ export class AddressChangeService {
                   : 'ROUTE_UNAVAILABLE',
             );
           }
-          const tipVnd = running === undefined ? await this.#tipOf(context, order) : 0;
+          const tipVnd = await this.#tipOf(context, order);
           newFeeVnd = quote.feeVnd === null ? null : quote.feeVnd + tipVnd;
           if (newFeeVnd !== null && newFeeVnd > MAX_FEE_VND) {
             throw new AppError('OUT_OF_PRICE_RANGE');
@@ -303,6 +305,13 @@ export class AddressChangeService {
       },
       async (context) => {
         const { shop } = await this.#shopDecider(context, principal);
+        if ((await this.orders.findById(context, orderId))?.shopId !== shop.shopId) {
+          throw new AppError('ORDER_NOT_FOUND');
+        }
+        const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
+        if (peeked !== undefined) {
+          await this.deliveries.lockById(context, peeked.deliveryId);
+        }
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -314,10 +323,6 @@ export class AddressChangeService {
           throw new AppError('ORDER_NOT_CONFIRMED');
         }
 
-        const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
-        if (peeked !== undefined) {
-          await this.deliveries.lockById(context, peeked.deliveryId);
-        }
         const allDeliveries = await this.deliveries.listOfOrder(context, orderId);
         const running = allDeliveries.find((d) => ACTIVE_STATES.includes(d.state));
         const activeAssignment = running ? await this.deliveries.findActiveAssignment(context, running.deliveryId) : undefined;
@@ -419,7 +424,7 @@ export class AddressChangeService {
         const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
         const moved = !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng);
         const feeToApply = moved && agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
-        const quoteToApply = feeToApply === null ? null : feeToApply - (running === undefined ? await this.#tipOf(context, order) : 0);
+        const quoteToApply = feeToApply === null ? null : Math.max(0, feeToApply - await this.#tipOf(context, order));
 
         await context.query(
           `UPDATE app.orders
@@ -867,16 +872,12 @@ export class AddressChangeService {
       },
       async (context) => {
         const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
-        const peekDelivery = await this.deliveries.findById(context, deliveryId);
-        if (peekDelivery === undefined) {
-          throw new AppError('DELIVERY_NOT_FOUND');
-        }
-        if (peekDelivery.orderId !== null) {
-          await this.orders.lockById(context, peekDelivery.orderId);
-        }
         const delivery = await this.deliveries.lockById(context, deliveryId);
         if (delivery === undefined) {
           throw new AppError('DELIVERY_NOT_FOUND');
+        }
+        if (delivery.orderId !== null) {
+          await this.orders.lockById(context, delivery.orderId);
         }
         if (['completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'].includes(delivery.state)) {
           throw new AppError('DELIVERY_STATE_CONFLICT');

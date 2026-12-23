@@ -222,23 +222,44 @@ describe('M10 — food orders', () => {
       ok(await asShop('POST', `/shop/me/orders/${String(tipped.order_id)}/address-change-request/decide`, { accept: true, expected_version: renamed.version }));
       expect((await shopView(String(tipped.order_id))).money.fee).toMatchObject({ estimate_vnd: total, tip_vnd: 5_000 });
 
-      const legacy = await confirmed(c, [line(bun, 1)]);
-      await moveTo(legacy);
-      const client = await app.pool.connect();
-      try {
-        await client.query('BEGIN');
-        await client.query('ALTER TABLE app.order_events DISABLE TRIGGER USER');
-        await client.query(`UPDATE app.order_events SET details = details - 'quote_fee_vnd' WHERE order_id = $1::uuid AND type = 'order.address_change_accepted'`, [legacy.order_id]);
-        await client.query('ALTER TABLE app.order_events ENABLE TRIGGER USER');
-        await client.query('COMMIT');
-      } finally {
-        client.release();
+      const searching = await confirmed(c, [line(bun, 1)], { tip_vnd: 5_000 });
+      const waiting = ok(await callShipper(searching, { fee_payer: 'CUSTOMER' }), 201);
+      const whileSearching = await moveTo(waiting);
+      expect(whileSearching).toMatchObject({ new_fee_vnd: newFee + 5_000 });
+
+      const forgetNewRecords = async (orderId: unknown): Promise<void> => {
+        const client = await app.pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query('ALTER TABLE app.order_events DISABLE TRIGGER USER');
+          await client.query(`UPDATE app.order_events SET details = details - 'tip_vnd' WHERE order_id = $1::uuid`, [orderId]);
+          await client.query(`UPDATE app.order_events SET details = details - 'quote_fee_vnd' WHERE order_id = $1::uuid AND type = 'order.address_change_accepted'`, [orderId]);
+          await client.query('ALTER TABLE app.order_events ENABLE TRIGGER USER');
+          await client.query('COMMIT');
+        } finally {
+          client.release();
+        }
+      };
+      const moveBack = async (orderId: string): Promise<Json> => {
+        const back = ok(await asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+          expected_version: (await customerView(c, orderId)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: ADDRESS.address_text, lat: ADDRESS.lat, lng: ADDRESS.lng,
+        })).address_change_request as Json;
+        ok(await asShop('POST', `/shop/me/orders/${orderId}/address-change-request/decide`, { accept: true, expected_version: back.version }));
+        return back;
+      };
+      for (const withDelivery of [false, true]) {
+        let legacy = await confirmed(c, [line(bun, 1)]);
+        const legacyId = String(legacy.order_id);
+        if (withDelivery) legacy = ok(await callShipper(legacy, { fee_payer: 'CUSTOMER' }), 201);
+        await moveTo(legacy);
+        await forgetNewRecords(legacyId);
+        if (withDelivery) {
+          const delivery = (await shopView(legacyId)).delivery as Json;
+          ok(await asShop('POST', `/shop/me/deliveries/${String(delivery.delivery_id)}/cancel`, { reason: 'Test complete', expected_version: delivery.version }));
+        }
+        const back = await moveBack(legacyId);
+        expect((await shopView(legacyId)).money.fee).toMatchObject({ estimate_vnd: back.new_fee_vnd, customer_proposed: false });
       }
-      const back = ok(await asCustomer(c, 'POST', `/customers/me/orders/${String(legacy.order_id)}/address-change-request`, {
-        expected_version: (await customerView(c, String(legacy.order_id))).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: ADDRESS.address_text, lat: ADDRESS.lat, lng: ADDRESS.lng,
-      })).address_change_request as Json;
-      ok(await asShop('POST', `/shop/me/orders/${String(legacy.order_id)}/address-change-request/decide`, { accept: true, expected_version: back.version }));
-      expect((await shopView(String(legacy.order_id))).money.fee).toMatchObject({ estimate_vnd: back.new_fee_vnd, customer_proposed: false });
     } finally {
       for (const order of (await app.pool.query<{ order_id: string; version: string }>(`SELECT order_id, version::text FROM app.orders WHERE customer_user_id = $1::uuid AND status = 'PREPARING'`, [c.userId])).rows) {
         await asShop('POST', `/shop/me/orders/${order.order_id}/cancel`, { reason: 'Test complete', expected_version: Number(order.version) });
