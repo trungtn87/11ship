@@ -125,8 +125,36 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     );
   }
 
+  async function promo(client: PoolClient, driverId: string, assignmentId: string, amount: number): Promise<void> {
+    await client.query(
+      `INSERT INTO app.shipper_promo_buckets (driver_id, month_key, granted_vnd, used_vnd, version, created_at, updated_at)
+       VALUES ($1::uuid, '2026-11-01', 100000, 0, 1, now(), now()) ON CONFLICT (driver_id, month_key) DO NOTHING`,
+      [driverId],
+    );
+    await client.query(
+      `INSERT INTO app.driver_promo_usages (assignment_id, driver_id, month_key, amount_vnd, created_at) VALUES ($1::uuid, $2::uuid, '2026-11-01', $3, now())`,
+      [assignmentId, driverId, amount],
+    );
+  }
+
   const period = (from: string, to: string) => parseIncomePeriod({ from, to });
   const sumOf = (rows: readonly IncomeTotalsRow[], key: keyof IncomeTotalsRow): bigint => rows.reduce((total, row) => total + (row[key] as bigint), 0n);
+
+  it('a commission covered in part or in whole by the promotion is neither provisional nor a mismatch', async () => {
+    const shipper = await makeShipper();
+    await inRolledBack(async (client) => {
+      await fund(client, shipper.walletId, 1_000_000);
+      const part = await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-17T03:00:00Z', feeVnd: 10000, snapshotVnd: 1000 });
+      await debit(client, shipper.walletId, part, 600);
+      await promo(client, shipper.driverId, part, 400);
+      const whole = await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-17T04:00:00Z', feeVnd: 20000, snapshotVnd: 2000 });
+      await promo(client, shipper.driverId, whole, 2000);
+
+      const out = await repository.summary(contextOf(client), shipper.driverId, period('2026-11-17', '2026-11-17'));
+      expect(out.totals).toMatchObject({ completedCount: 2n, feeVnd: 30000n, commissionVnd: -600n, provisionalCount: 0n, mismatchCount: 0n });
+      expect(out.days[0]).toMatchObject({ commissionVnd: -600n, provisionalCount: 0n, mismatchCount: 0n });
+    });
+  });
 
   it('totals and days agree; Vietnam day boundaries; cancelled, out-of-period and provisional rows are handled as specified', async () => {
     const shipper = await makeShipper();

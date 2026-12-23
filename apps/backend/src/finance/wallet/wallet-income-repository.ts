@@ -49,11 +49,12 @@ export class WalletIncomeRepository {
                 (($3::date) + 1)::timestamp AT TIME ZONE '${INCOME_TIME_ZONE}' AS end_at
        ),
        base AS (
-         SELECT (a.ended_at AT TIME ZONE '${INCOME_TIME_ZONE}')::date AS day, d.fee_vnd, a.commission_vnd AS snapshot_vnd, l.delta_vnd AS debit_delta
+         SELECT (a.ended_at AT TIME ZONE '${INCOME_TIME_ZONE}')::date AS day, d.fee_vnd, a.commission_vnd - COALESCE(u.amount_vnd, 0) AS due_vnd, l.delta_vnd AS debit_delta
            FROM app.delivery_assignments a
            CROSS JOIN bounds b
            JOIN app.deliveries d ON d.delivery_id = a.delivery_id
            LEFT JOIN app.wallet_ledger_entries l ON l.commission_assignment_id = a.assignment_id AND l.entry_kind = 'COMMISSION_DEBIT'
+           LEFT JOIN app.driver_promo_usages u ON u.assignment_id = a.assignment_id
           WHERE a.driver_id = $1::uuid
             AND a.status = 'COMPLETED'
             AND a.ended_at >= b.start_at
@@ -63,8 +64,8 @@ export class WalletIncomeRepository {
          SELECT count(*)::text AS completed,
                 COALESCE(SUM(fee_vnd), 0)::text AS fee,
                 COALESCE(SUM(debit_delta), 0)::text AS commission,
-                (count(*) FILTER (WHERE debit_delta IS NULL AND snapshot_vnd > 0))::text AS provisional,
-                (count(*) FILTER (WHERE debit_delta IS NOT NULL AND -debit_delta <> snapshot_vnd))::text AS mismatch
+                (count(*) FILTER (WHERE debit_delta IS NULL AND due_vnd > 0))::text AS provisional,
+                (count(*) FILTER (WHERE debit_delta IS NOT NULL AND -debit_delta <> due_vnd))::text AS mismatch
            FROM base
        ),
        per_day AS (
@@ -72,8 +73,8 @@ export class WalletIncomeRepository {
                 count(*) AS completed,
                 COALESCE(SUM(fee_vnd), 0) AS fee,
                 COALESCE(SUM(debit_delta), 0) AS commission,
-                count(*) FILTER (WHERE debit_delta IS NULL AND snapshot_vnd > 0) AS provisional,
-                count(*) FILTER (WHERE debit_delta IS NOT NULL AND -debit_delta <> snapshot_vnd) AS mismatch
+                count(*) FILTER (WHERE debit_delta IS NULL AND due_vnd > 0) AS provisional,
+                count(*) FILTER (WHERE debit_delta IS NOT NULL AND -debit_delta <> due_vnd) AS mismatch
            FROM base
           GROUP BY day
        ),
