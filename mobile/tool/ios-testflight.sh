@@ -64,21 +64,10 @@ flutter build ios --release --no-codesign \
   --dart-define=DEVICE_ENVIRONMENT="$DEVICE_ENVIRONMENT"
 
 cd ios
-release_xcconfig="Flutter/Release.xcconfig"
-[ -f "$release_xcconfig" ] || { echo "missing $release_xcconfig in the generated iOS project" >&2; exit 1; }
-if ! grep -q '^// ios-testflight distribution signing$' "$release_xcconfig"; then
-  {
-    printf '\n// ios-testflight distribution signing\n'
-    printf 'CODE_SIGN_STYLE = Automatic\n'
-    printf 'DEVELOPMENT_TEAM = %s\n' "$IOS_TEAM_ID"
-    printf 'CODE_SIGN_IDENTITY = Apple Distribution\n'
-    printf 'CODE_SIGN_IDENTITY[sdk=iphoneos*] = Apple Distribution\n'
-  } >> "$release_xcconfig"
-fi
-
 xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$work/Runner.xcarchive" \
-  "${auth[@]}" \
+  DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" PROVISIONING_PROFILE_SPECIFIER="" \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
   archive
 require_aps_production "$work/Runner.xcarchive/Products/Applications/Runner.app" "archive"
 
