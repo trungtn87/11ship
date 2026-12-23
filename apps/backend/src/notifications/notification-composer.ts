@@ -61,11 +61,27 @@ export function composeDeliveryChange(p: DeliveryChangePayload): Draft[] {
   return [...composeForShopAndShipper(p), ...composeForCustomer(p)];
 }
 
+function composeForRequester(p: DeliveryChangePayload): Draft[] {
+  const notify = (kind: NotificationKind, title: string, body: string): Draft[] => [delivery(p, 'CUSTOMER', kind, title, body)];
+  switch (p.change) {
+    case 'cancelled_by_system':
+      return notify('DELIVERY_CANCELLED', 'Hệ thống đã hủy yêu cầu gọi shipper', `Yêu cầu ${p.code} đã bị hủy vì quá thời gian chờ shipper nhận. Bạn có thể gọi lại.`);
+    case 'accepted':
+      return notify('DELIVERY_ACCEPTED', 'Shipper đã nhận yêu cầu của bạn', `Yêu cầu ${p.code}: shipper đã nhận và đang đến lấy hàng.`);
+    case 'picked_up':
+      return notify('DELIVERY_PICKED_UP', 'Shipper đã lấy hàng', `Yêu cầu ${p.code}: shipper đã lấy hàng và đang đi giao.`);
+    case 'completed':
+      return notify('DELIVERY_COMPLETED', 'Giao hàng thành công', `Yêu cầu ${p.code} đã giao thành công.`);
+    case 'failed':
+      return notify('DELIVERY_FAILED', 'Giao hàng không thành công', `Yêu cầu ${p.code} giao không thành công. Mở ứng dụng để xem.`);
+    default:
+      return [];
+  }
+}
+
 function composeForCustomer(p: DeliveryChangePayload): Draft[] {
   if (p.orderId === undefined || p.orderId === null) {
-    return p.change === 'cancelled_by_system' && p.source === 'CUSTOMER'
-      ? [delivery(p, 'CUSTOMER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy yêu cầu gọi shipper', `Yêu cầu ${p.code} đã bị hủy vì quá thời gian chờ shipper nhận. Bạn có thể gọi lại.`)]
-      : [];
+    return p.source === 'CUSTOMER' ? composeForRequester(p) : [];
   }
   const orderId = p.orderId;
   const notify = (kind: NotificationKind, title: string, body: string): Draft => ({

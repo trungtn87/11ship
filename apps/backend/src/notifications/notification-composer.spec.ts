@@ -129,7 +129,7 @@ describe('M08 composer — timeout cancellation of a call without an Order (issu
     expect(notifies(composeDeliveryChange(order)).map((d) => d.audience)).toEqual(['DRIVER']);
   });
 
-  it('a CUSTOMER call tells its requester only about the timeout cancellation, never about the other steps', () => {
+  it('a CUSTOMER call does not tell its requester about a cancellation that was not the system timeout', () => {
     const customer = { ...base, shopId: null, source: 'CUSTOMER' as const, orderId: null, change: 'cancelled_by_shop', state: 'cancelled_by_merchant' };
     expect(notifies(composeDeliveryChange(customer)).map((d) => d.audience)).toEqual(['DRIVER']);
   });

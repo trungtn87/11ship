@@ -937,7 +937,7 @@ const GROUP_SQL: Readonly<Record<AdminDeliveryGroup, string>> = {
   waiting_pickup: `d.state IN ('accepted', 'location_confirmed')`,
   delivering: `d.state IN ('picked_up', 'delivering')`,
   stopped: STOPPED_UNHANDLED,
-  custody_open: `(d.state = 'failed' AND ${CUSTODY_OPEN})`,
+  custody_open: `(d.state IN ('failed', 'cancelled_by_merchant') AND ${CUSTODY_OPEN})`,
   attention: `(${STOPPED_UNHANDLED} OR ${CUSTODY_OPEN})`,
 };
 

@@ -3,6 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { DeliveryRepository } from '../../apps/backend/src/orders-delivery/delivery/delivery-repository';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery/delivery-sweeper';
 import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, obtainProof, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
@@ -629,6 +631,8 @@ describe('M07 — delivery flow', () => {
     expect(await wallet(s)).toEqual({ balance: 50_000, held: 0 });
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_incidents WHERE delivery_id = $1::uuid AND status = 'OPEN' AND custody = 'SHIPPER'`, [id])).toBe(1);
     expect(await eventsOf(id, 'delivery.cancelled_after_pickup')).toBe(1);
+    const openCustody = await app.running.app.get(TransactionManager).withTransaction((context) => app.running.app.get(DeliveryRepository).listForAdmin(context, { q: '', state: null, goods: null, basis: 'created', fromMs: null, toMs: null, shop: '', shopId: null, driverIds: null, source: null, group: 'custody_open' }, { limit: 500, offset: 0 }));
+    expect(openCustody.rows.map((row) => row.delivery.deliveryId)).toContain(id);
     expect((await asShipper(s, 'POST', `/driver/deliveries/${id}/complete`, { expected_version: picked.version })).status).toBeGreaterThanOrEqual(400);
     expect((await asShop('POST', `/shop/me/deliveries/${id}/cancel`, { reason: 'Lần hai', expected_version: picked.version + 1 })).status).toBeGreaterThanOrEqual(400);
     const blocked = await asShop('POST', `/shop/me/deliveries/${id}/recall`, {});
