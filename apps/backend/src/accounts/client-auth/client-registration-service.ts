@@ -56,6 +56,7 @@ import {
   NativeAuthProof,
   NativeRequestEvidence,
 } from '../client-device/client-device-proof-service';
+import { ClientLoginLimiter } from './client-login-limiter';
 
 export interface ClientRegisterOutcome {
   readonly binding?: BindingInfo;
@@ -82,6 +83,7 @@ export class ClientRegistrationService {
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     @Inject(CLIENT_AUTH_SETTINGS) private readonly settings: ClientAuthSettings,
+    private readonly limiter: ClientLoginLimiter,
     @Optional() @Inject(ACCOUNT_ORIGIN_POLICY) private readonly originPolicy: AccountOriginPolicy = standardAccountOriginPolicy(),
     @Optional() private readonly systemSettings?: SystemSettingsReader,
     @Optional() private readonly drivers?: DriverRepository,
@@ -182,6 +184,7 @@ export class ClientRegistrationService {
     idempotencyKey: string | readonly string[] | undefined,
     requestId: string,
     evidence?: NativeRequestEvidence,
+    clientIp?: string,
   ): Promise<ClientRegisterOutcome> {
     if (this.settings.phoneVerificationMode === 'DISABLED_TEST' || this.systemSettings === undefined) {
       throw new AppError('AUTH_REGISTRATION_UNAVAILABLE');
@@ -192,6 +195,7 @@ export class ClientRegistrationService {
     if (await this.systemSettings.registrationOtpRequired()) {
       throw new AppError('PHONE_VERIFICATION_REQUIRED');
     }
+    await this.limiter.reserveRegistration(clientIp);
     return this.#registerWithoutProof(SETTING_VARIANT, input, idempotencyKey, requestId, evidence);
   }
 

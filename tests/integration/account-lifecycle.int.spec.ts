@@ -208,6 +208,24 @@ describe('account lifecycle, scopes and system settings', () => {
     await drainQueue();
   });
 
+  describe('registration with OTP switched off', () => {
+    it('limits how many registrations one address may try in an hour', async () => {
+      await resetSettings();
+      await app.pool.query('DELETE FROM app.client_login_limits');
+      expect((await postSettings(sys(), settingsBody(0, false, true))).status).toBe(200);
+      try {
+        const body = registerBody(randomPhone());
+        expect((await registerClient(body)).status).toBe(201);
+        for (let attempt = 1; attempt < 30; attempt += 1) expect(errorCode(await registerClient(body))).not.toBe('LOGIN_RATE_LIMITED');
+        const blocked = await registerClient(registerBody(randomPhone()));
+        expect([blocked.status, errorCode(blocked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+      } finally {
+        await resetSettings();
+        await app.pool.query('DELETE FROM app.client_login_limits');
+      }
+    });
+  });
+
   describe('system settings (SYSTEM only)', () => {
     it('case 1 — SYSTEM flips each OTP switch on its own; the effect is immediate; every change is logged (old, new, actor, time)', async () => {
       const auditBefore = await auditCount('admin.system_setting.update.v1');

@@ -32,6 +32,8 @@ export const LOGIN_IP_FAILURE_RULE: LoginFailureRule = Object.freeze({
 
 export const LOGIN_PLACE_TTL_SECONDS = 120;
 
+export const REGISTRATION_IP_WINDOW_SECONDS = 3_600;
+
 const LOGIN_PLACE_ID_BYTES = 16;
 
 export type LoginAttemptOutcome = 'FAILURE' | 'SUCCESS' | 'ABORTED';
@@ -66,17 +68,26 @@ export class ClientLoginLimiter {
   constructor(private readonly transactions: TransactionManager, @Inject(AUTH_CONFIG) private readonly config: AuthConfig) {}
 
   async reserve(phoneNormalized: string): Promise<void> {
-    const bucket = this.config.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.v1', phoneNormalized]));
+    await this.#count(['11ship.client-login.v1', phoneNormalized], 60);
+  }
+
+  async reserveRegistration(clientIp: string | undefined): Promise<void> {
+    if (clientIp === undefined) return;
+    await this.#count(['11ship.client-registration.ip.v1', clientIp], REGISTRATION_IP_WINDOW_SECONDS);
+  }
+
+  async #count(subject: readonly string[], windowSeconds: number): Promise<void> {
+    const bucket = this.config.otpHmacKey.hmacSha256Hex(JSON.stringify(subject));
     const allowed = await this.transactions.withTransaction(async (context) => {
       const result = await context.query<{ attempts: number }>(
         `INSERT INTO app.client_login_limits AS l (bucket_key, window_started_at, attempts)
          VALUES ($1, clock_timestamp(), 1)
          ON CONFLICT (bucket_key) DO UPDATE SET
-           attempts = CASE WHEN l.window_started_at + interval '1 minute' <= EXCLUDED.window_started_at
+           attempts = CASE WHEN l.window_started_at + make_interval(secs => $2::double precision) <= EXCLUDED.window_started_at
              THEN 1 ELSE LEAST(l.attempts + 1, 31) END,
-           window_started_at = CASE WHEN l.window_started_at + interval '1 minute' <= EXCLUDED.window_started_at
+           window_started_at = CASE WHEN l.window_started_at + make_interval(secs => $2::double precision) <= EXCLUDED.window_started_at
              THEN EXCLUDED.window_started_at ELSE l.window_started_at END
-         RETURNING attempts`, [bucket],
+         RETURNING attempts`, [bucket, windowSeconds],
       );
       return (result.rows[0]?.attempts ?? 31) <= 30;
     });

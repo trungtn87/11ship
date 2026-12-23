@@ -65,7 +65,7 @@ export class ClientAuthController {
   async register(
     @Body() body: unknown,
     @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
-    @Req() request: AuthenticatedRequest,
+    @Req() request: AuthenticatedRequest & OtpIpRequest,
     @Res({ passthrough: true }) response: StatusSettableResponse,
   ) {
     const requestId = request.requestId ?? randomUUID();
@@ -75,7 +75,7 @@ export class ClientAuthController {
       mode === 'DISABLED_TEST'
         ? await this.registration.registerUnverifiedTest(parseClientUnverifiedRegisterBody(body), idempotencyKey, requestId, evidenceOf(request))
         : mode === 'NOT_REQUIRED' && !webWithProof
-          ? await this.registration.registerUnverified(parseClientUnverifiedRegisterBody(body), idempotencyKey, requestId, evidenceOf(request))
+          ? await this.registration.registerUnverified(parseClientUnverifiedRegisterBody(body), idempotencyKey, requestId, evidenceOf(request), this.clientIp.identity(request))
           : await this.registration.register(parseClientRegisterBody(body), idempotencyKey, requestId, evidenceOf(request));
     response.status(outcome.status);
     bindingHeaders(response, 'binding' in outcome ? outcome.binding : undefined);

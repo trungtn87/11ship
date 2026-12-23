@@ -9,6 +9,7 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ClientSessionAuthority } from './client-session-authority';
 import { ClientPasswordService } from './client-password-service';
+import { ClientLoginLimiter } from './client-login-limiter';
 
 function fixture() {
   const context = {} as TransactionContext;
@@ -27,6 +28,7 @@ function fixture() {
     { revokeOthersForUser: async (_: unknown, userId: string, sessionId: string) => { expect(userId).toBe(principal.userId); expect(sessionId).toBe(principal.sessionId); revoked++; return 1; } } as unknown as SessionRepository,
     { append: async (_: unknown, entry: Parameters<AuditWriter['append']>[1]) => { prepareAuditEntry(entry); expect(JSON.stringify(entry)).not.toContain('password-secret'); audited++; } } as unknown as AuditWriter,
     { hash: async (password) => `hash:${password}`, verify: async (hash, password) => { if (concurrentReset) stored = 'hash:reset-password'; return hash === `hash:${password}`; }, verifyAgainstDummy: async () => undefined },
+    { admit: async () => ({}), settle: async () => true } as unknown as ClientLoginLimiter,
   );
   return { service, principal, setApp: (value: string) => { app = value; }, resetDuringVerification: () => { concurrentReset = true; }, counters: () => ({ changed, revoked, audited, stored }) };
 }

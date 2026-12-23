@@ -3,13 +3,14 @@ import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { PASSWORD_HASHER, PasswordHasher } from '../auth/password-hasher';
 import { SessionRepository } from '../auth/session-repository';
-import { UserRepository } from '../auth/user-repository';
+import { UserRepository, UserRow } from '../auth/user-repository';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { IdempotencyExecutor } from '../../platform/idempotency/idempotency-executor';
 import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ClientSessionAuthority } from './client-session-authority';
 import { ClientPasswordInput } from './client-auth-validation';
+import { ClientLoginLimiter } from './client-login-limiter';
 
 @Injectable()
 export class ClientPasswordService {
@@ -21,6 +22,7 @@ export class ClientPasswordService {
     private readonly sessions: SessionRepository,
     private readonly audit: AuditWriter,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
+    private readonly limiter: ClientLoginLimiter,
   ) {}
 
   async change(principal: AuthPrincipal, input: ClientPasswordInput, idempotencyKey: string | readonly string[] | undefined, requestId: string) {
@@ -30,9 +32,24 @@ export class ClientPasswordService {
       if (actor.app !== 'FOOD' && actor.app !== 'SHIP') throw new AppError('ROLE_NOT_AVAILABLE');
       return this.users.findById(context, actor.userId);
     });
-    const matches = before !== undefined && await this.hasher.verify(before.passwordHash, input.currentPassword);
+    const attempt = await this.limiter.admit(principal.userId, undefined);
+    let matches = false;
+    try {
+      matches = before !== undefined && await this.hasher.verify(before.passwordHash, input.currentPassword);
+      const outcome = await this.#apply(principal, input, idempotencyKey, requestId, before, matches);
+      await this.limiter.settle(attempt, matches ? 'SUCCESS' : 'ABORTED');
+      return { data: outcome.payload };
+    } catch (error) {
+      const wrong = !matches && error instanceof AppError && error.code === 'CURRENT_PASSWORD_INVALID';
+      await this.limiter.settle(attempt, wrong ? 'FAILURE' : 'ABORTED');
+      throw error;
+    }
+  }
+
+  async #apply(principal: AuthPrincipal, input: ClientPasswordInput, idempotencyKey: string | readonly string[] | undefined, requestId: string,
+    before: UserRow | undefined, matches: boolean) {
     const passwordHash = matches ? await this.hasher.hash(input.newPassword) : undefined;
-    const outcome = await this.executor.execute({
+    return this.executor.execute({
       scopeType: 'client_password_session', scopeId: principal.sessionId, operationId: 'client.password.change',
       idempotencyKey, logicalRequest: { current_password: input.currentPassword, new_password: input.newPassword },
       replay: { kind: 'sensitive', authorize: async (context) => { await this.authority.lock(context, principal, 'share'); return true; } },
@@ -49,6 +66,5 @@ export class ClientPasswordService {
       await this.audit.append(context, { requestId, actorType: 'USER', actorId: actor.userId, action: 'client.auth.password.change.v1', resourceType: 'user', resourceId: actor.userId, resourceVersion: version, outcome: 'SUCCESS', metadata: { revoked_app_sessions: revoked } });
       return { status: 200, payload: { changed: true }, replayGuard: { user_id: actor.userId, session_id: actor.sessionId } };
     });
-    return { data: outcome.payload };
   }
 }

@@ -1590,6 +1590,21 @@ describe('P5-6a public account deletion', () => {
       expect(await statusOf(c.userId)).toBe('ACTIVE');
     });
 
+    it('still erases an account whose confirmed request could not be processed for half an hour', async () => {
+      const c = await customer();
+      const token = await tokenOf(c.phone);
+      const consent = { accept_forfeit: false, forfeit_vnd: '0' };
+      const code = await app.call('POST', '/account/deletion/code', { bearer: token, body: consent });
+      const verificationId = String(dataOf(code).verification_id);
+      expect(resultOf(await app.call('POST', '/account/deletion/confirm', { bearer: token, body: { verification_id: verificationId, otp: app.provider.lastOtpFor(c.phone.normalized), ...consent } }))).toBe('ERASURE_SCHEDULED');
+      await app.pool.query(
+        "UPDATE app.account_deletion_requests SET created_at = created_at - interval '30 minutes', expires_at = expires_at - interval '30 minutes' WHERE verification_id = $1::uuid",
+        [verificationId],
+      );
+      expect(await sweeper().sweep()).toMatchObject({ finalized: 1, failed: 0 });
+      expect(await anonymized(c.userId)).toBe(true);
+    });
+
     it('blocks recovery while erasure is pending, then allows a fresh code after expiry without replaying the old code', async () => {
       const c = await customer();
       const token = await tokenOf(c.phone);
