@@ -220,6 +220,10 @@
     "1800576000000_client-device-proof-cleanup": {
       "sha256": "d430e772da5791f91648359d1cdbaa1aa5ad4a7488121f1c2e9bb7e95416d795",
       "review": "2026-12-23, cleanup of expired device challenges and request nonces (database and security area, pending Codex review). Up only ADDS the SECURITY DEFINER function app.purge_expired_client_device_proofs(integer), revokes it from PUBLIC and grants EXECUTE to ship11_app when that role exists. The function deletes, in batches of at most 5000 per table, only rows of client_device_challenges and client_device_request_nonces whose expiry is more than one hour past. No table, column, constraint, trigger or existing function changes, and the runtime role still has no DELETE on the two device proof tables. The previous backend keeps working after Up because it never calls the function. The new backend needs the schema first, otherwise it only logs a janitor failure. Runtime grants must be re-applied after Up (ops/selfhosted/03-runtime-function-grants.sql). Down drops the function and loses no data; rows already purged were expired and unusable. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800662400000_zalo-ordering-setting-key": {
+      "sha256": "56d6ccae17c389202ac7b2ce83b63d0bded03e056ec2928cea8faff91248d3ac",
+      "review": "2026-12-24, switch for ordering through the Zalo Mini App (database and security area, pending Codex review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept zalo_ordering_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any zalo_ordering_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

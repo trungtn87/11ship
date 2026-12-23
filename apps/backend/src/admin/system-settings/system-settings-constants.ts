@@ -5,12 +5,14 @@ export const OTP_PASSWORD_RESET_ENABLED = 'otp_password_reset_enabled';
 export const RANKING_ENABLED = 'ranking_enabled';
 export const REMEMBER_PHONE_ENABLED = 'remember_phone_enabled';
 export const MENU_MODERATION_ENABLED = 'menu_moderation_enabled';
+export const ZALO_ORDERING_ENABLED = 'zalo_ordering_enabled';
 
 export const PHONE_VERIFICATION_KEYS = [OTP_REGISTRATION_ENABLED, OTP_PASSWORD_RESET_ENABLED] as const;
 export const RANKING_KEYS = [RANKING_ENABLED] as const;
 export const REMEMBER_PHONE_KEYS = [REMEMBER_PHONE_ENABLED] as const;
 export const MENU_MODERATION_KEYS = [MENU_MODERATION_ENABLED] as const;
-export type SystemSettingKey = (typeof PHONE_VERIFICATION_KEYS)[number] | (typeof RANKING_KEYS)[number] | (typeof REMEMBER_PHONE_KEYS)[number] | (typeof MENU_MODERATION_KEYS)[number];
+export const ZALO_ORDERING_KEYS = [ZALO_ORDERING_ENABLED] as const;
+export type SystemSettingKey = (typeof PHONE_VERIFICATION_KEYS)[number] | (typeof RANKING_KEYS)[number] | (typeof REMEMBER_PHONE_KEYS)[number] | (typeof MENU_MODERATION_KEYS)[number] | (typeof ZALO_ORDERING_KEYS)[number];
 
 export const SYSTEM_SETTING_DEFAULTS: Readonly<Record<SystemSettingKey, boolean>> = Object.freeze({
   [OTP_REGISTRATION_ENABLED]: true,
@@ -18,6 +20,7 @@ export const SYSTEM_SETTING_DEFAULTS: Readonly<Record<SystemSettingKey, boolean>
   [RANKING_ENABLED]: false,
   [REMEMBER_PHONE_ENABLED]: false,
   [MENU_MODERATION_ENABLED]: false,
+  [ZALO_ORDERING_ENABLED]: false,
 });
 
 export const SYSTEM_SETTING_AUDIT_ACTION = 'admin.system_setting.update.v1';
@@ -31,3 +34,5 @@ export const REMEMBER_PHONE_SETTINGS_GROUP = 'remember_phone';
 export const REMEMBER_PHONE_SETTING_ACTION = 'admin.remember_phone_setting.update.v1';
 export const MENU_MODERATION_SETTINGS_GROUP = 'menu_moderation';
 export const MENU_MODERATION_SETTING_ACTION = 'admin.menu_moderation_setting.update.v1';
+export const ZALO_ORDERING_SETTINGS_GROUP = 'zalo_ordering';
+export const ZALO_ORDERING_SETTING_ACTION = 'admin.zalo_ordering_setting.update.v1';

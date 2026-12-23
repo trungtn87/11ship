@@ -64,3 +64,26 @@ describe('Cấu hình tập trung: công tắc ghi nhớ SĐT', () => {
     expect(describeChange({ at: '2026-12-17T01:00:00.000Z', group: 'remember_phone', action: 'a', actorName: 'S', metadata: { setting_key: 'remember_phone_enabled', old_value: false, new_value: true } })).toBe('Ghi nhớ số điện thoại đăng nhập: tắt → bật');
   });
 });
+
+describe('Cấu hình tập trung: công tắc đặt hàng Zalo', () => {
+  it('lists the group after menu moderation and validates the switch', () => {
+    expect(GROUP_ORDER.indexOf('zalo_ordering')).toBe(GROUP_ORDER.indexOf('menu_moderation') + 1);
+    expect(CONFIG_FIELDS.ZALO_ORDERING).toEqual([{ key: 'zalo_ordering_enabled', label: 'Đặt hàng qua Zalo Mini App', type: 'boolean' }]);
+    expect(validateConfig('ZALO_ORDERING', { zalo_ordering_enabled: false })).toBeUndefined();
+    expect(validateConfig('ZALO_ORDERING', {})).toContain('chọn bật hoặc tắt');
+  });
+
+  it('saves to the zalo-ordering setting with the version and the reason', async () => {
+    const sent: TransportRequest[] = [];
+    const transport: Transport = (request) => {
+      sent.push(request);
+      return Promise.resolve({ status: 200, header: () => null, json: () => Promise.resolve({ data: {} }) });
+    };
+    await new AdminConfigApi(transport).save('csrf', { kind: 'ZALO_ORDERING', version: 1, values: { zalo_ordering_enabled: true }, reason: 'Mở', key: 'k3' });
+    expect(sent).toEqual([{ method: 'POST', path: '/admin/system-settings/zalo-ordering', body: { expected_version: 1, zalo_ordering_enabled: true, reason: 'Mở' }, csrf: 'csrf', idempotencyKey: 'k3' }]);
+  });
+
+  it('describes a change in words', () => {
+    expect(describeChange({ at: '2026-12-23T01:00:00.000Z', group: 'zalo_ordering', action: 'a', actorName: 'S', metadata: { setting_key: 'zalo_ordering_enabled', old_value: false, new_value: true } })).toBe('Đặt hàng qua Zalo Mini App: tắt → bật');
+  });
+});
