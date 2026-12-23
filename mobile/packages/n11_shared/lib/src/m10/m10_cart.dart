@@ -221,6 +221,22 @@ class CartController extends ChangeNotifier {
     _notify();
   }
 
+  bool holds(CheckoutDraft draft) =>
+      draft.shopId == _shopId &&
+      draft.lines.length == _lines.length &&
+      draft.lines.every((DraftLine sent) => _lines.any((DraftLine l) =>
+          l.itemId == sent.itemId &&
+          l.note == sent.note &&
+          l.quantity == sent.quantity));
+
+  void settleSent(CheckoutDraft draft) {
+    if (holds(draft)) {
+      sent();
+    } else if (!isEmpty) {
+      unawaited(_save());
+    }
+  }
+
   Future<void> _save() async {
     _mutationEpoch++;
     _generation++;
@@ -340,5 +356,36 @@ class OrderRuntime {
 
   static OrderRuntime? current;
 
-  PendingCheckout? pendingCheckout;
+  final List<PendingCheckout> pendingCheckouts = <PendingCheckout>[];
+
+  List<PendingCheckout> pendingOf(int? sessionEpoch) => pendingCheckouts
+      .where((PendingCheckout p) => p.sessionEpoch == sessionEpoch)
+      .toList();
+
+  bool isPending(String clientRef) =>
+      pendingCheckouts.any((PendingCheckout p) => p.clientRef == clientRef);
+
+  void keepPending(PendingCheckout pending) {
+    forgetPending(pending.clientRef);
+    pendingCheckouts.add(pending);
+  }
+
+  void forgetPending(String clientRef) => pendingCheckouts
+      .removeWhere((PendingCheckout p) => p.clientRef == clientRef);
+
+  Future<bool> settleArrived(int? sessionEpoch) async {
+    bool arrived = false;
+    for (final PendingCheckout pending in pendingOf(sessionEpoch)) {
+      try {
+        if (await customer.lookup(pending.clientRef) == null) continue;
+      } on M07Failure catch (_) {
+        continue;
+      }
+      if (!isPending(pending.clientRef)) continue;
+      forgetPending(pending.clientRef);
+      if (cart.holds(pending.draft)) cart.sent();
+      arrived = true;
+    }
+    return arrived;
+  }
 }

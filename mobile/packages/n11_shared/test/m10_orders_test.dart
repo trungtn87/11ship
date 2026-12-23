@@ -1904,7 +1904,7 @@ void main() {
 
       expect(key('order-sent'), findsNothing);
       expect(runtime.cart.count, 2);
-      expect(runtime.pendingCheckout, isNull);
+      expect(runtime.pendingCheckouts, isEmpty);
       expect(store.orderCount, 1);
       await unmount(tester);
     });
@@ -1914,7 +1914,7 @@ void main() {
       source.refuseNext = 'IDEMPOTENCY_BUSY';
       await tap(tester, key('checkout-send'));
       await unmount(tester);
-      expect(runtime.pendingCheckout, isNotNull);
+      expect(runtime.pendingCheckouts, isNotEmpty);
 
       await open();
       await tap(tester, key('checkout-send'));
@@ -1939,6 +1939,89 @@ void main() {
       expect(tester.widget<N11Button>(key('checkout-send')).onPressed, isNotNull);
       await tap(tester, key('checkout-send'));
       expect(key('order-sent'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('a server fault on the first send keeps the reference for the next one', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore _, _RecordedSends source, Future<void> Function() open) = await resumable(tester);
+      source.refuseNext = 'INTERNAL_ERROR';
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      expect(runtime.pendingCheckouts, isNotEmpty);
+
+      await open();
+      await tap(tester, key('checkout-send'));
+
+      expect(source.sends[1].$1, source.sends[0].$1);
+      await unmount(tester);
+    });
+
+    testWidgets('a refusal on a resend keeps the reference while the first send may still arrive', (WidgetTester tester) async {
+      final (OrderRuntime _, SampleOrderStore store, _RecordedSends source, Future<void> Function() _) = await resumable(tester);
+      store.failNextPlaceOffline = true;
+      await tap(tester, key('checkout-send'));
+      source.refuseNext = 'ORDER_QUOTE_CHANGED';
+      await tap(tester, key('checkout-resend'));
+      await settle(tester);
+      await tap(tester, key('checkout-send'));
+
+      expect(source.sends[2].$1, source.sends[0].$1);
+      await unmount(tester);
+    });
+
+    testWidgets('an order that arrived and emptied the cart is reported from the cart screen', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
+      store.dropNextPlaceAnswer = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+
+      await mount(tester, CartScreen(runtime: runtime));
+      await settle(tester);
+
+      expect(find.text('Đơn gửi trước đó đã tới quán. Xem trong mục Đơn hàng.'), findsOneWidget);
+      expect(runtime.pendingCheckouts, isEmpty);
+      expect(runtime.cart.isEmpty, isTrue);
+      await unmount(tester);
+    });
+
+    testWidgets('a late success does not clear a cart the customer changed while it was on the way', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends _, Future<void> Function() _) = await resumable(tester);
+      final Completer<void> arrival = Completer<void>();
+      store.pendingPlaceCompleter = arrival;
+      await tester.ensureVisible(key('checkout-send'));
+      await tester.tap(key('checkout-send'));
+      await tester.pump();
+      await unmount(tester);
+      await runtime.cart.add(shopId: kSampleShopId, shopName: 'Quán Phở', itemId: tea.id, name: tea.name, priceVnd: 5000);
+
+      arrival.complete();
+      await settle(tester);
+
+      expect(store.orderCount, 1);
+      expect(runtime.cart.count, 2);
+      expect(runtime.pendingCheckouts, isEmpty);
+    });
+
+    testWidgets('two sends with an unknown outcome each keep their own reference', (WidgetTester tester) async {
+      final (OrderRuntime runtime, SampleOrderStore store, _RecordedSends source, Future<void> Function() open) = await resumable(tester);
+      store.failNextPlaceOffline = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      await runtime.cart.add(shopId: kSampleShopId, shopName: 'Quán Phở', itemId: tea.id, name: tea.name, priceVnd: 5000);
+
+      store.failNextLookupOffline = true;
+      await open();
+      store.failNextPlaceOffline = true;
+      await tap(tester, key('checkout-send'));
+      await unmount(tester);
+      await runtime.cart.setQuantity(runtime.cart.lines.firstWhere((DraftLine l) => l.itemId == tea.id), 0);
+
+      store.failNextLookupOffline = true;
+      await open();
+      await tap(tester, key('checkout-resend'));
+
+      expect(source.sends[1].$1, isNot(source.sends[0].$1));
+      expect(source.sends[2].$1, source.sends[0].$1);
       await unmount(tester);
     });
 
