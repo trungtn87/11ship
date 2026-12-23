@@ -105,12 +105,20 @@ export class AddressChangeService {
   async #lockActiveDelivery(context: TransactionContext, orderId: string): Promise<void> {
     const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
     if (peeked !== undefined) {
-      const assignment = await this.deliveries.findActiveAssignment(context, peeked.deliveryId);
-      if (assignment !== undefined) {
-        await this.drivers.shareById(context, assignment.driverId);
-      }
-      await this.deliveries.lockById(context, peeked.deliveryId);
+      await this.#lockInPickupOrder(context, peeked.deliveryId);
     }
+  }
+
+  async #lockInPickupOrder(context: TransactionContext, deliveryId: string): Promise<DeliveryRow | undefined> {
+    const seen = await this.deliveries.findActiveAssignment(context, deliveryId);
+    if (seen !== undefined) {
+      await this.drivers.shareById(context, seen.driverId);
+    }
+    const delivery = await this.deliveries.lockById(context, deliveryId);
+    if (delivery !== undefined && (await this.deliveries.findActiveAssignment(context, deliveryId))?.driverId !== seen?.driverId) {
+      throw new AppError('DELIVERY_STATE_CONFLICT');
+    }
+    return delivery;
   }
 
   async requestOrderChange(
@@ -628,7 +636,7 @@ export class AddressChangeService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
-        const delivery = await this.deliveries.lockById(context, deliveryId);
+        const delivery = await this.#lockInPickupOrder(context, deliveryId);
         if (delivery === undefined || delivery.requestedBy !== principal.userId) {
           throw new AppError('DELIVERY_NOT_FOUND');
         }

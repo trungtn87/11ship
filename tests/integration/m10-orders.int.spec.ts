@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { DeliveryRepository } from '../../apps/backend/src/orders-delivery/delivery/delivery-repository';
 import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery/delivery-sweeper';
 import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { NotificationRuntime } from '../../apps/backend/src/notifications/notification-runtime';
@@ -376,6 +377,27 @@ describe('M10 — food orders', () => {
       blocker.release();
     }
     expect((await asked).status).toBe(200);
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
+  });
+
+  it('a new address request is refused when the assigned Shipper appeared or changed after the first read, so its row was never taken in pickup order', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const s = await shipper();
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    ok(await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}));
+    const version = (await customerView(c, orderId)).version;
+    const read = jest.spyOn(app.running.app.get(DeliveryRepository), 'findActiveAssignment').mockResolvedValueOnce(undefined);
+    try {
+      expect(refused(await asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      }))).toEqual({ status: 409, code: 'DELIVERY_STATE_CONFLICT' });
+    } finally {
+      read.mockRestore();
+    }
     ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
   });
 
