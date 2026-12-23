@@ -630,7 +630,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('call confirm box: no proposed fee says the fee is agreed with the driver', (WidgetTester tester) async {
+    testWidgets('call confirm box: with both pins and no proposed fee it says the fee comes from the price list', (WidgetTester tester) async {
       final AddressBookController book = AddressBookController(api: _StaticCallAddressApi(const <DeliveryAddress>[_pinnedPickup, _pinnedDropoff]));
       addTearDown(book.dispose);
       await book.load();
@@ -655,7 +655,8 @@ void main() {
       await tester.enterText(key('m07-c-goods'), 'Hộp quà');
       await tap(tester, key('m07-c-submit'));
       expect(find.text('Xác nhận gọi shipper?'), findsOneWidget);
-      expect(find.text('Cước ship: thỏa thuận với tài xế'), findsOneWidget);
+      expect(find.text('Cước ship: tính theo bảng giá, hiện sau khi tạo chuyến'), findsOneWidget);
+      expect(find.textContaining('thỏa thuận'), findsNothing);
       expect(find.textContaining('Bạn đề xuất cước ship'), findsNothing);
       await unmount(tester);
     });

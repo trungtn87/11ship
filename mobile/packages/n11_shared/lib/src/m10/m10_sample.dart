@@ -97,6 +97,8 @@ class SampleOrderStore {
 
   bool failNextLookupOffline = false;
 
+  Completer<void>? pendingLookupCompleter;
+
   bool dropNextPlaceAnswer = false;
 
   bool feeNeedsProposal = false;
@@ -428,6 +430,7 @@ class SampleCustomerOrders extends CustomerOrderSource {
 
   @override
   Future<OrderView?> lookup(String clientRef) async {
+    await store.pendingLookupCompleter?.future;
     if (store.failNextLookupOffline) {
       store.failNextLookupOffline = false;
       throw const M07Failure(M07FailureKind.offline);

@@ -20,6 +20,8 @@ class CartController extends ChangeNotifier {
 
   final Future<bool> Function(String shopId)? isOwnShop;
 
+  bool Function()? keepsLinesOverEmpty;
+
   Future<bool> ownsShop(String shopId) async => await isOwnShop?.call(shopId) ?? false;
 
   late final AvailabilityRefresh freshness = AvailabilityRefresh(refresh: load, invalidate: () {
@@ -95,10 +97,12 @@ class CartController extends ChangeNotifier {
     _reading = true;
     final int epoch = _mutationEpoch;
     bool applied = false;
+    bool restore = false;
     try {
       final CartView? view = await source.cart();
       if (_disposed || epoch != _mutationEpoch) return false;
-      _apply(view);
+      restore = view == null && !isEmpty && (keepsLinesOverEmpty?.call() ?? false);
+      if (!restore) _apply(view);
       _loaded = true;
       _failure = null;
       _dirty = false;
@@ -112,6 +116,7 @@ class CartController extends ChangeNotifier {
       _inFlight = null;
       done.complete();
     }
+    if (restore) unawaited(_save());
     _notify();
     return applied;
   }
@@ -197,6 +202,7 @@ class CartController extends ChangeNotifier {
   }
 
   Future<void> clear() async {
+    _arrived = null;
     _lines = <DraftLine>[];
     _shopId = null;
     _shopName = '';
@@ -221,6 +227,33 @@ class CartController extends ChangeNotifier {
     _notify();
   }
 
+  bool holds(CheckoutDraft draft) => _sameOrder(draft, _shopId, _lines);
+
+  bool _sameOrder(CheckoutDraft draft, String? shopId, List<DraftLine> lines) =>
+      draft.shopId == shopId &&
+      draft.lines.length == lines.length &&
+      draft.lines.every((DraftLine sent) => lines.any((DraftLine l) =>
+          l.itemId == sent.itemId &&
+          l.note == sent.note &&
+          l.quantity == sent.quantity));
+
+  CheckoutDraft? _arrived;
+
+  Future<bool> _serverHolds(CheckoutDraft draft) async {
+    final CartView? server = await source.cart();
+    return server != null && _sameOrder(draft, server.shopId, <DraftLine>[for (final CartLine l in server.lines) DraftLine(itemId: l.itemId, name: l.name, quantity: l.quantity, priceVnd: l.priceVnd ?? 0, note: l.note)]);
+  }
+
+  void settleSent(CheckoutDraft draft) {
+    if (holds(draft)) {
+      sent();
+      _arrived = draft;
+      unawaited(_save());
+    } else if (!isEmpty) {
+      unawaited(_save());
+    }
+  }
+
   Future<void> _save() async {
     _mutationEpoch++;
     _generation++;
@@ -233,11 +266,15 @@ class CartController extends ChangeNotifier {
     try {
       while (_dirty && !_disposed) {
         _dirty = false;
+        final int epoch = _mutationEpoch;
         final String? shop = _shopId;
         try {
           if (_lines.isEmpty || shop == null) {
-            await source.clearCart();
+            final CheckoutDraft? arrived = _arrived;
+            if (arrived == null || await _serverHolds(arrived)) await source.clearCart();
+            _arrived = null;
           } else {
+            _arrived = null;
             final CartView? saved = await source.saveCart(shopId: shop, lines: _lines, note: _note);
             if (_shopId == shop) {
               _feeEstimateVnd = saved?.feeEstimateVnd;
@@ -246,7 +283,18 @@ class CartController extends ChangeNotifier {
           }
           _failure = null;
         } on M07Failure catch (failure) {
-          _failure = failure;
+          M07Failure shown = failure;
+          if (failure.code == 'ORDER_CART_CHANGED' || failure.code == 'ORDER_SHOP_NOT_OPEN') {
+            try {
+              final CartView? server = await source.cart();
+              if (_disposed || epoch != _mutationEpoch) continue;
+              _reconcileRefusal(server, failure);
+              break;
+            } on M07Failure catch (unread) {
+              shown = unread;
+            }
+          }
+          _failure = shown;
           _availabilityStale = true;
           freshness.failed();
           _dirty = true;
@@ -256,6 +304,27 @@ class CartController extends ChangeNotifier {
     } finally {
       _syncing = false;
       _notify();
+    }
+  }
+
+  void _reconcileRefusal(CartView? server, M07Failure refusal) {
+    final Set<String> gone = <String>{
+      for (final CartLine l in server?.lines ?? const <CartLine>[])
+        if (!l.available) l.itemId,
+    };
+    final Set<String> flagged = <String>{
+      for (final DraftLine l in _lines)
+        if (gone.contains(l.itemId)) _key(l.itemId, l.note),
+    };
+    if (flagged.isNotEmpty) {
+      _unavailable.addAll(flagged);
+      _availability(server);
+      _failure = null;
+      _dirty = true;
+    } else {
+      _apply(server);
+      _failure = refusal;
+      _dirty = false;
     }
   }
 
@@ -273,8 +342,20 @@ class CartController extends ChangeNotifier {
   }
 }
 
+class PendingCheckout {
+  const PendingCheckout({required this.draft, required this.preview, required this.clientRef, required this.key, required this.sessionEpoch});
+
+  final CheckoutDraft draft;
+  final CheckoutPreview preview;
+  final String clientRef;
+  final String key;
+  final int? sessionEpoch;
+}
+
 class OrderRuntime {
-  OrderRuntime({required this.customer, required this.shop, required this.cart, this.mapBuilder, this.pinPicker, this.canOrder = _always, this.addresses, this.session, this.location, this.feedback, this.picker});
+  OrderRuntime({required this.customer, required this.shop, required this.cart, this.mapBuilder, this.pinPicker, this.canOrder = _always, this.addresses, this.session, this.location, this.feedback, this.picker}) {
+    cart.keepsLinesOverEmpty = () => pendingOf(session?.sessionEpoch).any((PendingCheckout p) => p.draft.shopId == cart.shopId && !cart.holds(p.draft));
+  }
 
   final AddressBookController? addresses;
   final SessionController? session;
@@ -296,4 +377,38 @@ class OrderRuntime {
   final M07PinPickerBuilder? pinPicker;
 
   static OrderRuntime? current;
+
+  final List<PendingCheckout> pendingCheckouts = <PendingCheckout>[];
+
+  final Set<int?> unseenArrivals = <int?>{};
+
+  List<PendingCheckout> pendingOf(int? sessionEpoch) => pendingCheckouts
+      .where((PendingCheckout p) => p.sessionEpoch == sessionEpoch)
+      .toList();
+
+  bool isPending(String clientRef) =>
+      pendingCheckouts.any((PendingCheckout p) => p.clientRef == clientRef);
+
+  void keepPending(PendingCheckout pending) {
+    forgetPending(pending.clientRef);
+    pendingCheckouts.add(pending);
+  }
+
+  void forgetPending(String clientRef) => pendingCheckouts
+      .removeWhere((PendingCheckout p) => p.clientRef == clientRef);
+
+  Future<bool> settleArrived(int? sessionEpoch) async {
+    for (final PendingCheckout pending in pendingOf(sessionEpoch)) {
+      try {
+        if (await customer.lookup(pending.clientRef) == null) continue;
+      } on M07Failure catch (_) {
+        continue;
+      }
+      if (!isPending(pending.clientRef)) continue;
+      forgetPending(pending.clientRef);
+      cart.settleSent(pending.draft);
+      unseenArrivals.add(sessionEpoch);
+    }
+    return unseenArrivals.contains(sessionEpoch);
+  }
 }
