@@ -125,7 +125,8 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
     if (_proposedFee != null) {
       return '${m07Vnd(cod + _proposedFee!)} (${m07Vnd(cod)} COD + ${m07Vnd(_proposedFee!)} ship)';
     }
-    return cod > 0 ? '${m07Vnd(cod)} COD + Cước ship thỏa thuận' : 'Cước ship thỏa thuận';
+    final String feeText = _hasGps ? 'Cước ship theo bảng giá' : 'Cước ship bạn đề xuất';
+    return cod > 0 ? '${m07Vnd(cod)} COD + $feeText' : feeText;
   }
 
   Future<void> _editPoint({required bool pickup}) async {
@@ -397,7 +398,7 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
           Text(
             _proposedFee != null && _proposedFee! > 0
                 ? 'Bạn đề xuất cước ship: ${m07Vnd(_proposedFee!)} (tài xế có thể đồng ý hoặc đề xuất mức khác)'
-                : 'Cước ship: thỏa thuận với tài xế',
+                : 'Cước ship: tính theo bảng giá, hiện sau khi tạo chuyến',
           ),
           const SizedBox(height: 8),
           Text('Tổng người nhận trả: $_recipientTotalSummary', style: N11Text.bodyStrong),

@@ -640,8 +640,9 @@ class _CartScreenState extends State<CartScreen> {
                 key: const Key('cart-unsaved'),
                 kind: BannerKind.warn,
                 title: 'Chưa lưu được giỏ',
-                text:
-                    'Giỏ trên máy có thể mới hơn giỏ trên máy chủ. Sẽ lưu lại khi có mạng.',
+                text: cart.failure?.code == 'ORDER_CART_CHANGED'
+                    ? 'Món vừa thêm không còn bán nên đã được bỏ khỏi giỏ.'
+                    : 'Giỏ trên máy có thể mới hơn giỏ trên máy chủ. Sẽ lưu lại khi có mạng.',
                 icon: Icons.cloud_off_outlined,
               ),
             if (_ownShop == true)
@@ -806,6 +807,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   CheckoutDraft? _sendingDraft;
   CheckoutPreview? _sendingPreview;
   bool _lookingUp = false;
+  PendingCheckout? _resumed;
 
   bool get _locked =>
       _attempt == _Attempt.sending ||
@@ -832,7 +834,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _phone.text = '0${book.contactPhone.replaceFirst('+84', '')}';
       _deliveryNote.text = book.deliveryNote ?? '';
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_check()));
+    final PendingCheckout? pending = widget.runtime.pendingCheckout;
+    if (pending != null &&
+        pending.sessionEpoch == widget.runtime.session?.sessionEpoch) {
+      _resumed = pending;
+      _attempt = _Attempt.unknown;
+      _sendingDraft = pending.draft;
+      _sendingPreview = pending.preview;
+      _clientRef = pending.clientRef;
+      _key = pending.key;
+    }
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_resumed == null ? _check() : _lookup()));
   }
 
   @override
@@ -1115,15 +1128,28 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _failure = null;
     });
     final CartController submittedCart = cart;
+    final OrderRuntime runtime = widget.runtime;
+    final PendingCheckout pending = PendingCheckout(
+      draft: draftToSend,
+      preview: previewToSend,
+      clientRef: _clientRef,
+      key: _key,
+      sessionEpoch: runtime.session?.sessionEpoch,
+    );
+    runtime.pendingCheckout = pending;
     try {
       final OrderView order = await source.place(
         draftToSend,
         preview: previewToSend,
-        clientRef: _clientRef,
-        key: _key,
+        clientRef: pending.clientRef,
+        key: pending.key,
       );
+      _forgetPending(runtime, pending.clientRef);
       _done(order, submittedCart);
     } on M07Failure catch (failure) {
+      if (failure.kind != M07FailureKind.offline) {
+        _forgetPending(runtime, pending.clientRef);
+      }
       if (!mounted) {
         return;
       }
@@ -1143,6 +1169,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _changed = quoteChanged;
           if (quoteChanged) _previewFresh = false;
         });
+        if (_preview == null && !quoteChanged) unawaited(_check());
         if (failure.code == 'ORDER_SHOP_NOT_OPEN') {
           await _freshness.reload();
           if (!mounted) return;
@@ -1163,16 +1190,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       final OrderView? found = await source.lookup(_clientRef);
       if (found != null) {
+        _forgetPending(widget.runtime, _clientRef);
         _done(found, submittedCart);
       } else if (mounted) {
         _sendingDraft = null;
         _sendingPreview = null;
+        _releaseResumed();
         setState(() {
           _attempt = _Attempt.none;
           _lookingUp = false;
           _failure = null;
         });
         m02Toast(context, 'Đơn chưa được gửi. Bạn có thể gửi lại.');
+        if (_preview == null) unawaited(_check());
       }
     } catch (failure) {
       if (mounted) {
@@ -1186,6 +1216,28 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
     }
   }
+
+  void _forgetPending(OrderRuntime runtime, String clientRef) {
+    if (runtime.pendingCheckout?.clientRef == clientRef) {
+      runtime.pendingCheckout = null;
+    }
+  }
+
+  void _releaseResumed() {
+    final PendingCheckout? resumed = _resumed;
+    if (resumed == null) return;
+    _resumed = null;
+    _key = newIdempotencyKey();
+    if (!_sameGoods(resumed.draft)) _clientRef = newIdempotencyKey();
+  }
+
+  bool _sameGoods(CheckoutDraft draft) =>
+      draft.shopId == cart.shopId &&
+      draft.lines.length == cart.lines.length &&
+      draft.lines.every((DraftLine sent) => cart.lines.any((DraftLine l) =>
+          l.itemId == sent.itemId &&
+          l.note == sent.note &&
+          l.quantity == sent.quantity));
 
   void _chooseNoTip() {
     if (_locked) return;

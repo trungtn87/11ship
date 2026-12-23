@@ -293,6 +293,41 @@ void main() {
       );
     });
 
+    test('a refused save flags the dish the shop stopped selling, and removing it saves the rest', () async {
+      final SampleOrderStore store = SampleOrderStore();
+      final _RefusesGone source = _RefusesGone(store);
+      final CartController cart = CartController(source: source);
+      await cart.add(shopId: kSampleShopId, shopName: 'Quán', itemId: tea.id, name: tea.name, priceVnd: 5000);
+      source.gone.add(tea.id);
+      store.removeDish(tea.id);
+
+      await cart.add(shopId: kSampleShopId, shopName: 'Quán', itemId: pho.id, name: pho.name, priceVnd: 45000);
+
+      expect(cart.hasUnavailable, isTrue);
+      expect(cart.isUnavailable(cart.lines.firstWhere((DraftLine l) => l.itemId == tea.id)), isTrue);
+      expect(cart.failure, isNull);
+
+      await cart.setQuantity(cart.lines.firstWhere((DraftLine l) => l.itemId == tea.id), 0);
+
+      expect(cart.unsaved, isFalse);
+      expect(cart.hasUnavailable, isFalse);
+      expect((await source.cart())!.lines.map((CartLine l) => l.itemId), <String>[pho.id]);
+    });
+
+    test('a refused new dish goes back to the saved cart and reports the refusal', () async {
+      final SampleOrderStore store = SampleOrderStore();
+      final _RefusesGone source = _RefusesGone(store);
+      final CartController cart = CartController(source: source);
+      await cart.add(shopId: kSampleShopId, shopName: 'Quán', itemId: tea.id, name: tea.name, priceVnd: 5000);
+      source.gone.add(pho.id);
+
+      await cart.add(shopId: kSampleShopId, shopName: 'Quán', itemId: pho.id, name: pho.name, priceVnd: 45000);
+
+      expect(cart.lines.map((DraftLine l) => l.itemId), <String>[tea.id]);
+      expect(cart.unsaved, isFalse);
+      expect(cart.failure?.code, 'ORDER_CART_CHANGED');
+    });
+
     testWidgets(
       'the + on a dish of another shop asks first; "Giữ giỏ cũ" changes nothing',
       (WidgetTester tester) async {
@@ -1730,6 +1765,127 @@ void main() {
     );
 
     testWidgets(
+      'leaving the screen after a lost answer and coming back finds the Order instead of sending a second one',
+      (WidgetTester tester) async {
+        final (OrderRuntime runtime, SampleOrderStore store) =
+            await readyCart();
+        await mount(tester, CheckoutScreen(runtime: runtime));
+        await fill(tester);
+        store.dropNextPlaceAnswer = true;
+        await tap(tester, key('checkout-send'));
+        expect(store.orderCount, 1);
+        await unmount(tester);
+
+        await mount(tester, CheckoutScreen(runtime: runtime));
+        await settle(tester);
+
+        expect(key('order-sent'), findsOneWidget);
+        expect(store.orderCount, 1);
+        expect(runtime.cart.isEmpty, isTrue);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'coming back after a send that never arrived sends again with the same order reference',
+      (WidgetTester tester) async {
+        final SampleOrderStore store = SampleOrderStore();
+        final _RecordedSends source = _RecordedSends(store);
+        final OrderRuntime runtime = OrderRuntime(
+          customer: source,
+          shop: SampleShopOrders(store),
+          cart: CartController(source: source),
+        );
+        await runtime.cart.add(shopId: kSampleShopId, shopName: 'Quán Phở', itemId: pho.id, name: pho.name, priceVnd: 45000);
+        final AddressBookController book = AddressBookController(
+          api: _StaticAddressApi(const <DeliveryAddress>[
+            DeliveryAddress(
+              id: 'home',
+              label: AddressLabel.home,
+              recipientName: 'Nguyễn An',
+              contactPhone: '+84912345678',
+              addressText: '12 Phố Huế',
+              deliveryNote: null,
+              latitude: 21,
+              longitude: 105.82,
+              isDeliveryDefault: true,
+              version: 1,
+            ),
+          ]),
+        );
+        addTearDown(book.dispose);
+        await book.load();
+        await mount(tester, CheckoutScreen(runtime: runtime, addresses: book));
+        await settle(tester);
+        store.failNextPlaceOffline = true;
+        await tap(tester, key('checkout-send'));
+        expect(key('checkout-unknown'), findsOneWidget);
+        await unmount(tester);
+
+        await mount(tester, CheckoutScreen(runtime: runtime, addresses: book));
+        await settle(tester);
+        expect(key('checkout-unknown'), findsNothing);
+        await tap(tester, key('checkout-send'));
+
+        expect(key('order-sent'), findsOneWidget);
+        expect(store.orderCount, 1);
+        expect(source.sends, hasLength(2));
+        expect(source.sends[1].$1, source.sends[0].$1);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'a refused resend after coming back still lets the customer send again',
+      (WidgetTester tester) async {
+        final SampleOrderStore store = SampleOrderStore();
+        final _RecordedSends source = _RecordedSends(store);
+        final OrderRuntime runtime = OrderRuntime(
+          customer: source,
+          shop: SampleShopOrders(store),
+          cart: CartController(source: source),
+        );
+        await runtime.cart.add(shopId: kSampleShopId, shopName: 'Quán Phở', itemId: pho.id, name: pho.name, priceVnd: 45000);
+        final AddressBookController book = AddressBookController(
+          api: _StaticAddressApi(const <DeliveryAddress>[
+            DeliveryAddress(
+              id: 'home',
+              label: AddressLabel.home,
+              recipientName: 'Nguyễn An',
+              contactPhone: '+84912345678',
+              addressText: '12 Phố Huế',
+              deliveryNote: null,
+              latitude: 21,
+              longitude: 105.82,
+              isDeliveryDefault: true,
+              version: 1,
+            ),
+          ]),
+        );
+        addTearDown(book.dispose);
+        await book.load();
+        await mount(tester, CheckoutScreen(runtime: runtime, addresses: book));
+        await settle(tester);
+        store.failNextPlaceOffline = true;
+        await tap(tester, key('checkout-send'));
+        await unmount(tester);
+
+        store.failNextLookupOffline = true;
+        await mount(tester, CheckoutScreen(runtime: runtime, addresses: book));
+        await settle(tester);
+        expect(key('checkout-unknown'), findsOneWidget);
+        source.refuseNext = 'ORDER_RATE_LIMITED';
+        await tap(tester, key('checkout-resend'));
+        await settle(tester);
+
+        expect(tester.widget<N11Button>(key('checkout-send')).onPressed, isNotNull);
+        await tap(tester, key('checkout-send'));
+        expect(key('order-sent'), findsOneWidget);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
       'idempotency Test 4: lookup confirms not found -> safe reset to edit/resend; lookup offline glitch -> preserves UNKNOWN',
       (WidgetTester tester) async {
         final (OrderRuntime runtime, SampleOrderStore store, _) =
@@ -2655,6 +2811,38 @@ class _Offline extends SampleCustomerOrders {
       throw const M07Failure(M07FailureKind.offline);
     }
     return super.saveCart(shopId: shopId, lines: lines, note: note);
+  }
+}
+
+class _RefusesGone extends SampleCustomerOrders {
+  _RefusesGone(super.store);
+
+  final Set<String> gone = <String>{};
+
+  @override
+  Future<CartView?> saveCart({required String shopId, required List<DraftLine> lines, String? note}) {
+    if (lines.any((DraftLine l) => gone.contains(l.itemId))) {
+      throw const M07Failure(M07FailureKind.conflict, code: 'ORDER_CART_CHANGED');
+    }
+    return super.saveCart(shopId: shopId, lines: List<DraftLine>.of(lines), note: note);
+  }
+}
+
+class _RecordedSends extends SampleCustomerOrders {
+  _RecordedSends(super.store);
+
+  final List<(String, String)> sends = <(String, String)>[];
+  String? refuseNext;
+
+  @override
+  Future<OrderView> place(CheckoutDraft draft, {required CheckoutPreview preview, required String clientRef, required String key}) {
+    sends.add((clientRef, key));
+    final String? refusal = refuseNext;
+    if (refusal != null) {
+      refuseNext = null;
+      throw M07Failure(M07FailureKind.conflict, code: refusal);
+    }
+    return super.place(draft, preview: preview, clientRef: clientRef, key: key);
   }
 }
 

@@ -246,6 +246,15 @@ class CartController extends ChangeNotifier {
           }
           _failure = null;
         } on M07Failure catch (failure) {
+          if (failure.code == 'ORDER_CART_CHANGED') {
+            final int epoch = _mutationEpoch;
+            try {
+              final CartView? server = await source.cart();
+              if (_disposed || epoch != _mutationEpoch) continue;
+              _reconcileRefusal(server, failure);
+              break;
+            } on M07Failure catch (_) {}
+          }
           _failure = failure;
           _availabilityStale = true;
           freshness.failed();
@@ -256,6 +265,23 @@ class CartController extends ChangeNotifier {
     } finally {
       _syncing = false;
       _notify();
+    }
+  }
+
+  void _reconcileRefusal(CartView? server, M07Failure refusal) {
+    final Set<String> gone = <String>{
+      for (final CartLine l in server?.lines ?? const <CartLine>[])
+        if (!l.available) _key(l.itemId, l.note),
+    };
+    if (_lines.any((DraftLine l) => gone.contains(_key(l.itemId, l.note)))) {
+      _unavailable.addAll(gone);
+      _availability(server);
+      _failure = null;
+      _dirty = true;
+    } else {
+      _apply(server);
+      _failure = refusal;
+      _dirty = false;
     }
   }
 
@@ -271,6 +297,16 @@ class CartController extends ChangeNotifier {
     freshness.dispose();
     super.dispose();
   }
+}
+
+class PendingCheckout {
+  const PendingCheckout({required this.draft, required this.preview, required this.clientRef, required this.key, required this.sessionEpoch});
+
+  final CheckoutDraft draft;
+  final CheckoutPreview preview;
+  final String clientRef;
+  final String key;
+  final int? sessionEpoch;
 }
 
 class OrderRuntime {
@@ -296,4 +332,6 @@ class OrderRuntime {
   final M07PinPickerBuilder? pinPicker;
 
   static OrderRuntime? current;
+
+  PendingCheckout? pendingCheckout;
 }
