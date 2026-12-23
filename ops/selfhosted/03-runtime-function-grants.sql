@@ -14,3 +14,4 @@ GRANT EXECUTE ON FUNCTION app.next_shop_entitlement_sequence() TO ship11_app;
 
 GRANT EXECUTE ON FUNCTION app.purge_unreferenced_route_snapshots(interval) TO ship11_app;
 GRANT EXECUTE ON FUNCTION app.purge_stale_shipper_locations() TO ship11_app;
+GRANT EXECUTE ON FUNCTION app.purge_expired_client_device_proofs(integer) TO ship11_app;

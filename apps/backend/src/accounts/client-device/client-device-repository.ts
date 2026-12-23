@@ -278,16 +278,9 @@ export class ClientDeviceRepository {
     return toSafeInteger(result.rows[0]?.s);
   }
 
-  async purgeExpired(context: TransactionContext, limit: number): Promise<number> {
-    const result = await context.query<{ n: string }>(
-      `WITH c AS (DELETE FROM app.client_device_challenges WHERE challenge_id IN
-                    (SELECT challenge_id FROM app.client_device_challenges WHERE expires_at < clock_timestamp() - interval '1 hour' LIMIT $1) RETURNING 1),
-            n AS (DELETE FROM app.client_device_request_nonces WHERE (key_id, nonce_digest) IN
-                    (SELECT key_id, nonce_digest FROM app.client_device_request_nonces WHERE expires_at < clock_timestamp() - interval '1 hour' LIMIT $1) RETURNING 1)
-       SELECT ((SELECT count(*) FROM c) + (SELECT count(*) FROM n))::text AS n`,
-      [limit],
-    );
-    return toSafeInteger(result.rows[0]?.n ?? '0');
+  async purgeExpired(context: TransactionContext, batch: number): Promise<number> {
+    const result = await context.query<{ n: number }>('SELECT app.purge_expired_client_device_proofs($1::integer) AS n', [batch]);
+    return toSafeInteger(result.rows[0]?.n ?? 0);
   }
 
   async lockCurrentBinding(context: TransactionContext, userId: string): Promise<BindingRow | undefined> {
