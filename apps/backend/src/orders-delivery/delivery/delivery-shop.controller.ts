@@ -5,7 +5,7 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
 import { DeliveryShopService } from './delivery-shop-service';
-import { parseCustodyBody, parseDeliveryId, parseEmptyBody, parseReasonBody, parseShopListQuery, parseVersionBody } from './delivery-validation';
+import { parseCustodyBody, parseDeliveryId, parseEmptyBody, parseFeeAnswerBody, parseReasonBody, parseShopListQuery } from './delivery-validation';
 
 type Key = string | string[] | undefined;
 
@@ -61,21 +61,21 @@ export class DeliveryShopController {
   @Post('deliveries/:delivery_id/fee/counter-accept')
   @HttpCode(200)
   async counterAccept(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    const outcome = await this.shop.counterAccept(this.#principal(request), parseDeliveryId(id), parseVersionBody(body), key, requestIdOf(request));
+    const outcome = await this.shop.counterAccept(this.#principal(request), parseDeliveryId(id), parseFeeAnswerBody(body), key, requestIdOf(request));
     return { data: outcome.payload };
   }
 
   @Post('deliveries/:delivery_id/fee/counter-reject')
   @HttpCode(200)
   async counterReject(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    const outcome = await this.shop.counterReject(this.#principal(request), parseDeliveryId(id), parseVersionBody(body), key, requestIdOf(request));
+    const outcome = await this.shop.counterReject(this.#principal(request), parseDeliveryId(id), parseFeeAnswerBody(body), key, requestIdOf(request));
     return { data: outcome.payload };
   }
 
   @Post('deliveries/:delivery_id/fee/customer-confirm')
   @HttpCode(200)
   async customerConfirm(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    const outcome = await this.shop.customerConfirm(this.#principal(request), parseDeliveryId(id), parseVersionBody(body), key, requestIdOf(request));
+    const outcome = await this.shop.customerConfirm(this.#principal(request), parseDeliveryId(id), parseFeeAnswerBody(body), key, requestIdOf(request));
     return { data: outcome.payload };
   }
 

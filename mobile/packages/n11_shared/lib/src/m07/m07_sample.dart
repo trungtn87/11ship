@@ -148,7 +148,7 @@ class SampleShopSource extends ShopDeliverySource {
   }
 
   @override
-  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key}) async => _find(id);
+  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key}) async => _find(id);
 
   @override
   Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key}) async => _find(id);
@@ -237,7 +237,7 @@ class SampleShipperSource extends ShipperDeliverySource {
   Future<DeliveryView> get(String id) async => _find(id);
 
   @override
-  Future<DeliveryView> accept(String id, {required String key}) async {
+  Future<DeliveryView> accept(String id, {int? expectedVersion, required String key}) async {
     final int at = _offers.indexWhere((OfferView o) => o.deliveryId == id);
     if (at < 0) {
       throw const M07Failure(M07FailureKind.conflict, code: 'DELIVERY_ALREADY_TAKEN');
@@ -513,7 +513,7 @@ class SampleCustomerDeliverySource extends CustomerDeliverySource {
   }
 
   @override
-  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, required String key}) async {
+  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async {
     final DeliveryView d = _find(id);
     return _replace(d.copyWith(
       version: d.version + 1,
@@ -537,7 +537,7 @@ class SampleCustomerDeliverySource extends CustomerDeliverySource {
   }
 
   @override
-  Future<DeliveryView> counterReject(String id, {required int expectedVersion, required String key}) async {
+  Future<DeliveryView> counterReject(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async {
     final DeliveryView d = _find(id);
     return _replace(d.copyWith(
       version: d.version + 1,

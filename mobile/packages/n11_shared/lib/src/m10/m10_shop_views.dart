@@ -384,6 +384,7 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         accept: accept,
         reason: reason,
         expectedVersion: o.addressChange?.version ?? 1,
+        changeRequestId: o.addressChange?.changeRequestId,
         key: key,
       );
       await _fetcher.reload();

@@ -16,7 +16,7 @@ import { feeDeciderOf } from '../delivery/delivery-views';
 import { DriverRepository } from '../driver/driver-repository';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
-import { AgreementAction, answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
+import { AgreementAction, answerIsWaiting, offeredFeeVnd, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
@@ -100,7 +100,7 @@ export class OrderCustomerDeliveryService {
         scopeId: principal.userId,
         operationId: OPERATIONS.customerFee,
         idempotencyKey: key,
-        logicalRequest: { order_id: orderId, accept: input.accept, expected_version: input.expectedVersion },
+        logicalRequest: { order_id: orderId, accept: input.accept, expected_version: input.expectedVersion, ...(input.expectedFeeVnd === undefined ? {} : { expected_fee_vnd: input.expectedFeeVnd }) },
         replay: this.#replay(principal),
       },
       async (context) => {
@@ -122,6 +122,9 @@ export class OrderCustomerDeliveryService {
         const revisionOpen = agreement !== undefined && revisionIsPending(agreement);
         if (agreement === undefined || (agreement.status !== 'COUNTERED' && agreement.status !== 'AWAITING_CUSTOMER' && !revisionOpen)) {
           throw new AppError('DELIVERY_STATE_CONFLICT');
+        }
+        if (input.expectedFeeVnd !== undefined && offeredFeeVnd(agreement) !== input.expectedFeeVnd) {
+          throw new AppError('VERSION_CONFLICT');
         }
         const revisionBy = revisionOpen ? agreement.revisionBy : null;
         const refusable = agreement.status === 'COUNTERED' || agreement.pendingSource === 'COUNTER' || revisionOpen;

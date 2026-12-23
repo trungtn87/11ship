@@ -101,7 +101,7 @@ abstract class CustomerOrderSource {
 
   Future<OrderView> cancelAfterPickup(String id, {required String reason, required int expectedVersion, required String key});
 
-  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, required String key});
+  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, required String key});
   Future<ReorderResult> reorder(String id, {required bool replaceCart, required String key});
   Future<OrderView> requestAddressChange(
     String id, {
@@ -118,6 +118,7 @@ abstract class CustomerOrderSource {
     String id, {
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) => throw UnimplementedError();
 }
 
@@ -147,5 +148,6 @@ abstract class ShopOrderSource {
     String? reason,
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) => throw UnimplementedError();
 }

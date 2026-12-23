@@ -1087,6 +1087,7 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
     final bool ok = await act('customer-address-change-cancel-${d.deliveryId}', (String key) => widget.source.cancelAddressChange(
       d.deliveryId,
       expectedVersion: d.addressChange?.version ?? 1,
+      changeRequestId: d.addressChange?.changeRequestId,
       key: key,
     ));
     if (ok && mounted) setState(() => _rev++);
@@ -1137,12 +1138,12 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
   }
 
   Future<void> _acceptCounter(DeliveryView d) async {
-    final bool ok = await act('customer-agree-${d.deliveryId}', (String key) => widget.source.counterAccept(d.deliveryId, expectedVersion: d.version, key: key));
+    final bool ok = await act('customer-agree-${d.deliveryId}', (String key) => widget.source.counterAccept(d.deliveryId, expectedVersion: d.version, expectedFeeVnd: d.fee.shownOfferVnd, key: key));
     if (ok && mounted) setState(() => _rev++);
   }
 
   Future<void> _rejectCounter(DeliveryView d) async {
-    final bool ok = await act('customer-reject-${d.deliveryId}', (String key) => widget.source.counterReject(d.deliveryId, expectedVersion: d.version, key: key));
+    final bool ok = await act('customer-reject-${d.deliveryId}', (String key) => widget.source.counterReject(d.deliveryId, expectedVersion: d.version, expectedFeeVnd: d.fee.shownOfferVnd, key: key));
     if (ok && mounted) setState(() => _rev++);
   }
 

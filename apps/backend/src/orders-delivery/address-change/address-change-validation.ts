@@ -14,10 +14,23 @@ export interface DecideAddressChangeInput {
   readonly accept: boolean;
   readonly reason: string | null;
   readonly expectedVersion: number;
+  readonly changeRequestId?: string;
 }
 
 export interface CancelAddressChangeInput {
   readonly expectedVersion: number;
+  readonly changeRequestId?: string;
+}
+
+function seenRequestOf(body: Record<string, unknown>): { readonly changeRequestId?: string } {
+  const value = body.change_request_id;
+  if (value === undefined || value === null) {
+    return {};
+  }
+  if (typeof value !== 'string' || value === '' || value.length > 64) {
+    throw new AppError('DELIVERY_INPUT_INVALID');
+  }
+  return { changeRequestId: value };
 }
 
 export function parseCreateAddressChangeBody(body: unknown): CreateAddressChangeInput {
@@ -88,7 +101,7 @@ export function parseDecideAddressChangeBody(body: unknown): DecideAddressChange
     throw new AppError('VERSION_CONFLICT');
   }
 
-  return { accept: b.accept, reason, expectedVersion };
+  return { accept: b.accept, reason, expectedVersion, ...seenRequestOf(b) };
 }
 
 export function parseCancelAddressChangeBody(body: unknown): CancelAddressChangeInput {
@@ -101,5 +114,5 @@ export function parseCancelAddressChangeBody(body: unknown): CancelAddressChange
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
     throw new AppError('VERSION_CONFLICT');
   }
-  return { expectedVersion };
+  return { expectedVersion, ...seenRequestOf(b) };
 }

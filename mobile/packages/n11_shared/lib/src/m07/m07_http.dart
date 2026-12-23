@@ -140,8 +140,8 @@ class HttpShopDeliverySource extends ShopDeliverySource {
       _delivery(await _call(session, 'POST', _path(id, '/recall'), body: <String, Object?>{}, key: key, ok: const <int>{200, 201}));
 
   @override
-  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key}) async =>
-      _delivery(await _call(session, 'POST', _path(id, accept ? '/fee/counter-accept' : '/fee/counter-reject'), body: <String, Object?>{'expected_version': expectedVersion}, key: key));
+  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key}) async =>
+      _delivery(await _call(session, 'POST', _path(id, accept ? '/fee/counter-accept' : '/fee/counter-reject'), body: <String, Object?>{'expected_version': expectedVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
 
   @override
   Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key}) async =>
@@ -179,7 +179,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
   Future<DeliveryView> get(String id) async => _delivery(await _call(session, 'GET', _path(id)));
 
   @override
-  Future<DeliveryView> accept(String id, {required String key}) async => _delivery(await _call(session, 'POST', _path(id, '/accept'), body: <String, Object?>{}, key: key, trackWriteOutcome: true));
+  Future<DeliveryView> accept(String id, {int? expectedVersion, required String key}) async => _delivery(await _call(session, 'POST', _path(id, '/accept'), body: <String, Object?>{if (expectedVersion != null) 'expected_version': expectedVersion}, key: key, trackWriteOutcome: true));
 
   @override
   Future<DeliveryView> release(String id, {required String reason, required int expectedVersion, required String key}) async =>
@@ -221,6 +221,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
     String? reason,
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) async =>
       _delivery(await _call(
         session,
@@ -230,6 +231,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
           'accept': accept,
           if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
           'expected_version': expectedVersion,
+          if (changeRequestId != null && changeRequestId.isNotEmpty) 'change_request_id': changeRequestId,
         },
         key: key,
       ));
@@ -299,12 +301,12 @@ class HttpCustomerDeliverySource extends CustomerDeliverySource {
       _delivery(await _call(session, 'POST', _path(id, '/cancel-after-pickup'), body: <String, Object?>{'reason': reason, 'expected_version': expectedVersion}, key: key));
 
   @override
-  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, required String key}) async =>
-      _delivery(await _call(session, 'POST', _path(id, '/fee/counter-accept'), body: <String, Object?>{'expected_version': expectedVersion}, key: key));
+  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async =>
+      _delivery(await _call(session, 'POST', _path(id, '/fee/counter-accept'), body: <String, Object?>{'expected_version': expectedVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
 
   @override
-  Future<DeliveryView> counterReject(String id, {required int expectedVersion, required String key}) async =>
-      _delivery(await _call(session, 'POST', _path(id, '/fee/counter-reject'), body: <String, Object?>{'expected_version': expectedVersion}, key: key));
+  Future<DeliveryView> counterReject(String id, {required int expectedVersion, int? expectedFeeVnd, required String key}) async =>
+      _delivery(await _call(session, 'POST', _path(id, '/fee/counter-reject'), body: <String, Object?>{'expected_version': expectedVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
 
   @override
   Future<TrackingLinkResult> createTrackingLink(String id, {required String key}) async {
@@ -359,12 +361,13 @@ class HttpCustomerDeliverySource extends CustomerDeliverySource {
     String id, {
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) async =>
       _delivery(await _call(
         session,
         'POST',
         _path(id, '/address-change-request/cancel'),
-        body: <String, Object?>{'expected_version': expectedVersion},
+        body: <String, Object?>{'expected_version': expectedVersion, if (changeRequestId != null && changeRequestId.isNotEmpty) 'change_request_id': changeRequestId},
         key: key,
       ));
 

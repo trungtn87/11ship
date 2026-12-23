@@ -5,7 +5,7 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
 import { DeliveryCustomerService } from './delivery-customer-service';
-import { parseCustomerCreateBody, parseDeliveryId, parseReasonBody, parseScopeQuery, parseToggleLocationBody, parseVersionBody } from './delivery-validation';
+import { parseCustomerCreateBody, parseDeliveryId, parseFeeAnswerBody, parseReasonBody, parseScopeQuery, parseToggleLocationBody } from './delivery-validation';
 import { AddressChangeService } from '../address-change/address-change-service';
 import { parseCancelAddressChangeBody, parseCreateAddressChangeBody } from '../address-change/address-change-validation';
 
@@ -76,14 +76,14 @@ export class DeliveryCustomerController {
   @Post('deliveries/:delivery_id/fee/counter-accept')
   @HttpCode(200)
   async counterAccept(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    const outcome = await this.customer.counterAccept(this.#principal(request), parseDeliveryId(id), parseVersionBody(body), key, requestIdOf(request));
+    const outcome = await this.customer.counterAccept(this.#principal(request), parseDeliveryId(id), parseFeeAnswerBody(body), key, requestIdOf(request));
     return { data: outcome.payload };
   }
 
   @Post('deliveries/:delivery_id/fee/counter-reject')
   @HttpCode(200)
   async counterReject(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    const outcome = await this.customer.counterReject(this.#principal(request), parseDeliveryId(id), parseVersionBody(body), key, requestIdOf(request));
+    const outcome = await this.customer.counterReject(this.#principal(request), parseDeliveryId(id), parseFeeAnswerBody(body), key, requestIdOf(request));
     return { data: outcome.payload };
   }
 

@@ -2780,6 +2780,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
         o.orderId,
         accept: accept,
         deliveryVersion: d.version,
+        expectedFeeVnd: d.feeDecision?.offeredVnd,
         key: key,
       );
       await _fetcher.reload();
@@ -2834,6 +2835,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
       await widget.runtime.customer.cancelAddressChange(
         o.orderId,
         expectedVersion: o.addressChange?.version ?? 1,
+        changeRequestId: o.addressChange?.changeRequestId,
         key: key,
       );
       await _fetcher.reload();

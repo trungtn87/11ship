@@ -327,14 +327,22 @@ export function parseReasonBody(body: unknown): ReasonInput {
 export interface FeeDecisionInput {
   readonly accept: boolean;
   readonly expectedVersion: number;
+  readonly expectedFeeVnd?: number;
 }
 
 export function parseFeeDecisionBody(body: unknown): FeeDecisionInput {
-  const b = shaped(body, ['decision', 'expected_version']);
+  const b = shaped(body, ['decision', 'expected_version'], ['expected_fee_vnd']);
   if (b.decision !== 'ACCEPT' && b.decision !== 'REJECT') {
     return reject();
   }
-  return { accept: b.decision === 'ACCEPT', expectedVersion: versionOf(b.expected_version) };
+  const decision = { accept: b.decision === 'ACCEPT', expectedVersion: versionOf(b.expected_version) };
+  if (b.expected_fee_vnd === undefined) {
+    return decision;
+  }
+  if (!Number.isSafeInteger(b.expected_fee_vnd) || (b.expected_fee_vnd as number) < 0) {
+    return reject();
+  }
+  return { ...decision, expectedFeeVnd: b.expected_fee_vnd as number };
 }
 
 export interface VersionInput {

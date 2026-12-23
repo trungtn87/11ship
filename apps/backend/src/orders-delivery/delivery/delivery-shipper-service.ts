@@ -162,7 +162,7 @@ export class DeliveryShipperService {
     });
   }
 
-  async accept(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
+  async accept(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string, expectedVersion?: number): Promise<IdempotentOutcome> {
     const pre = await this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.shipperReader(context, principal);
       const delivery = await this.deliveries.findById(context, deliveryId);
@@ -181,7 +181,7 @@ export class DeliveryShipperService {
       etaMs = await this.#originalEta(pre.delivery, pre.location, pre.nowMs, pre.params.pickupServiceSeconds, pre.params.handoffServiceSeconds);
     }
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.accept, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.accept, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }) }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: true });
         const driverId = caller.driver.driverId;
@@ -203,6 +203,9 @@ export class DeliveryShipperService {
         }
         if (searchExpired(nowMs, delivery.searchExpiresAtMs)) {
           throw new AppError('DELIVERY_SEARCH_EXPIRED');
+        }
+        if (expectedVersion !== undefined && delivery.version !== expectedVersion) {
+          throw new AppError('VERSION_CONFLICT');
         }
         let current = delivery;
         let agreement = await this.agreements.readByDelivery(context, deliveryId);

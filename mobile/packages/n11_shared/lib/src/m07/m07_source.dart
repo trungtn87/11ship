@@ -135,7 +135,7 @@ abstract class ShopDeliverySource {
 
   Future<DeliveryView> recall(String id, {required String key});
 
-  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key});
+  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key});
 
   Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key});
 
@@ -154,7 +154,7 @@ abstract class ShipperDeliverySource {
   Future<List<OfferView>> offers();
   Future<List<DeliveryView>> mine({required bool history});
   Future<DeliveryView> get(String id);
-  Future<DeliveryView> accept(String id, {required String key});
+  Future<DeliveryView> accept(String id, {int? expectedVersion, required String key});
   Future<DeliveryView> release(String id, {required String reason, required int expectedVersion, required String key});
 
   Future<OfferView> feeAgree(String id, {required String key});
@@ -170,6 +170,7 @@ abstract class ShipperDeliverySource {
     String? reason,
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) => throw UnimplementedError();
 }
 
@@ -271,8 +272,8 @@ abstract class CustomerDeliverySource {
   Future<DeliveryView> create(NewCustomerDeliveryInput input, {required String key});
   Future<DeliveryView> cancel(String id, {required String reason, required int expectedVersion, required String key});
   Future<DeliveryView> cancelAfterPickup(String id, {required String reason, required int expectedVersion, required String key});
-  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, required String key});
-  Future<DeliveryView> counterReject(String id, {required int expectedVersion, required String key});
+  Future<DeliveryView> counterAccept(String id, {required int expectedVersion, int? expectedFeeVnd, required String key});
+  Future<DeliveryView> counterReject(String id, {required int expectedVersion, int? expectedFeeVnd, required String key});
   Future<TrackingLinkResult> createTrackingLink(String id, {required String key});
   Future<TrackingLinkStatus> getTrackingLinkStatus(String id);
   Future<TrackingLinkStatus> toggleTrackingLocation(String id, {required bool shareLocation});
@@ -292,6 +293,7 @@ abstract class CustomerDeliverySource {
     String id, {
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) => throw UnimplementedError();
 }
 

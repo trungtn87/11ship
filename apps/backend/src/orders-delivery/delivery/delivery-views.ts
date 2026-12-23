@@ -446,6 +446,7 @@ export class DeliveryViews {
       delivery_id: d.deliveryId,
       code: d.code,
       display_code: d.displayCode ?? d.code,
+      version: d.version,
       shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: await this.offerPickupArea(context, d) },
       distance_to_shop_m: decision.distanceToShopM,
       route_distance_m: d.routeDistanceM,

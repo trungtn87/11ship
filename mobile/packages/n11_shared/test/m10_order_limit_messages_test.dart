@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
@@ -41,6 +43,30 @@ Future<M07Failure> placeFailure(int status, String code) async {
 }
 
 void main() {
+  test('order answers name the offered fee and the address change request that were on screen', () async {
+    final FakeApiTransport api = FakeApiTransport();
+    installAccountRoutes(api);
+    final SessionController session = createSessionController(ClientApp.food, config, transport: api, bridge: FakeDeviceBridge());
+    await session.start();
+    await session.login(phone: '0901234567', password: 'Correct-Horse-9');
+    const List<String> paths = <String>[
+      '/v1/customers/me/orders/o1/delivery/fee',
+      '/v1/customers/me/orders/o1/address-change-request/cancel',
+      '/v1/shop/me/orders/o1/address-change-request/decide',
+    ];
+    for (final String path in paths) {
+      api.routes['POST $path'] = (m, p, h, b) async => apiError(409, 'VERSION_CONFLICT');
+    }
+    final HttpCustomerOrderSource customer = HttpCustomerOrderSource(session: session);
+    await expectLater(customer.decideFee('o1', accept: true, deliveryVersion: 3, expectedFeeVnd: 14000, key: 'k1'), throwsA(isA<M07Failure>()));
+    await expectLater(customer.cancelAddressChange('o1', expectedVersion: 1, changeRequestId: 'c1', key: 'k2'), throwsA(isA<M07Failure>()));
+    await expectLater(HttpShopOrderSource(session: session).decideAddressChange('o1', accept: true, expectedVersion: 1, changeRequestId: 'c1', key: 'k3'), throwsA(isA<M07Failure>()));
+    Object? bodyOf(String path) => jsonDecode(api.to('POST', path).single.body);
+    expect(bodyOf(paths[0]), <String, Object?>{'decision': 'ACCEPT', 'expected_version': 3, 'expected_fee_vnd': 14000});
+    expect(bodyOf(paths[1]), <String, Object?>{'expected_version': 1, 'change_request_id': 'c1'});
+    expect(bodyOf(paths[2]), <String, Object?>{'accept': true, 'expected_version': 1, 'change_request_id': 'c1'});
+  });
+
   test('open order limit explains that current orders must finish first', () async {
     final M07Failure failure = await placeFailure(429, 'ORDER_OPEN_LIMIT_REACHED');
     expect(failure.kind, M07FailureKind.refused);

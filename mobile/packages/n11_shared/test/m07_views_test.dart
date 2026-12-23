@@ -958,7 +958,7 @@ class _NegotiationShop extends SampleShopSource {
   }
 
   @override
-  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key}) async {
+  Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key}) async {
     answers.add(accept);
     return get(id);
   }
@@ -987,7 +987,7 @@ class _LostAcceptShipper extends SampleShipperSource {
   int accepts = 0;
 
   @override
-  Future<DeliveryView> accept(String id, {required String key}) async {
+  Future<DeliveryView> accept(String id, {int? expectedVersion, required String key}) async {
     accepts++;
     if (commits) await super.accept(id, key: key);
     offline = true;

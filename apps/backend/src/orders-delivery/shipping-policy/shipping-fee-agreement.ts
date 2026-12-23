@@ -283,3 +283,10 @@ export function feeAllowsAssignment(agreement: Agreement, driverId: string): boo
   }
   return agreement.boundDriverId === driverId || (agreement.finalFeeVnd !== null && agreement.finalFeeVnd === originalFeeOf(agreement));
 }
+
+export function offeredFeeVnd(agreement: Agreement): number | null {
+  if (revisionIsPending(agreement)) {
+    return agreement.revisionFeeVnd;
+  }
+  return agreement.status === 'COUNTERED' ? agreement.counterFeeVnd : agreement.pendingFeeVnd;
+}

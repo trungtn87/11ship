@@ -170,6 +170,9 @@ class FeeView {
   final AgreementSummary? agreement;
 
   bool get isFinal => status == 'FINAL' && amountVnd != null;
+
+  int? get shownOfferVnd => negotiation?.offeredVnd ?? (agreement?.state == 'COUNTERED' ? agreement?.counterVnd : null);
+
   String get payerText => switch (payer) {
     'SENDER' => 'Người gửi trả ship',
     'RECIPIENT' => 'Người nhận trả ship',
@@ -548,6 +551,7 @@ class OfferView {
     this.feeDecider,
     this.feeCounterAllowed,
     this.negotiation,
+    this.version,
   });
 
   factory OfferView.fromJson(Object? raw) {
@@ -578,8 +582,11 @@ class OfferView {
       feeDecider: _strOrNull(m['fee_decider']),
       feeCounterAllowed: m['fee_counter_allowed'] is bool ? m['fee_counter_allowed'] as bool : null,
       negotiation: m['negotiation'] == null ? null : FeeNegotiation.fromJson(m['negotiation']),
+      version: _intOrNull(m['version']),
     );
   }
+
+  final int? version;
 
   final bool? feeCounterAllowed;
 

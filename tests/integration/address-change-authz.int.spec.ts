@@ -160,7 +160,10 @@ describe('Address change and customer delivery authorization (#591 #593)', () =>
       expect(refused(await call(s.token, 'POST', decidePath(order.order_id), body, key))).toEqual(forbidden);
       expect(refused(await call(s.token, 'POST', decidePath(order.order_id), body, key))).toEqual(forbidden);
       expect(await changeStatuses(order.order_id)).toEqual(['PENDING']);
-      const decided = ok(await call(s.token, 'POST', `/driver/deliveries/${deliveryId}/address-change-request/decide`, body));
+      expect(refused(await call(s.token, 'POST', `/driver/deliveries/${deliveryId}/address-change-request/decide`, { ...body, change_request_id: randomUUID() }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+      expect(refused(await call(c.token, 'POST', `/customers/me/deliveries/${deliveryId}/address-change-request/cancel`, { expected_version: change.version, change_request_id: randomUUID() }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+      expect(await changeStatuses(order.order_id)).toEqual(['PENDING']);
+      const decided = ok(await call(s.token, 'POST', `/driver/deliveries/${deliveryId}/address-change-request/decide`, { ...body, change_request_id: change.change_request_id }));
       expect((decided.address_change_request as Json).status).toBe('ACCEPTED');
     });
 

@@ -5,7 +5,7 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
 import { DeliveryShipperService } from './delivery-shipper-service';
-import { parseCounterBody, parseDeliveryId, parseDestinationBody, parseEmptyBody, parseLocationBody, parseReasonBody, parseScopeQuery, parseVersionBody } from './delivery-validation';
+import { parseAcceptBody, parseCounterBody, parseDeliveryId, parseDestinationBody, parseEmptyBody, parseLocationBody, parseReasonBody, parseScopeQuery, parseVersionBody } from './delivery-validation';
 import { AddressChangeService } from '../address-change/address-change-service';
 import { parseDecideAddressChangeBody } from '../address-change/address-change-validation';
 
@@ -45,8 +45,8 @@ export class DeliveryShipperController {
   @Post('deliveries/:delivery_id/accept')
   @HttpCode(200)
   async accept(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    parseEmptyBody(body);
-    const outcome = await this.shipper.accept(this.#principal(request), parseDeliveryId(id), key, requestIdOf(request));
+    const seen = parseAcceptBody(body);
+    const outcome = await this.shipper.accept(this.#principal(request), parseDeliveryId(id), key, requestIdOf(request), seen.expectedVersion);
     return { data: outcome.payload };
   }
 

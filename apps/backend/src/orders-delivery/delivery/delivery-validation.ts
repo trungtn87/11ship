@@ -135,6 +135,21 @@ export function parseReasonBody(body: unknown): ReasonInput {
   return { reason: text(b.reason, 1, 200), expectedVersion: version(b.expected_version) };
 }
 
+export interface FeeAnswerInput extends VersionInput {
+  readonly expectedFeeVnd?: number;
+}
+
+export function parseFeeAnswerBody(body: unknown): FeeAnswerInput {
+  const b = shaped(body, ['expected_version'], ['expected_fee_vnd']);
+  const expectedVersion = version(b.expected_version);
+  return b.expected_fee_vnd === undefined ? { expectedVersion } : { expectedVersion, expectedFeeVnd: whole(b.expected_fee_vnd, 0, MAX_FEE_VND) };
+}
+
+export function parseAcceptBody(body: unknown): { readonly expectedVersion?: number } {
+  const b = shaped(body, [], ['expected_version']);
+  return b.expected_version === undefined ? {} : { expectedVersion: version(b.expected_version) };
+}
+
 export interface VersionInput {
   readonly expectedVersion: number;
 }

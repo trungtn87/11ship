@@ -232,7 +232,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
   }
 
   Future<void> _counter(DeliveryView d, bool accept) async {
-    if (await act('counter-${d.deliveryId}-$accept', (String key) => widget.source.answerCounter(d.deliveryId, accept: accept, expectedVersion: d.version, key: key), onConflict: _reload)) {
+    if (await act('counter-${d.deliveryId}-$accept', (String key) => widget.source.answerCounter(d.deliveryId, accept: accept, expectedVersion: d.version, expectedFeeVnd: d.fee.shownOfferVnd, key: key), onConflict: _reload)) {
       await _reload();
     }
   }

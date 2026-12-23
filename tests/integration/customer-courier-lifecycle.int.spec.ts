@@ -851,8 +851,12 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       delivery_id: deliveryId, assignment: null, shipper: d.shipper, fee_decision: d.fee_decision,
     }));
 
+    const otherAmount = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/fee/counter-accept`, {
+      expected_version: d.version, expected_fee_vnd: 25000,
+    });
+    expect([otherAmount.status, errorCode(otherAmount)]).toEqual([409, 'VERSION_CONFLICT']);
     const acceptRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/fee/counter-accept`, {
-      expected_version: d.version,
+      expected_version: d.version, expected_fee_vnd: 28000,
     });
     expect(acceptRes.status).toBe(200);
     const acceptedData = dataOf(acceptRes) as Json;

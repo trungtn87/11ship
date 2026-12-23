@@ -162,7 +162,7 @@ class HttpCustomerOrderSource extends CustomerOrderSource {
   Future<OrderView> cancelAfterPickup(String id, {required String reason, required int expectedVersion, required String key}) async => _order(await _call(session, 'POST', '/v1/customers/me/orders/$id/cancel-after-pickup', body: <String, Object?>{'expected_version': expectedVersion, 'reason': reason.trim()}, key: key));
 
   @override
-  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, required String key}) async => _order(await _call(session, 'POST', '/v1/customers/me/orders/$id/delivery/fee', body: <String, Object?>{'decision': accept ? 'ACCEPT' : 'REJECT', 'expected_version': deliveryVersion}, key: key));
+  Future<OrderView> decideFee(String id, {required bool accept, required int deliveryVersion, int? expectedFeeVnd, required String key}) async => _order(await _call(session, 'POST', '/v1/customers/me/orders/$id/delivery/fee', body: <String, Object?>{'decision': accept ? 'ACCEPT' : 'REJECT', 'expected_version': deliveryVersion, if (expectedFeeVnd != null) 'expected_fee_vnd': expectedFeeVnd}, key: key));
 
   @override
   @override
@@ -199,12 +199,13 @@ class HttpCustomerOrderSource extends CustomerOrderSource {
     String id, {
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) async =>
       _order(await _call(
         session,
         'POST',
         '/v1/customers/me/orders/$id/address-change-request/cancel',
-        body: <String, Object?>{'expected_version': expectedVersion},
+        body: <String, Object?>{'expected_version': expectedVersion, if (changeRequestId != null && changeRequestId.isNotEmpty) 'change_request_id': changeRequestId},
         key: key,
       ));
 
@@ -281,6 +282,7 @@ class HttpShopOrderSource extends ShopOrderSource {
     String? reason,
     required int expectedVersion,
     required String key,
+    String? changeRequestId,
   }) async =>
       _order(await _call(
         session,
@@ -290,6 +292,7 @@ class HttpShopOrderSource extends ShopOrderSource {
           'accept': accept,
           if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
           'expected_version': expectedVersion,
+          if (changeRequestId != null && changeRequestId.isNotEmpty) 'change_request_id': changeRequestId,
         },
         key: key,
       ));
