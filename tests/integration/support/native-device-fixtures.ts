@@ -1,3 +1,4 @@
+import { DeviceChallengeLimiter } from '../../../apps/backend/src/accounts/client-device/device-challenge-limiter';
 import { createHash, generateKeyPairSync, KeyObject, randomBytes, randomUUID, sign as cryptoSign, X509Certificate } from 'node:crypto';
 import { ClientApp } from '../../../apps/backend/src/accounts/client-auth/client-auth-constants';
 import { ClientDeviceTrust } from '../../../apps/backend/src/accounts/client-device/client-device-trust';
@@ -450,3 +451,5 @@ export class NativePhone {
     return { response, sent: { headers, rawBody, path } };
   }
 }
+
+export const UNLIMITED_DEVICE_CHALLENGES = { provide: DeviceChallengeLimiter, useValue: { take: () => ({ allowed: true, retryAfterSeconds: 1 }) } };

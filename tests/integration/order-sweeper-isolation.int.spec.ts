@@ -281,6 +281,41 @@ describe('order timeout sweeper — one failing item does not stop the others (#
     });
   }
 
+  it('a search_stopped call left under a cancelled order no longer takes a slot of the timeout batch', async () => {
+    const [orderId] = await placeOrders(1);
+    const asShop = async (path: string, body: unknown, expected: number): Promise<Json> => {
+      const response = await app.call('POST', path, { bearer: shop.token, headers: { 'idempotency-key': randomUUID() }, body });
+      expect([response.status, response.text.slice(0, 300)]).toEqual([expected, response.text.slice(0, 300)]);
+      return dataOf(response) as Json;
+    };
+    const versionOf = async (): Promise<number> =>
+      Number((await app.pool.query<{ version: number }>('SELECT version FROM app.orders WHERE order_id = $1::uuid', [orderId])).rows[0]!.version);
+    await asShop(`/shop/me/orders/${orderId}/confirm`, { expected_version: 1 }, 200);
+    await asShop(`/shop/me/orders/${orderId}/call-shipper`, { expected_version: await versionOf() }, 201);
+    const deliveryId = (await app.pool.query<{ delivery_id: string }>('SELECT delivery_id FROM app.deliveries WHERE order_id = $1::uuid', [orderId])).rows[0]!.delivery_id;
+    const client = await app.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
+      await client.query(`UPDATE app.deliveries SET state = 'search_stopped', search_stopped_at = clock_timestamp(), ended_at = clock_timestamp(), version = version + 1 WHERE delivery_id = $1::uuid`, [deliveryId]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+    await asShop(`/shop/me/orders/${orderId}/cancel`, { expected_version: await versionOf(), reason: 'Hết món' }, 200);
+    await makeDue('deliveries', [deliveryId]);
+    const processed = jest.spyOn(timeouts(), 'delivery');
+
+    await timeouts().sweep();
+
+    expect(processed.mock.calls.map((call) => call[1])).not.toContain(deliveryId);
+  });
+
   it('a failing timeout step does not stop the scheduled-order reminder', async () => {
     const [id] = await placeOrders(1, { scheduled_for: new Date(Date.now() + 90 * 60_000).toISOString() });
     const confirmed = await app.call('POST', `/shop/me/orders/${id}/confirm`, { bearer: shop.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: 1 } });

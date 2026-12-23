@@ -122,7 +122,7 @@ export class DeliveryReportReader {
               count(*) FILTER (WHERE d.state = 'completed')::text AS completed, count(*) FILTER (WHERE d.state = 'failed')::text AS failed,
               count(*) FILTER (WHERE d.state = 'cancelled_by_merchant')::text AS cancelled, count(*) FILTER (WHERE d.state = 'search_stopped')::text AS stopped
          FROM app.deliveries d
-        WHERE ${column(basis)} >= to_timestamp($1::bigint / 1000.0) AND ${column(basis)} < to_timestamp($2::bigint / 1000.0)
+        WHERE d.shop_id IS NOT NULL AND ${column(basis)} >= to_timestamp($1::bigint / 1000.0) AND ${column(basis)} < to_timestamp($2::bigint / 1000.0)
         GROUP BY d.shop_id ORDER BY count(*) DESC, d.shop_id LIMIT $3::int`,
       [fromMs, toMs, limit],
     );

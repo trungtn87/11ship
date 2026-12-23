@@ -44,7 +44,8 @@ export class OrderTimeoutSweeper {
         await c.query<{ delivery_id: string }>(`SELECT d.delivery_id FROM app.deliveries d
         LEFT JOIN app.delivery_assignments a ON a.delivery_id=d.delivery_id AND a.status='ACTIVE'
         WHERE d.state IN ('waiting_driver','search_stopped','accepted','location_confirmed')
-        AND (d.order_id IS NULL OR NOT EXISTS(SELECT 1 FROM app.deliveries n WHERE n.order_id=d.order_id AND (n.created_at,n.delivery_id)>(d.created_at,d.delivery_id)))
+        AND (d.order_id IS NULL OR (EXISTS(SELECT 1 FROM app.orders o WHERE o.order_id=d.order_id AND o.status='PREPARING')
+          AND NOT EXISTS(SELECT 1 FROM app.deliveries n WHERE n.order_id=d.order_id AND (n.created_at,n.delivery_id)>(d.created_at,d.delivery_id))))
         AND ((d.state IN ('waiting_driver','search_stopped') AND (d.timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp())
           OR (a.status='ACTIVE' AND a.picked_up_at IS NULL AND ((a.timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp()
             OR (a.timeout_warned_at IS NULL AND (a.timeout_snapshot->>'warning_at')::timestamptz<=clock_timestamp()))))

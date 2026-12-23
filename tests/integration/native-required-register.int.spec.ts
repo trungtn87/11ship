@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AuthApp, countRows, dataOf, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
-import { FixtureTrust, NativePhone } from './support/native-device-fixtures';
+import { FixtureTrust, NativePhone, UNLIMITED_DEVICE_CHALLENGES } from './support/native-device-fixtures';
 
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
@@ -13,7 +13,7 @@ describe('ANDROID registration in REQUIRED mode (OTP proof + native device proof
 
   beforeAll(async () => {
     trust = new FixtureTrust();
-    app = await startAuthApp({}, { relaxTimeouts: true, deviceTrust: trust, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } } });
+    app = await startAuthApp({}, { relaxTimeouts: true, deviceTrust: trust, overrides: [UNLIMITED_DEVICE_CHALLENGES], configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } } });
   });
 
   afterAll(async () => {

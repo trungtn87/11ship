@@ -185,6 +185,36 @@ describe('M12-E — reports and exports', () => {
     expect(summary(ended, 'stopped')).toBeGreaterThanOrEqual(1);
   });
 
+  it('the shops report leaves out calls that belong to no shop', async () => {
+    const reportDay = vietnamDay(dayStart(day) - 15 * DAY);
+    const query = `range=custom&from=${reportDay}&to=${reportDay}`;
+    const at = new Date(dayStart(reportDay) + 60_000).toISOString();
+    const id = randomUUID();
+    await seedDelivery(admin.pool, { shopId, userId: system.account.userId, createdAtIso: at });
+    await admin.pool.query(
+      `INSERT INTO app.deliveries (delivery_id, code, source, requested_by, state, shop_name, shop_phone, pickup_address_text, pickup_lat, pickup_lng, recipient_name, recipient_phone,
+         dropoff_address_text, goods_description, goods_value_vnd, paid_vnd, fee_mode, fee_payer, search_started_at, search_expires_at, version, created_at, updated_at)
+       VALUES ($1::uuid, $2, 'CUSTOMER', $3::uuid, 'waiting_driver', 'Người gửi', '+84900000002', 'Fixture address', 21.0, 105.8, 'Khách', '+84912345678',
+         '12 Phố Huế', 'Hộp quà', 0, 0, 'STANDARD', 'SENDER', $4::timestamptz, $4::timestamptz + interval '30 minutes', 1, $4::timestamptz, $4::timestamptz)`,
+      [id, `M12-${id.slice(0, 8)}`, system.account.userId, at],
+    );
+    try {
+      const shops = await data(full, 'shops', query);
+      expect((shops.rows as Json[]).map((row) => row.link?.shop_id)).toEqual([shopId]);
+    } finally {
+      const client = await admin.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
+        await client.query('DELETE FROM app.deliveries WHERE delivery_id = $1::uuid', [id]);
+        await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+    }
+  });
+
   it('shows system cancellations outside active deliveries and reconciles the summary with the daily row', async () => {
     const start = dayStart(day) - 10 * DAY;
     const reportDay = vietnamDay(start);

@@ -105,6 +105,7 @@ export function configureApp(app: INestApplication): void {
   app.use(`/${GLOBAL_PREFIX}/driver`, captureRawBody);
   app.use(`/${GLOBAL_PREFIX}/notifications`, clientAuthTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/notifications`, captureRawBody);
+  app.use(captureRawBody);
   app.use((req: { url?: string }, _res: unknown, next: () => void) => {
     if (typeof req.url === 'string' && (isPublicTrackingPath(req.url) || PUBLIC_DELETE_PAGE.test(req.url) || PUBLIC_TERMS_PAGE.test(req.url) || PUBLIC_PRIVACY_PAGE.test(req.url))) {
       req.url = `/${GLOBAL_PREFIX}${req.url}`;

@@ -14,7 +14,7 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 import { createCategory, jpegBase64, purgeCategories } from './support/menu-fixtures';
-import { FixtureTrust, NativePhone } from './support/native-device-fixtures';
+import { FixtureTrust, NativePhone, UNLIMITED_DEVICE_CHALLENGES } from './support/native-device-fixtures';
 
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
@@ -33,7 +33,7 @@ describe('native remaining flows (fixture attestation)', () => {
   beforeAll(async () => {
     trust = new FixtureTrust();
     const base = { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, clientPhoneVerificationMode: 'DISABLED_TEST' as const };
-    app = await startAuthApp({}, { relaxTimeouts: true, deviceTrust: trust, configOverride: { ...base, accountRecoveryMode: 'DISABLED_TEST' } });
+    app = await startAuthApp({}, { relaxTimeouts: true, deviceTrust: trust, overrides: [UNLIMITED_DEVICE_CHALLENGES], configOverride: { ...base, accountRecoveryMode: 'DISABLED_TEST' } });
     closed = await startAuthApp({}, { configOverride: base });
   });
 

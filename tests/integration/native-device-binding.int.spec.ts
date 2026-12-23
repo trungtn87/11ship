@@ -25,7 +25,7 @@ import {
   sessionIdOfToken,
   startAuthApp,
 } from './support/auth-fixtures';
-import { FixtureTrust, NativePhone, createAuthority, FIXTURE_SIGNER, FIXTURE_PACKAGES } from './support/native-device-fixtures';
+import { FixtureTrust, NativePhone, createAuthority, FIXTURE_SIGNER, FIXTURE_PACKAGES, UNLIMITED_DEVICE_CHALLENGES } from './support/native-device-fixtures';
 
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
@@ -47,6 +47,7 @@ describe('native device binding (fixture attestation)', () => {
       {
         relaxTimeouts: true,
         deviceTrust: trust,
+        overrides: [UNLIMITED_DEVICE_CHALLENGES],
         configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, clientPhoneVerificationMode: 'DISABLED_TEST' },
       },
     );
@@ -164,6 +165,29 @@ describe('native device binding (fixture attestation)', () => {
       const limited = await app.call('POST', '/client-auth/device/challenges', { body: { app: 'FOOD', purpose: 'AUTH', key_id: keyId } });
       expect([limited.status, errorCode(limited), limited.headers.get('retry-after')]).toEqual([429, 'DEVICE_RATE_LIMITED', '60']);
     });
+  });
+
+  describe('challenge flood protection', () => {
+    let flooded: AuthApp;
+
+    beforeAll(async () => {
+      flooded = await startAuthApp({}, { deviceTrust: trust, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } } });
+    });
+
+    afterAll(async () => {
+      await flooded.close();
+    });
+
+    it('limits one network address to 60 challenges a minute, whatever key ids it names', async () => {
+      const ask = (): Promise<ApiResponse> => flooded.call('POST', '/client-auth/device/challenges', { body: { app: 'FOOD', purpose: 'AUTH', key_id: randomUUID() } });
+      for (let i = 0; i < 60; i += 1) {
+        expect((await ask()).status).toBe(201);
+      }
+      const limited = await ask();
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    });
+
   });
 
   describe('registration of an attested key', () => {
@@ -403,6 +427,19 @@ describe('native device binding (fixture attestation)', () => {
         body: { full_name: 'Khác', expected_version: 1 },
       });
       expect([stale.response.status, errorCode(stale.response)]).toEqual([409, 'VERSION_CONFLICT']);
+    });
+
+    it('verifies the signed body on the account deletion and client ops routes', async () => {
+      const { native, token } = await registerFood();
+      const answers: [string, number, string][] = [];
+      for (const [path, body] of [
+        ['/account/deletion/code', { reason: 'test' }],
+        ['/ops/client/version', { app: 'FOOD', version_name: '1.0.0', version_code: 1 }],
+      ] as const) {
+        const call = await native.signedCall('FOOD', 'POST', path, { bearer: token, body, idempotencyKey: randomUUID() });
+        answers.push([path, call.response.status, call.response.status < 400 ? 'OK' : String(errorCode(call.response))]);
+      }
+      expect(answers.filter(([, status, code]) => code === 'DEVICE_PROOF_INVALID' || status === 404)).toEqual([]);
     });
 
     it('logout needs the key too, answers 204 once revoked, and a replaced binding can still be logged out by its own key', async () => {

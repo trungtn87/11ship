@@ -11,6 +11,7 @@ import { ClientAuthController } from '../client-auth/client-auth.controller';
 import { CLIENT_AUTH_SETTINGS, clientAuthSettingsFrom } from '../client-auth/client-auth-policy';
 import { ClientDeviceBindingParticipant } from '../client-device/client-device-binding-participant';
 import { ClientDeviceProofService } from '../client-device/client-device-proof-service';
+import { DeviceChallengeLimiter } from '../client-device/device-challenge-limiter';
 import { ClientDeviceRepository } from '../client-device/client-device-repository';
 import { ClientDeviceService } from '../client-device/client-device-service';
 import { ClientDeviceController } from '../client-device/client-device.controller';
@@ -106,6 +107,7 @@ export class AuthModule {
         },
         ClientDeviceRepository,
         ClientDeviceService,
+        DeviceChallengeLimiter,
         ClientDeviceProofService,
         ClientDeviceBindingParticipant,
         ClientIdentityReader,
