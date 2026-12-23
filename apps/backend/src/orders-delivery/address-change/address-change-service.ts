@@ -97,9 +97,16 @@ export class AddressChangeService {
     if (order.placementQuoteVnd === null || order.placementQuoteVnd === undefined) {
       return 0;
     }
-    const first = await this.addressChangeRepo.firstOfOrder(context, order.orderId);
-    const placed = first === undefined ? order.feeEstimateVnd : first.originalFeeVnd;
+    const accepted = await this.addressChangeRepo.firstAcceptedOfOrder(context, order.orderId);
+    const placed = accepted === undefined ? order.feeEstimateVnd : accepted.originalFeeVnd;
     return placed === null ? 0 : Math.max(0, placed - order.placementQuoteVnd);
+  }
+
+  async #lockActiveDelivery(context: TransactionContext, orderId: string): Promise<void> {
+    const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
+    if (peeked !== undefined) {
+      await this.deliveries.lockById(context, peeked.deliveryId);
+    }
   }
 
   async requestOrderChange(
@@ -120,6 +127,10 @@ export class AddressChangeService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
+        if ((await this.orders.findById(context, orderId))?.customerUserId !== principal.userId) {
+          throw new AppError('ORDER_NOT_FOUND');
+        }
+        await this.#lockActiveDelivery(context, orderId);
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.customerUserId !== principal.userId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -308,10 +319,7 @@ export class AddressChangeService {
         if ((await this.orders.findById(context, orderId))?.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
         }
-        const peeked = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
-        if (peeked !== undefined) {
-          await this.deliveries.lockById(context, peeked.deliveryId);
-        }
+        await this.#lockActiveDelivery(context, orderId);
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');

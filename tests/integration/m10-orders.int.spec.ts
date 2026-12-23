@@ -260,6 +260,25 @@ describe('M10 — food orders', () => {
         const back = await moveBack(legacyId);
         expect((await shopView(legacyId)).money.fee).toMatchObject({ estimate_vnd: back.new_fee_vnd, customer_proposed: false });
       }
+
+      const drifted = ok(await callShipper(await confirmed(c, [line(bun, 1)]), { fee_payer: 'CUSTOMER' }), 201);
+      const driftedId = String(drifted.order_id);
+      await app.pool.query('UPDATE app.deliveries SET fee_vnd = fee_vnd + 5000, version = version + 1 WHERE order_id = $1::uuid', [driftedId]);
+      const askThenCancel = async (): Promise<Json> => {
+        routeKm = 4.5;
+        try {
+          const change = ok(await asCustomer(c, 'POST', `/customers/me/orders/${driftedId}/address-change-request`, {
+            expected_version: (await customerView(c, driftedId)).version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+          })).address_change_request as Json;
+          ok(await asCustomer(c, 'POST', `/customers/me/orders/${driftedId}/address-change-request/cancel`, { expected_version: change.version }));
+          return change;
+        } finally {
+          routeKm = 2.5;
+        }
+      };
+      const beforeForgetting = await askThenCancel();
+      await forgetNewRecords(driftedId);
+      expect((await askThenCancel()).new_fee_vnd).toBe(beforeForgetting.new_fee_vnd);
     } finally {
       for (const order of (await app.pool.query<{ order_id: string; version: string }>(`SELECT order_id, version::text FROM app.orders WHERE customer_user_id = $1::uuid AND status = 'PREPARING'`, [c.userId])).rows) {
         await asShop('POST', `/shop/me/orders/${order.order_id}/cancel`, { reason: 'Test complete', expected_version: Number(order.version) });
@@ -301,6 +320,33 @@ describe('M10 — food orders', () => {
     const [approved, accepted] = await Promise.all(pending);
     expect([approved.status, accepted.status]).toEqual([200, 200]);
     expect(await deliveryRow(deliveryId)).toMatchObject({ state: 'accepted', dropoff_address_text: '99 Đường Xa' });
+    ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
+  });
+
+  it('a customer asking for a new address waits for the delivery before holding the order, the same lock order as the shop deciding', async () => {
+    const c = await newCustomer(app);
+    extraCustomers.push(c.userId);
+    extraUsers.push(c.userId);
+    const order = await confirmed(c, [line(bun, 1)]);
+    const orderId = String(order.order_id);
+    const deliveryId = String((ok(await callShipper(order), 201).delivery as Json).delivery_id);
+    const version = (await customerView(c, orderId)).version;
+    const blocker = await app.pool.connect();
+    let asked: Promise<ApiResponse>;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid FOR UPDATE', [deliveryId]);
+      asked = asCustomer(c, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: version, recipient_name: 'An', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      });
+      await eventually(async () => (await rowLockWaitersRunning(app.pool, '%')) >= 1, 'the request waits');
+      await blocker.query('SELECT 1 FROM app.orders WHERE order_id = $1::uuid FOR UPDATE NOWAIT', [orderId]);
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    expect((await asked).status).toBe(200);
     ok(await asShop('POST', `/shop/me/orders/${orderId}/cancel`, { reason: 'Test complete', expected_version: (await shopView(orderId)).version }));
   });
 
