@@ -1,4 +1,5 @@
 import { createTransport } from '../../client-shared/src/auth/transport.js';
+import { mockAnswer } from './mock-data.js';
 
 declare const __API_BASE__: string;
 declare const __MOCK_BUILD__: boolean;
@@ -74,7 +75,6 @@ const transport = createTransport({ fetch: (input, init) => globalThis.fetch(inp
 
 async function get(path: string): Promise<unknown> {
   if (__MOCK_BUILD__) {
-    const { mockAnswer } = await import('./mock-data.js');
     const data = mockAnswer(path);
     if (data === undefined) {
       throw new ApiError('not-found');

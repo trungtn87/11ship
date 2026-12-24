@@ -21,7 +21,7 @@ Mở `http://127.0.0.1:5174/`. `ZALO_API_TARGET` mặc định `http://127.0.0.1
 
 ## Đóng gói
 
-`npm run build:web` tạo `dist/` bằng Vite. `zmp build` và `zmp deploy` cần `zmp login` và Mini App ID nên chưa chạy; đặt `ZALO_API_BASE` là địa chỉ API tuyệt đối khi build bản thật (mặc định rỗng, đường dẫn tương đối qua proxy).
+`npm run build:web` tạo `www/` bằng Vite (thư mục zmp deploy đọc). `zmp build` và `zmp deploy` cần `zmp login` và Mini App ID nên chưa chạy; đặt `ZALO_API_BASE` là địa chỉ API tuyệt đối khi build bản thật (mặc định rỗng, đường dẫn tương đối qua proxy).
 
 ## Dùng lại từ `apps/client-shared`
 

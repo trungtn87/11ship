@@ -5,7 +5,18 @@ import '../../client-shared/public/components.css';
 import { h } from '../../client-shared/src/dom.js';
 import { renderAreas, renderCart, renderHome, renderShop, ScreenContext } from './screens.js';
 
-const root = document.getElementById('app');
+function mountPoint(): HTMLElement {
+  const existing = document.getElementById('zf-root');
+  if (existing !== null) {
+    return existing;
+  }
+  const created = document.createElement('div');
+  created.id = 'zf-root';
+  document.body.appendChild(created);
+  return created;
+}
+
+const root = mountPoint();
 
 function parse(hash: string): { name: string; id?: string } {
   const parts = hash.replace(/^#\/?/, '').split('/');
@@ -13,9 +24,6 @@ function parse(hash: string): { name: string; id?: string } {
 }
 
 function render(): void {
-  if (root === null) {
-    return;
-  }
   const route = parse(window.location.hash);
   const context: ScreenContext = {
     store: window.localStorage,
