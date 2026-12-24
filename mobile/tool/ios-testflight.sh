@@ -44,6 +44,7 @@ write_export_options() {
   <key>destination</key><string>$destination</string>
   <key>teamID</key><string>$IOS_TEAM_ID</string>
   <key>signingStyle</key><string>automatic</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
   <key>uploadSymbols</key><$symbols/>
 </dict></plist>
 PLIST
@@ -77,7 +78,7 @@ shopt -u nullglob
 for item in ${nested[@]+"${nested[@]}"}; do
   codesign --force --sign - --timestamp=none "$item"
 done
-codesign --force --sign - --timestamp=none --entitlements "$entitlements_file" "$archived_app"
+codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements "$entitlements_file" "$archived_app"
 require_aps_production "$archived_app" "archive"
 
 write_export_options export false
