@@ -2,44 +2,43 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../help/help_articles.dart';
 
-String guideSeenKey(HelpApp app, String userId) =>
-    'n11.guide_seen.${app.name}.$userId';
+String guideProgressKey(HelpApp app) => 'n11.guide.v2.${app.name}';
 
-abstract class GuideSeenStore {
-  Future<bool> isSeen(String key);
+abstract class GuideProgressStore {
+  Future<int?> read(String key);
 
-  Future<void> markSeen(String key);
+  Future<void> write(String key, int value);
 }
 
-class PreferencesGuideSeenStore implements GuideSeenStore {
-  const PreferencesGuideSeenStore();
+class PreferencesGuideProgressStore implements GuideProgressStore {
+  const PreferencesGuideProgressStore();
 
   @override
-  Future<bool> isSeen(String key) async =>
-      (await SharedPreferences.getInstance()).getBool(key) ?? false;
+  Future<int?> read(String key) async =>
+      (await SharedPreferences.getInstance()).getInt(key);
 
   @override
-  Future<void> markSeen(String key) async {
-    await (await SharedPreferences.getInstance()).setBool(key, true);
+  Future<void> write(String key, int value) async {
+    await (await SharedPreferences.getInstance()).setInt(key, value);
   }
 }
 
-class MemoryGuideSeenStore implements GuideSeenStore {
-  MemoryGuideSeenStore({Set<String>? seen, this.failing = false})
-      : seen = seen ?? <String>{};
+class MemoryGuideProgressStore implements GuideProgressStore {
+  MemoryGuideProgressStore({Map<String, int>? values, this.failing = false})
+      : values = values ?? <String, int>{};
 
-  final Set<String> seen;
+  final Map<String, int> values;
   bool failing;
 
   @override
-  Future<bool> isSeen(String key) async =>
-      failing ? throw StateError('store') : seen.contains(key);
+  Future<int?> read(String key) async =>
+      failing ? throw StateError('store') : values[key];
 
   @override
-  Future<void> markSeen(String key) async {
+  Future<void> write(String key, int value) async {
     if (failing) {
       throw StateError('store');
     }
-    seen.add(key);
+    values[key] = value;
   }
 }

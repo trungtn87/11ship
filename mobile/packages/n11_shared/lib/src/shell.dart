@@ -5,10 +5,11 @@ import 'package:flutter/services.dart';
 
 import 'brand.dart';
 import 'config.dart';
+import 'guide/guide_coach.dart';
+import 'guide/guide_controller.dart';
 import 'guide/guide_store.dart';
-import 'guide/guide_tour.dart';
-import 'health.dart';
 import 'help/help_articles.dart';
+import 'health.dart';
 import 'account/session_controller.dart';
 import 'm08/m08_controller.dart';
 import 'm08/m08_models.dart';
@@ -82,7 +83,7 @@ class TabSpec {
   final TabBody body;
 }
 
-class N11App extends StatelessWidget {
+class N11App extends StatefulWidget {
   const N11App({
     super.key,
     required this.brand,
@@ -95,8 +96,10 @@ class N11App extends StatelessWidget {
     this.updates,
     this.session,
     this.keepBottomNavOnChildRoutes = false,
+    this.guideStore = const PreferencesGuideProgressStore(),
   });
 
+  final GuideProgressStore guideStore;
   final String? navigationIdentity;
   final AppBrand brand;
   final List<TabSpec> tabs;
@@ -114,29 +117,55 @@ class N11App extends StatelessWidget {
   final Duration pollInterval;
 
   @override
+  State<N11App> createState() => _N11AppState();
+}
+
+class _N11AppState extends State<N11App> {
+  final GuidePopupObserver _popups = GuidePopupObserver();
+
+  @override
+  void dispose() {
+    _popups.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppBrand brand = widget.brand;
+    final SessionController? session = widget.session;
+    final AppUpdateController? updates = widget.updates;
     return MaterialApp(
       title: brand.name,
       debugShowCheckedModeBanner: false,
       theme: buildN11Theme(
         pageGradient: brand.id == AppId.food ? N11V5.homeGradient : null,
       ),
-      builder: updates == null
-          ? null
-          : (BuildContext context, Widget? child) => AppUpdateGate(
-              controller: updates!,
-              child: child ?? const SizedBox.shrink(),
-            ),
+      navigatorObservers: <NavigatorObserver>[_popups],
+      builder: (BuildContext context, Widget? child) {
+        Widget body = child ?? const SizedBox.shrink();
+        if (session != null) {
+          body = FirstRunGuideHost(
+            session: session,
+            app: brand.id == AppId.food ? HelpApp.food : HelpApp.ship,
+            store: widget.guideStore,
+            popups: _popups,
+            child: body,
+          );
+        }
+        return updates == null
+            ? body
+            : AppUpdateGate(controller: updates, child: body);
+      },
       home: N11Shell(
-        navigationIdentity: navigationIdentity,
+        navigationIdentity: widget.navigationIdentity,
         brand: brand,
-        tabs: tabs,
-        config: config,
-        transport: transport,
-        pollInterval: pollInterval,
-        notifications: notifications,
+        tabs: widget.tabs,
+        config: widget.config,
+        transport: widget.transport,
+        pollInterval: widget.pollInterval,
+        notifications: widget.notifications,
         session: session,
-        keepBottomNavOnChildRoutes: keepBottomNavOnChildRoutes,
+        keepBottomNavOnChildRoutes: widget.keepBottomNavOnChildRoutes,
       ),
     );
   }
@@ -154,7 +183,6 @@ class N11Shell extends StatefulWidget {
     this.notifications,
     this.session,
     this.keepBottomNavOnChildRoutes = false,
-    this.guideStore = const PreferencesGuideSeenStore(),
   });
 
   final SessionController? session;
@@ -166,7 +194,6 @@ class N11Shell extends StatefulWidget {
   final Duration pollInterval;
   final NotificationShell? notifications;
   final bool keepBottomNavOnChildRoutes;
-  final GuideSeenStore guideStore;
 
   @override
   State<N11Shell> createState() => _N11ShellState();
@@ -390,6 +417,24 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     }
   }
 
+  void _guideGoHome() {
+    Navigator.of(context, rootNavigator: true)
+        .popUntil((Route<dynamic> route) => route.isFirst);
+    for (int i = 0; i < _navigatorKeys.length; i++) {
+      _popTabToRoot(i);
+    }
+    if (_diagnostics) {
+      _closeDiagnostics();
+    }
+    _select(0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    GuideScope.maybeOf(context)?.onRestart = _guideGoHome;
+  }
+
   void _openDiagnostics() => setState(() => _diagnostics = true);
 
   void _closeDiagnostics() => setState(() => _diagnostics = false);
@@ -523,7 +568,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
         onSelect: _select,
       ),
     );
-    final SessionController? guideSession = widget.session;
     return HealthScope(
       monitor: _monitor,
       child: PopScope(
@@ -540,29 +584,20 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
             _select(0);
           }
         },
-        child: guideSession == null
-            ? _styled(scaffold)
-            : FirstRunGuideHost(
-                session: guideSession,
-                app: widget.brand.id == AppId.food ? HelpApp.food : HelpApp.ship,
-                store: widget.guideStore,
-                child: _styled(scaffold),
-              ),
+        child: widget.brand.id == AppId.food
+            ? AnnotatedRegion<SystemUiOverlayStyle>(
+                value: const SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: Brightness.dark,
+                  statusBarBrightness: Brightness.light,
+                  systemStatusBarContrastEnforced: false,
+                ),
+                child: scaffold,
+              )
+            : scaffold,
       ),
     );
   }
-
-  Widget _styled(Widget scaffold) => widget.brand.id == AppId.food
-      ? AnnotatedRegion<SystemUiOverlayStyle>(
-          value: const SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.dark,
-            statusBarBrightness: Brightness.light,
-            systemStatusBarContrastEnforced: false,
-          ),
-          child: scaffold,
-        )
-      : scaffold;
 
   Widget _tabArea(int i, bool diagnostics, Widget body) {
     final TabSpec tab = widget.tabs[i];
