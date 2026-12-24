@@ -585,6 +585,11 @@ export class OrderRepository {
     return row === undefined ? undefined : toOrder(row);
   }
 
+  async awaitingDispatchOver(context: TransactionContext, orderId: string, waitedMs: number): Promise<boolean> {
+    const result = await context.query(`SELECT 1 FROM app.orders o WHERE o.order_id = $1::uuid AND ${awaitingDispatchSql('$2')}`, [orderId, waitedMs]);
+    return result.rows.length > 0;
+  }
+
   async listItems(context: TransactionContext, orderId: string): Promise<ItemRow[]> {
     const result = await context.query<RawItem>(`SELECT ${ITEM_COLUMNS} FROM app.order_items i WHERE i.order_id = $1::uuid AND i.superseded_at IS NULL ORDER BY i.line_no`, [orderId]);
     return result.rows.map(toItem);

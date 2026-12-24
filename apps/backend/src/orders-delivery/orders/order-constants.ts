@@ -19,6 +19,7 @@ export const SCHEDULE_REMINDER_LEAD_MS = 30 * 60_000;
 export const SCHEDULE_REMINDER_GRACE_MS = 15 * 60_000;
 export const DISPATCH_REMINDER_AFTER_MS = 20 * 60_000;
 export const DISPATCH_ESCALATION_AFTER_MS = 40 * 60_000;
+export const CUSTOMER_CANCEL_UNSHIPPED_NOTE = 'Quán chưa gọi shipper quá 40 phút';
 
 export const ORDER_PLACEMENT_LIMITS: { maxOpenOrders: number; maxNewOrdersPerWindow: number; windowMs: number } = {
   maxOpenOrders: 3,

@@ -118,6 +118,9 @@ class _Push implements PushPort {
   @override
   Future<void> deleteToken() async {}
   @override
+  Future<void> setBadge(int count) async {}
+
+  @override
   Stream<String> get tokenRefreshes => const Stream<String>.empty();
   @override
   Stream<String> get taps => tapController.stream;

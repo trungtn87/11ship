@@ -44,6 +44,7 @@ write_export_options() {
   <key>destination</key><string>$destination</string>
   <key>teamID</key><string>$IOS_TEAM_ID</string>
   <key>signingStyle</key><string>automatic</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
   <key>uploadSymbols</key><$symbols/>
 </dict></plist>
 PLIST
@@ -64,23 +65,21 @@ flutter build ios --release --no-codesign \
   --dart-define=DEVICE_ENVIRONMENT="$DEVICE_ENVIRONMENT"
 
 cd ios
-release_xcconfig="Flutter/Release.xcconfig"
-[ -f "$release_xcconfig" ] || { echo "missing $release_xcconfig in the generated iOS project" >&2; exit 1; }
-if ! grep -q '^// ios-testflight distribution signing$' "$release_xcconfig"; then
-  {
-    printf '\n// ios-testflight distribution signing\n'
-    printf 'CODE_SIGN_STYLE = Automatic\n'
-    printf 'DEVELOPMENT_TEAM = %s\n' "$IOS_TEAM_ID"
-    printf 'CODE_SIGN_IDENTITY = Apple Distribution\n'
-    printf 'CODE_SIGN_IDENTITY[sdk=iphoneos*] = Apple Distribution\n'
-  } >> "$release_xcconfig"
-fi
-
 xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$work/Runner.xcarchive" \
-  "${auth[@]}" \
+  DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
   archive
-require_aps_production "$work/Runner.xcarchive/Products/Applications/Runner.app" "archive"
+entitlements_file="$PWD/Runner/Runner.entitlements"
+[ -f "$entitlements_file" ] || { echo "missing Runner/Runner.entitlements in the generated iOS project" >&2; exit 1; }
+archived_app="$work/Runner.xcarchive/Products/Applications/Runner.app"
+shopt -s nullglob
+nested=("$archived_app"/Frameworks/*.framework "$archived_app"/Frameworks/*.dylib "$archived_app"/PlugIns/*.appex)
+shopt -u nullglob
+for item in ${nested[@]+"${nested[@]}"}; do
+  codesign --force --sign - --timestamp=none "$item"
+done
+codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements "$entitlements_file" "$archived_app"
+require_aps_production "$archived_app" "archive"
 
 write_export_options export false
 xcodebuild -exportArchive -archivePath "$work/Runner.xcarchive" -exportOptionsPlist "$work/ExportOptions-export.plist" \
