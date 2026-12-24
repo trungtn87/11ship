@@ -63,6 +63,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       children: <Widget>[
         if (((widget.app == HelpApp.food &&
                     (widget.role == HelpRole.customer ||
+                        widget.role == HelpRole.shopOwner ||
                         widget.role == HelpRole.guest)) ||
                 (widget.app == HelpApp.ship &&
                     (widget.role == HelpRole.shipper ||
@@ -76,7 +77,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                 title: 'Xem lại hướng dẫn',
                 sub: widget.app == HelpApp.ship
                     ? 'Robot chỉ cách nhận đơn và giao đơn'
-                    : 'Robot dẫn các bước cơ bản',
+                    : widget.role == HelpRole.shopOwner
+                        ? 'Robot chỉ cách lên thực đơn và xử lý đơn'
+                        : 'Robot dẫn các bước cơ bản',
                 onTap: () => GuideScope.maybeOf(context)?.restart(),
               ),
             ],

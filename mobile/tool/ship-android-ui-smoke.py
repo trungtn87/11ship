@@ -84,6 +84,14 @@ try:
     time.sleep(1)
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
+    wait('mình là robot 11Ship')
+    capture('00-guide')
+    tap('Bỏ qua')
+    for _ in range(5):
+        if find('mình là robot 11Ship') is None:
+            break
+        time.sleep(1)
+    assert find('mình là robot 11Ship') is None, 'the robot must disappear after Bỏ qua'
     wait('Bản đồ offline Cao Bằng đã hiển thị')
     _, locate_y = wait('Bật định vị ngay')
     assert locate_y < 730, f'the locate button must be on the first screen, got y={locate_y}'

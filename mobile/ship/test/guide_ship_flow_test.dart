@@ -136,12 +136,22 @@ void main() {
     expect(_text(tester), contains('Có đơn rồi'));
     expect(find.byKey(const Key('guide-step-count')), findsNothing);
     expect(find.byKey(const Key('guide-skip')), findsOneWidget);
+    await _settle(tester);
+    await _settle(tester);
+    final Rect button = tester.getRect(find.byKey(const Key('m07-accept-o-1')));
+    final Rect bubble = tester.getRect(find.byKey(const Key('guide-text')));
+    final Rect drop = tester.getRect(find.textContaining('Giao:').first);
+    expect(bubble.top, greaterThan(button.bottom));
+    expect(drop.bottom, lessThan(button.top));
+    expect(drop.top, greaterThan(0));
+    expect(find.text('Quán Mẫu'), findsOneWidget);
+    expect(tester.getRect(find.text('Quán Mẫu')).top, greaterThan(0));
     final int before = (await rig.source.offers()).length;
     await tester.tap(find.byKey(const Key('m07-accept-o-1')));
     await _settle(tester);
     expect((await rig.source.offers()).length, before - 1);
     expect(rig.store.values[keyB], 1);
-    expect(find.byKey(const Key('guide-coach')), findsNothing);
+    expect(_text(tester), contains('cầm hàng'));
     await tester.pumpWidget(const SizedBox());
   });
 

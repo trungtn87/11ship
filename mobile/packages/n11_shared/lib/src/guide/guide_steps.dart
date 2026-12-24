@@ -11,6 +11,7 @@ class GuideStep {
       this.counted = true,
       this.closing = false,
       this.canAdvance = false,
+      this.roomBelow = 0,
       this.audience = GuideAudience.anyone});
 
   final String anchor;
@@ -20,6 +21,7 @@ class GuideStep {
   final bool counted;
   final bool closing;
   final bool canAdvance;
+  final double roomBelow;
   final GuideAudience audience;
 }
 
@@ -96,6 +98,7 @@ const List<GuideStep> shipperGuideSteps = <GuideStep>[
       anchor: 'offer-accept',
       group: shipOrderGroup,
       counted: false,
+      roomBelow: 190,
       audience: GuideAudience.member,
       text:
           'Có đơn rồi! Bạn xem điểm lấy, điểm giao và phí, thấy hợp thì bấm đây để nhận nhé.'),
@@ -113,4 +116,40 @@ const List<GuideStep> shipperGuideSteps = <GuideStep>[
       counted: false,
       audience: GuideAudience.member,
       text: 'Giao tận tay khách xong, bạn mới bấm nút này nha.'),
+];
+
+const int ownerIntroGroup = 0;
+const int ownerOrderGroup = 1;
+
+const List<GuideStep> ownerGuideSteps = <GuideStep>[
+  GuideStep(
+      anchor: 'status-card',
+      kind: GuideStepKind.view,
+      text:
+          'Chào chủ quán, mình là robot 11Food! Ở đây bạn xem quán đang mở hay đóng cửa nhé.'),
+  GuideStep(
+      anchor: 'manage-hours',
+      kind: GuideStepKind.view,
+      text: 'Bạn đặt giờ mở cửa ở đây, quán sẽ tự mở và đóng theo giờ đó.'),
+  GuideStep(
+      anchor: 'manage-menu',
+      text: 'Giờ mình lên thực đơn nha. Bạn bấm vào đây.'),
+  GuideStep(
+      anchor: 'menu-add',
+      text:
+          'Bấm đây để thêm món. Món có ảnh và giá rõ thì khách dễ chọn hơn đó!'),
+  GuideStep(
+      anchor: 'order-confirm',
+      kind: GuideStepKind.view,
+      group: ownerOrderGroup,
+      counted: false,
+      text:
+          'Có đơn mới! Bạn xem món và địa chỉ, làm được thì bấm nút này để khách yên tâm nhé.'),
+  GuideStep(
+      anchor: 'order-call',
+      kind: GuideStepKind.view,
+      group: ownerOrderGroup,
+      counted: false,
+      text:
+          'Món xong rồi thì bấm nút này để gọi shipper tới lấy. Bạn gọi sớm nhé, quá 40 phút khách có thể hủy đơn.'),
 ];

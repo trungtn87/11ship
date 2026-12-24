@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,8 @@ bool guideEligible(SessionController session, HelpApp app) {
   return switch (session.status) {
     SessionStatus.guest => true,
     SessionStatus.signedIn => app == HelpApp.food
-        ? session.identity?.activeRole == 'CUSTOMER'
+        ? session.identity?.activeRole == 'CUSTOMER' ||
+            session.identity?.activeRole == 'SHOP_OWNER'
         : _isShipperIdentity(session),
     _ => false,
   };
@@ -98,6 +100,7 @@ class FirstRunGuideHost extends StatefulWidget {
 
 class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
   GuideController? _controller;
+  GuideController? _owner;
 
   @override
   void initState() {
@@ -105,11 +108,20 @@ class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
     widget.session.addListener(_onSession);
     widget.popups?.addListener(_onSession);
     _controller = GuideController(
-        steps: widget.app == HelpApp.food ? customerGuideSteps : shipperGuideSteps,
+        steps:
+            widget.app == HelpApp.food ? customerGuideSteps : shipperGuideSteps,
         store: widget.store,
         storageKey: guideProgressKey(widget.app),
         dynamicNumbering: widget.app != HelpApp.food)
       ..load();
+    if (widget.app == HelpApp.food) {
+      _owner = GuideController(
+          steps: ownerGuideSteps,
+          store: widget.store,
+          storageKey: '${guideProgressKey(widget.app)}.owner',
+          homeTab: 'account')
+        ..load();
+    }
   }
 
   @override
@@ -130,6 +142,7 @@ class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
     widget.session.removeListener(_onSession);
     widget.popups?.removeListener(_onSession);
     _controller?.dispose();
+    _owner?.dispose();
     super.dispose();
   }
 
@@ -141,13 +154,20 @@ class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
 
   @override
   Widget build(BuildContext context) {
-    final GuideController? controller = _controller;
-    if (controller == null) {
+    final GuideController? base = _controller;
+    if (base == null) {
       return widget.child;
     }
-    controller.setViewer(widget.session.status == SessionStatus.signedIn
+    final GuideViewer viewer = widget.session.status == SessionStatus.signedIn
         ? GuideViewer.member
-        : GuideViewer.guest);
+        : GuideViewer.guest;
+    base.setViewer(viewer);
+    _owner?.setViewer(viewer);
+    final GuideController controller = _owner != null &&
+            viewer == GuideViewer.member &&
+            widget.session.identity?.activeRole == 'SHOP_OWNER'
+        ? _owner!
+        : base;
     final bool shown = guideEligible(widget.session, widget.app) &&
         !(AppUpdateScope.maybeOf(context)?.showNotice ?? false) &&
         !(widget.popups?.open ?? false) &&
@@ -164,7 +184,10 @@ class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
           children: <Widget>[
             widget.child,
             if (shown)
-              Positioned.fill(child: GuideCoachLayer(controller: controller)),
+              Positioned.fill(
+                  child: GuideCoachLayer(
+                      key: ValueKey<GuideController>(controller),
+                      controller: controller)),
           ],
         ),
       ),
@@ -182,6 +205,26 @@ class GuideCoachLayer extends StatefulWidget {
 }
 
 class _GuideCoachLayerState extends State<GuideCoachLayer> {
+  Timer? _poll;
+  bool _waiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = Timer.periodic(const Duration(milliseconds: 200), (Timer _) {
+      if (_waiting && mounted) {
+        widget.controller.touch();
+        WidgetsBinding.instance.scheduleFrame();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final GuideController controller = widget.controller;
@@ -190,6 +233,7 @@ class _GuideCoachLayerState extends State<GuideCoachLayer> {
       builder: (BuildContext context, Widget? _) {
         final Size screen = MediaQuery.sizeOf(context);
         final GuideTarget? target = controller.resolve(screen);
+        _waiting = target == null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
             return;
@@ -270,9 +314,17 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
         widget.target.rect.inflate(6).intersect(Offset.zero & size);
     final double roomAbove = hole.top - pad.top - 16;
     final double roomBelow = size.height - hole.bottom - pad.bottom - 50;
-    final bool above = roomAbove >= roomBelow;
-    final double room = (above ? roomAbove : roomBelow).clamp(130.0, 600.0);
     final bool tapThrough = widget.step.kind == GuideStepKind.tap;
+    final double availBelow =
+        size.height - pad.bottom - (hole.bottom + (tapThrough ? 42 : 8)) - 8;
+    final bool below = widget.step.roomBelow > 0 && availBelow >= 124;
+    final bool above = !below && roomAbove >= roomBelow;
+    final double room = (below
+            ? availBelow
+            : above
+                ? roomAbove
+                : roomBelow)
+        .clamp(130.0, 600.0);
     final bool showNext = !tapThrough || widget.step.canAdvance;
     final double rowWidth = size.width < 372 ? size.width - 24 : 348;
     final double left = ((size.width - rowWidth) / 2).clamp(8.0, 400.0);

@@ -426,7 +426,18 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     if (_diagnostics) {
       _closeDiagnostics();
     }
-    _select(0);
+    final GuideController? guide = GuideScope.maybeOf(context);
+    final int home = guide?.homeTab == null
+        ? 0
+        : widget.tabs.indexWhere((TabSpec t) => t.id == guide!.homeTab);
+    _select(home < 0 ? 0 : home);
+    if (guide?.homeTab != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          guide?.landing?.call();
+        }
+      });
+    }
   }
 
   @override

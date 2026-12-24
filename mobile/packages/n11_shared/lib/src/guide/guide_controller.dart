@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -21,6 +23,7 @@ class GuideController extends ChangeNotifier {
       required this.store,
       required this.storageKey,
       this.dynamicNumbering = false,
+      this.homeTab,
       this.onRestart})
       : _groups = _splitGroups(steps) {
     _pos = List<int>.filled(_groups.length, 0);
@@ -32,7 +35,9 @@ class GuideController extends ChangeNotifier {
   final GuideProgressStore store;
   final String storageKey;
   final bool dynamicNumbering;
+  final String? homeTab;
   VoidCallback? onRestart;
+  VoidCallback? landing;
 
   final List<List<int>> _groups;
   late final List<int> _pos;
@@ -41,6 +46,9 @@ class GuideController extends ChangeNotifier {
   final List<GuideAnchorState> _anchors = <GuideAnchorState>[];
   final Set<GuideAnchorState> _scrolled = <GuideAnchorState>{};
   final List<GuideAnchorState> _toScroll = <GuideAnchorState>[];
+  final Map<GuideAnchorState, double> _need = <GuideAnchorState, double>{};
+  final Map<GuideAnchorState, Rect> _lastRect = <GuideAnchorState, Rect>{};
+  Rect _bounds = Rect.zero;
   GuideViewer _viewer = GuideViewer.guest;
   bool _override = false;
   bool _loaded = false;
@@ -172,6 +180,8 @@ class GuideController extends ChangeNotifier {
   void unregister(GuideAnchorState anchor) {
     _anchors.remove(anchor);
     _scrolled.remove(anchor);
+    _need.remove(anchor);
+    _lastRect.remove(anchor);
     touch();
   }
 
@@ -194,14 +204,15 @@ class GuideController extends ChangeNotifier {
         GuideAudience.member => _viewer == GuideViewer.member,
       };
 
-  bool _present(GuideStep step) => _anchors
-      .any((GuideAnchorState a) => a.id == step.anchor && a.usable);
+  bool _present(GuideStep step) =>
+      _anchors.any((GuideAnchorState a) => a.id == step.anchor && a.usable);
 
   GuideTarget? resolve(Size screen) {
     if (!active) {
       return null;
     }
     final Rect bounds = Offset.zero & screen;
+    _bounds = bounds;
     for (int g = _groups.length - 1; g >= 0; g--) {
       if (_held[g] && !_override) {
         continue;
@@ -231,14 +242,34 @@ class GuideController extends ChangeNotifier {
           final int byTop = x.$2.top.compareTo(y.$2.top);
           return byTop != 0 ? byTop : x.$2.left.compareTo(y.$2.left);
         });
+      final double need = steps[i].roomBelow;
+      final Rect strict = need > 0
+          ? Rect.fromLTRB(
+              bounds.left, bounds.top, bounds.right, bounds.bottom - need)
+          : bounds;
       for (final (GuideAnchorState, Rect) item in placed) {
-        if (item.$1.fullyVisible(item.$2, bounds)) {
+        if (item.$1.fullyVisible(item.$2, strict)) {
           return _target(g, local, item.$2);
         }
       }
+      if (need > 0) {
+        for (final (GuideAnchorState, Rect) item in placed) {
+          if (_scrolled.contains(item.$1) &&
+              item.$1.fullyVisible(item.$2, bounds)) {
+            return _target(g, local, item.$2);
+          }
+        }
+      }
+      final Map<GuideAnchorState, Rect> before =
+          Map<GuideAnchorState, Rect>.of(_lastRect);
       for (final (GuideAnchorState, Rect) item in placed) {
-        if (_scrolled.add(item.$1)) {
+        _lastRect[item.$1] = item.$2;
+      }
+      for (final (GuideAnchorState, Rect) item in placed) {
+        if ((before[item.$1] == null || before[item.$1] == item.$2) &&
+            _scrolled.add(item.$1)) {
           _toScroll.add(item.$1);
+          _need[item.$1] = need;
           break;
         }
       }
@@ -280,8 +311,13 @@ class GuideController extends ChangeNotifier {
     final List<GuideAnchorState> queued = List<GuideAnchorState>.of(_toScroll);
     _toScroll.clear();
     for (final GuideAnchorState anchor in queued) {
+      final double need = _need.remove(anchor) ?? 0;
       if (anchor.mounted) {
-        anchor.bringIntoView();
+        if (need > 0) {
+          anchor.scrollForRoomBelow(_bounds.bottom - need);
+        } else {
+          anchor.bringIntoView();
+        }
       }
     }
   }
@@ -385,6 +421,30 @@ class GuideAnchorState extends State<GuideAnchor> {
     return true;
   }
 
+  bool scrollForRoomBelow(double limit) {
+    final ScrollableState? scrollable = Scrollable.maybeOf(context);
+    final Rect? rect = globalRect();
+    final RenderObject? view = scrollable?.context.findRenderObject();
+    if (scrollable == null ||
+        rect == null ||
+        view is! RenderBox ||
+        !view.attached ||
+        !view.hasSize) {
+      return bringIntoView();
+    }
+    final double clipTop = (view.localToGlobal(Offset.zero) & view.size).top;
+    final double delta = math.min(rect.bottom - limit, rect.top - clipTop - 4);
+    if (delta <= 0) {
+      return bringIntoView();
+    }
+    final ScrollPosition position = scrollable.position;
+    final double to = (position.pixels + delta)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    position.animateTo(to,
+        duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    return true;
+  }
+
   bool bringIntoView() {
     if (Scrollable.maybeOf(context) == null) {
       return false;
@@ -399,4 +459,48 @@ class GuideAnchorState extends State<GuideAnchor> {
     _controller?.touch();
     return widget.child;
   }
+}
+
+class GuideLanding extends StatefulWidget {
+  const GuideLanding({super.key, required this.onLand, required this.child});
+
+  final VoidCallback onLand;
+  final Widget child;
+
+  @override
+  State<GuideLanding> createState() => _GuideLandingState();
+}
+
+class _GuideLandingState extends State<GuideLanding> {
+  GuideController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final GuideController? next = GuideScope.maybeOf(context);
+    if (next != _controller) {
+      if (_controller?.landing == _land) {
+        _controller?.landing = null;
+      }
+      _controller = next;
+    }
+    _controller?.landing = _land;
+  }
+
+  void _land() {
+    if (mounted) {
+      widget.onLand();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_controller?.landing == _land) {
+      _controller?.landing = null;
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
