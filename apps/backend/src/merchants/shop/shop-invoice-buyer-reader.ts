@@ -2,14 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 const SQL = `
-  SELECT name, contact_phone_normalized AS phone
+  SELECT shop_id AS id, name, contact_phone_normalized AS phone
     FROM app.shops
-   WHERE shop_id = $1`;
+   WHERE shop_id = ANY($1::uuid[])`;
 
 @Injectable()
 export class ShopInvoiceBuyerReader {
-  async invoiceBuyer(context: TransactionContext, id: string): Promise<{ readonly name: string; readonly phone: string } | null> {
-    const result = await context.query<{ name: string; phone: string }>(SQL, [id]);
-    return result.rows[0] ?? null;
+  async invoiceBuyers(context: TransactionContext, ids: readonly string[]): Promise<{ readonly id: string; readonly name: string; readonly phone: string }[]> {
+    return (await context.query<{ id: string; name: string; phone: string }>(SQL, [ids])).rows;
   }
 }

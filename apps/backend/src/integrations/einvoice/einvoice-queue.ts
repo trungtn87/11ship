@@ -4,9 +4,16 @@ import { UnqueuedTopup, WalletInvoiceSourceReader } from '../../finance/wallet/w
 import { ShopInvoiceBuyerReader } from '../../merchants/shop/shop-invoice-buyer-reader';
 import { DriverInvoiceBuyerReader } from '../../orders-delivery/driver/driver-invoice-buyer-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { EinvoiceConfig } from './einvoice-config';
 import { EinvoiceRepository, NewEinvoiceJob } from './einvoice-repository';
 
 const QUEUE_LIMIT = 200;
+
+interface InvoiceBuyer {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string;
+}
 
 @Injectable()
 export class EinvoiceQueue {
@@ -18,22 +25,19 @@ export class EinvoiceQueue {
     private readonly shops: ShopInvoiceBuyerReader,
   ) {}
 
-  async enqueue(context: TransactionContext, sinceIso: string): Promise<void> {
-    await this.#add(context, 'SHIPPER_TOPUP', await this.shipperTopups.unqueuedTopups(context, sinceIso, QUEUE_LIMIT), (id) => this.drivers.invoiceBuyer(context, id));
-    await this.#add(context, 'SHOP_TOPUP', await this.shopTopups.unqueuedTopups(context, sinceIso, QUEUE_LIMIT), (id) => this.shops.invoiceBuyer(context, id));
+  async enqueue(context: TransactionContext, config: EinvoiceConfig): Promise<void> {
+    const shipper = await this.shipperTopups.unqueuedTopups(context, config.environment, config.enabledFromIso, QUEUE_LIMIT);
+    const shop = await this.shopTopups.unqueuedTopups(context, config.environment, config.enabledFromIso, QUEUE_LIMIT);
+    const drivers = await this.drivers.invoiceBuyers(context, shipper.map((topup) => topup.ownerId));
+    const shops = await this.shops.invoiceBuyers(context, shop.map((topup) => topup.ownerId));
+    await this.jobs.insert(context, config, [...jobsOf('SHIPPER_TOPUP', shipper, drivers), ...jobsOf('SHOP_TOPUP', shop, shops)]);
   }
+}
 
-  async #add(
-    context: TransactionContext,
-    sourceKind: NewEinvoiceJob['sourceKind'],
-    topups: readonly UnqueuedTopup[],
-    buyerOf: (ownerId: string) => Promise<{ readonly name: string; readonly phone: string } | null>,
-  ): Promise<void> {
-    for (const topup of topups) {
-      const buyer = await buyerOf(topup.ownerId);
-      if (buyer !== null) {
-        await this.jobs.insert(context, { topupId: topup.topupId, sourceKind, amountVnd: topup.amountVnd, buyerName: buyer.name, buyerPhone: buyer.phone, paidAtIso: topup.paidAtIso });
-      }
-    }
-  }
+function jobsOf(sourceKind: NewEinvoiceJob['sourceKind'], topups: readonly UnqueuedTopup[], buyers: readonly InvoiceBuyer[]): NewEinvoiceJob[] {
+  const byId = new Map(buyers.map((buyer) => [buyer.id, buyer]));
+  return topups.flatMap((topup) => {
+    const buyer = byId.get(topup.ownerId);
+    return buyer === undefined ? [] : [{ topupId: topup.topupId, sourceKind, amountVnd: topup.amountVnd, buyerName: buyer.name, buyerPhone: buyer.phone, paidAtIso: topup.paidAtIso }];
+  });
 }

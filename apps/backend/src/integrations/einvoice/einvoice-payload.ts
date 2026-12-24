@@ -20,12 +20,21 @@ export function einvoiceReference(topupId: string): string {
 }
 
 export function splitTax(totalVnd: number, taxRate: number): { readonly beforeTaxVnd: number; readonly taxVnd: number } {
-  const beforeTaxVnd = taxRate > 0 ? Math.round((totalVnd * 100) / (100 + taxRate)) : totalVnd;
+  if (taxRate <= 0) {
+    return { beforeTaxVnd: totalVnd, taxVnd: 0 };
+  }
+  const divisor = BigInt(100 + taxRate);
+  const beforeTaxVnd = Number((BigInt(totalVnd) * 200n + divisor) / (divisor * 2n));
   return { beforeTaxVnd, taxVnd: totalVnd - beforeTaxVnd };
 }
 
 export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale): Record<string, unknown> {
+  const line = { line_number: 1, line_type: 1, item_name: EINVOICE_ITEM_NAME, quantity: 1 };
   const { beforeTaxVnd, taxVnd } = splitTax(sale.amountVnd, config.taxRate);
+  const item =
+    config.templateCode === '2'
+      ? { ...line, unit_price: sale.amountVnd }
+      : { ...line, unit_price: beforeTaxVnd, tax_rate: config.taxRate, tax_amount: taxVnd };
   return {
     template_code: config.templateCode,
     invoice_series: config.series,
@@ -36,7 +45,7 @@ export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale):
     payment_method: 'CK',
     is_draft: false,
     buyer: { type: 'personal', name: sale.buyerName, phone: sale.buyerPhone },
-    items: [{ line_number: 1, line_type: 1, item_name: EINVOICE_ITEM_NAME, quantity: 1, unit_price: beforeTaxVnd, tax_rate: config.taxRate, tax_amount: taxVnd }],
+    items: [item],
     total_amount: sale.amountVnd,
   };
 }

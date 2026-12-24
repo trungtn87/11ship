@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { EinvoiceClient } from '../../apps/backend/src/integrations/einvoice/einvoice-client';
 import { EinvoiceRepository } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
+import { vietnamDateTime } from '../../apps/backend/src/integrations/einvoice/einvoice-payload';
 import { EinvoiceQueue } from '../../apps/backend/src/integrations/einvoice/einvoice-queue';
 import { ShopWalletInvoiceSourceReader } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-invoice-source-reader';
 import { WalletInvoiceSourceReader } from '../../apps/backend/src/finance/wallet/wallet-invoice-source-reader';
@@ -149,28 +150,30 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
   it('queues one e-invoice for a confirmed top-up and issues it once across repeated runs', async () => {
     await scenario(async (connection) => {
       await receivingAccount();
-      const since = new Date(Date.now() - 1000).toISOString();
+      const paidAtMs = Date.now();
+      const since = new Date(paidAtMs - 5000).toISOString();
       const request = await pendingRequest(150000n);
-      await service.receive(signedRequest(webhook({ code: request.code, content: request.code })));
+      await service.receive(signedRequest(webhook({ code: request.code, content: request.code, transactionDate: vietnamDateTime(paidAtMs) })));
       expect(await topupCount()).toBe(1);
       const sent: Record<string, unknown>[] = [];
       const client: EinvoiceClient = {
+        authorize: async () => null,
         create: async (_config, body) => {
           sent.push(body);
           return { kind: 'ACCEPTED', trackingCode: 'T1' };
         },
-        checkCreation: async () => ({ kind: 'ISSUED', invoiceNumber: '1', pdfUrl: null }),
-        findByReference: async () => null,
+        checkCreation: async () => ({ kind: 'SUCCESS', invoice: { status: 'issued', referenceCode: String(sent[0]?.reference_code), invoiceNumber: '1', totalVnd: 150000, pdfUrl: null } }),
+        lookup: async () => ({ kind: 'NOT_FOUND' }),
       };
       const transactions = { withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(ctx()) };
       const einvoices = new EinvoiceService(transactions as never, new EinvoiceRepository(), new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverInvoiceBuyerReader(), new ShopInvoiceBuyerReader()), client);
       const env = { EINVOICE_ENABLED_FROM: since, EINVOICE_CLIENT_ID: 'i', EINVOICE_CLIENT_SECRET: 's', EINVOICE_PROVIDER_ACCOUNT_ID: 'p', EINVOICE_SERIES: 'C26TXX' } as NodeJS.ProcessEnv;
       const jobs = async () => (await connection.query('SELECT source_kind, amount_vnd::text AS amount, state, invoice_number FROM app.einvoice_jobs')).rows;
-      const topupDay = (await connection.query<{ at: Date }>('SELECT received_at AS at FROM app.wallet_topups WHERE wallet_id = $1::uuid', [walletId])).rows[0]!.at.getTime();
-      await einvoices.runOnce(env, topupDay);
+      const now = () => paidAtMs;
+      await einvoices.runOnce(env, now);
       await connection.query(`UPDATE app.einvoice_jobs SET next_attempt_at = now() - interval '1 second'`);
-      await einvoices.runOnce(env, topupDay);
-      await einvoices.runOnce(env, topupDay);
+      await einvoices.runOnce(env, now);
+      await einvoices.runOnce(env, now);
       expect(await jobs()).toEqual([{ source_kind: 'SHIPPER_TOPUP', amount: '150000', state: 'ISSUED', invoice_number: '1' }]);
       expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({ total_amount: 150000 });
