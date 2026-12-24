@@ -115,7 +115,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Mở tab Đơn hàng để xem đơn và trạng thái.',
       'Khi quán chưa xác nhận, bấm "Sửa đơn" nếu muốn đổi món hoặc thông tin giao.',
       'Để hủy khi quán chưa xác nhận, bấm "Hủy đơn" rồi bấm "Hủy đơn" trong hộp xác nhận.',
-      'Sau khi quán đã xác nhận, bạn không tự hủy được. Hãy liên hệ quán.',
+      'Sau khi quán đã xác nhận, bạn chưa tự hủy được. Nếu quán xác nhận quá 40 phút mà vẫn chưa gọi shipper, nút "Hủy đơn" sẽ hiện lại để bạn hủy. Nếu chưa tới 40 phút, hãy liên hệ quán.',
       'Khi shipper đã lấy món, chỉ người đặt đơn hủy được bằng nút "Hủy đơn (shipper đã lấy hàng)". Bạn phải nhập lý do.',
     ],
     note: 'Hủy khi shipper đã lấy món: đơn kết thúc và shipper sẽ gọi quán để trả lại món. Ứng dụng không tự hoàn tiền hay bồi thường.',
@@ -180,7 +180,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Nếu không nhận đơn được, bấm "Từ chối đơn", ghi lý do. Khách sẽ thấy lý do này.',
       'Khi món đã chuẩn bị xong, bấm "Gọi shipper" và chọn "Khách trả phí" hoặc "Quán trả phí".',
     ],
-    note: 'Gọi shipper nghĩa là món đã chuẩn bị xong, sẵn sàng để shipper đến lấy.',
+    note: 'Gọi shipper nghĩa là món đã chuẩn bị xong, sẵn sàng để shipper đến lấy. Nếu quán xác nhận quá 40 phút mà chưa gọi shipper, khách có thể tự hủy đơn.',
   ),
 
   HelpArticle(

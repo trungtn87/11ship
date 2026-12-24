@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 
 import 'brand.dart';
 import 'config.dart';
+import 'guide/guide_store.dart';
+import 'guide/guide_tour.dart';
 import 'health.dart';
+import 'help/help_articles.dart';
 import 'account/session_controller.dart';
 import 'm08/m08_controller.dart';
 import 'm08/m08_models.dart';
@@ -151,6 +154,7 @@ class N11Shell extends StatefulWidget {
     this.notifications,
     this.session,
     this.keepBottomNavOnChildRoutes = false,
+    this.guideStore = const PreferencesGuideSeenStore(),
   });
 
   final SessionController? session;
@@ -162,6 +166,7 @@ class N11Shell extends StatefulWidget {
   final Duration pollInterval;
   final NotificationShell? notifications;
   final bool keepBottomNavOnChildRoutes;
+  final GuideSeenStore guideStore;
 
   @override
   State<N11Shell> createState() => _N11ShellState();
@@ -518,6 +523,7 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
         onSelect: _select,
       ),
     );
+    final SessionController? guideSession = widget.session;
     return HealthScope(
       monitor: _monitor,
       child: PopScope(
@@ -534,20 +540,29 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
             _select(0);
           }
         },
-        child: widget.brand.id == AppId.food
-            ? AnnotatedRegion<SystemUiOverlayStyle>(
-                value: const SystemUiOverlayStyle(
-                  statusBarColor: Colors.transparent,
-                  statusBarIconBrightness: Brightness.dark,
-                  statusBarBrightness: Brightness.light,
-                  systemStatusBarContrastEnforced: false,
-                ),
-                child: scaffold,
-              )
-            : scaffold,
+        child: guideSession == null
+            ? _styled(scaffold)
+            : FirstRunGuideHost(
+                session: guideSession,
+                app: widget.brand.id == AppId.food ? HelpApp.food : HelpApp.ship,
+                store: widget.guideStore,
+                child: _styled(scaffold),
+              ),
       ),
     );
   }
+
+  Widget _styled(Widget scaffold) => widget.brand.id == AppId.food
+      ? AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemStatusBarContrastEnforced: false,
+          ),
+          child: scaffold,
+        )
+      : scaffold;
 
   Widget _tabArea(int i, bool diagnostics, Widget body) {
     final TabSpec tab = widget.tabs[i];

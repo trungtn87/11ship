@@ -4,6 +4,8 @@ import '../account/account_views.dart';
 import '../account/session_controller.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
+import '../guide/guide_steps.dart';
+import '../guide/guide_tour.dart';
 import 'help_articles.dart';
 import 'help_search.dart';
 
@@ -60,6 +62,20 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       title: 'Trợ giúp',
       session: null,
       children: <Widget>[
+        if (guideStepsFor(widget.role).isNotEmpty) ...<Widget>[
+          N11List(
+            children: <Widget>[
+              N11ListItem(
+                key: const Key('help-replay-guide'),
+                icon: Icons.smart_toy_outlined,
+                title: 'Xem lại hướng dẫn',
+                sub: 'Robot dẫn các bước cơ bản',
+                onTap: () => replayGuideTour(context, widget.role),
+              ),
+            ],
+          ),
+          const SizedBox(height: N11Space.gap3),
+        ],
         N11Field(
           fieldKey: const Key('help-search'),
           label: 'Tìm trợ giúp',
