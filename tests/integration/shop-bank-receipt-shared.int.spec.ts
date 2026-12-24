@@ -1,3 +1,10 @@
+import { EinvoiceRepository } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
+import { EinvoiceConfig } from '../../apps/backend/src/integrations/einvoice/einvoice-config';
+import { EinvoiceQueue } from '../../apps/backend/src/integrations/einvoice/einvoice-queue';
+import { ShopWalletInvoiceSourceReader } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-invoice-source-reader';
+import { WalletInvoiceSourceReader } from '../../apps/backend/src/finance/wallet/wallet-invoice-source-reader';
+import { ShopInvoiceBuyerReader } from '../../apps/backend/src/merchants/shop/shop-invoice-buyer-reader';
+import { DriverInvoiceBuyerReader } from '../../apps/backend/src/orders-delivery/driver/driver-invoice-buyer-reader';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -183,6 +190,25 @@ describe('One bank transaction serves one purpose: shop wallet top-up and shop p
     const refused = await confirm(payment, txid);
     expect([refused.status, adminErrorCode(refused)]).toEqual([409, 'BANK_TRANSACTION_ALREADY_RECORDED']);
     expect(await outcomeOf(txid, payment)).toMatchObject({ ...walletWon, inbox_state: 'CREDITED' });
+  });
+
+  it('a credited shop top-up is queued once for an e-invoice with the amount received and the shop as buyer', async () => {
+    const since = new Date(Date.now() - 1000).toISOString();
+    const txid = reference();
+    await credit((await topupRequest()).transferCode, txid);
+    const client = await admin.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const jobs = new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverInvoiceBuyerReader(), new ShopInvoiceBuyerReader());
+      const config = { environment: 'SANDBOX', providerAccountId: 'p', enabledFromIso: since } as EinvoiceConfig;
+      await jobs.enqueue(contextOf(client), config);
+      await jobs.enqueue(contextOf(client), config);
+      const rows = (await client.query(`SELECT source_kind, amount_vnd::text AS amount, state, buyer_phone FROM app.einvoice_jobs WHERE topup_id = (SELECT topup_id FROM app.shop_wallet_topups WHERE canonical_transaction_id = $1)`, [txid])).rows;
+      expect(rows).toEqual([{ source_kind: 'SHOP_TOPUP', amount: String(AMOUNT), state: 'PENDING', buyer_phone: expect.stringMatching(/^\+84/) }]);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 
   it('the manual shop payment is confirmed first: SePay credits no wallet and holds the transfer', async () => {
