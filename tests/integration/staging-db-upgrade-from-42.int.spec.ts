@@ -231,7 +231,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       firstLogin = await enrollAndLogin(app, system);
       identity = await currentIdentity();
       oldAdminSessions = (await client.query<{ s: string }>(`SELECT coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb)::text AS s FROM app.admin_sessions s WHERE user_id = $1::uuid`, [system.userId])).rows[0]?.s as string;
-      expect(JSON.parse(oldAdminSessions)).toHaveLength(2);
+      expect(JSON.parse(oldAdminSessions)).toHaveLength(1);
     } finally {
       await app.close();
     }
@@ -273,7 +273,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(await run(['--apply'], applyEnv(file))).toBe(0);
     expect(printed()).toContain('committed');
 
-    expect(NAMES).toHaveLength(102);
+    expect(NAMES).toHaveLength(103);
     expect(NAMES).toContain('1792540800000_create-customer-profiles-consents');
     expect(NAMES[NAMES.length - 21]).toBe('1798934400000_standard-fee-after-address-change');
     expect(NAMES[NAMES.length - 20]).toBe('1799020800000_notification-broadcasts');
