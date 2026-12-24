@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { ZALO_IDENTITY_PORT } from '../../apps/backend/src/accounts/zalo-auth/zalo-identity-port';
 import { FakeZaloIdentityPort } from '../../apps/backend/src/accounts/zalo-auth/fake-zalo-identity-port';
+import { AccountDeletionSweeper } from '../../apps/backend/src/accounts/account-deletion/account-deletion-sweeper';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, OTHER_PASSWORD, PASSWORD, Phone, randomPhone, registerUser, setUserStatus, startAuthApp } from './support/auth-fixtures';
 
 const TERMS = 'terms-20261114-v3';
@@ -168,6 +170,44 @@ describe('Zalo Mini App login', () => {
       const logout = await app.call('POST', '/client-auth/logout', { bearer: token, body: {} });
       expect(logout.status).toBe(401);
       expect(await rows(`SELECT 1 FROM app.sessions s JOIN app.users u USING (user_id) WHERE u.phone_normalized = $1 AND s.revoked_at IS NULL`, [phone.normalized])).toBe(1);
+    });
+
+    it('a Zalo session reads its own account and can log out; the token stops working afterwards', async () => {
+      const phone = randomPhone();
+      const token = String(dataOf(await login(zaloId(), phone, { full_name: 'Khách Thử' })).access_token);
+      const me = await app.call('GET', '/zalo/session/me', { bearer: token });
+      expect(me.status).toBe(200);
+      expect(dataOf(me)).toMatchObject({ phone_normalized: phone.normalized, full_name: 'Khách Thử' });
+      expect((await app.call('POST', '/zalo/session/logout', { bearer: token, body: {} })).status).toBe(204);
+      expect((await app.call('GET', '/zalo/session/me', { bearer: token })).status).toBe(401);
+      expect((await app.call('POST', '/zalo/session/logout', { bearer: token, body: {} })).status).toBe(401);
+    });
+
+    it('the Zalo session endpoints refuse a phone-app session and no session', async () => {
+      const existing = await registerUser(app);
+      const phoneToken = String((await app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: existing.phone.local, password: PASSWORD, device: { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' } } })).body.data?.access_token);
+      const refused = await app.call('GET', '/zalo/session/me', { bearer: phoneToken });
+      expect([401, 403]).toContain(refused.status);
+      expect((await app.call('GET', '/zalo/session/me')).status).toBe(401);
+      expect((await app.call('POST', '/zalo/session/logout', { bearer: phoneToken, body: {} })).status).not.toBe(204);
+      expect(await rows('SELECT 1 FROM app.sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [existing.userId])).toBeGreaterThan(0);
+    });
+
+    it('deleting the account removes the Zalo link and revokes the Zalo session, and the same Zalo id starts a new account', async () => {
+      const phone = randomPhone();
+      const id = zaloId();
+      const token = String(dataOf(await login(id, phone)).access_token);
+      const userId = (await app.pool.query<{ user_id: string }>('SELECT user_id FROM app.users WHERE phone_normalized = $1', [phone.normalized])).rows[0]?.user_id as string;
+      await app.pool.query("UPDATE app.users SET status = 'DISABLED', lock_reason = 'DELETE_REQUEST', locked_at = clock_timestamp(), updated_at = clock_timestamp() WHERE user_id = $1::uuid", [userId]);
+      await app.pool.query("INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, clock_timestamp(), clock_timestamp() + interval '5 minutes')", [randomUUID(), userId, randomUUID()]);
+      const done = (await app.running.app.get(AccountDeletionSweeper).sweep()).failed === 0;
+      expect(done).toBe(true);
+      expect(await rows('SELECT 1 FROM app.zalo_identities WHERE user_id = $1::uuid', [userId])).toBe(0);
+      expect(await rows('SELECT 1 FROM app.sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [userId])).toBe(0);
+      expect((await app.call('GET', '/zalo/session/me', { bearer: token })).status).toBe(401);
+      const again = await login(id, phone);
+      expect(again.status).toBe(200);
+      expect(dataOf(again).account).toBe('CREATED');
     });
 
     it('rejects bad tokens, unknown keys, oversize tokens and a missing consent without creating anything', async () => {

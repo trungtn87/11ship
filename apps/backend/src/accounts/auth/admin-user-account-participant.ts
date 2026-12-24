@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, isOrdinaryClientAccount } from './account-origin';
+import { ZaloIdentityRepository } from '../zalo-auth/zalo-identity-repository';
 import { SessionRepository } from './session-repository';
 import { AdminLockTargetRow, LockReason, UserRepository, UserStatus } from './user-repository';
 
@@ -27,6 +28,7 @@ export class AdminUserAccountParticipant {
   constructor(
     private readonly users: UserRepository,
     private readonly sessions: SessionRepository,
+    private readonly zaloIdentities: ZaloIdentityRepository,
     @Inject(ACCOUNT_ORIGIN_POLICY) private readonly policy: AccountOriginPolicy,
   ) {}
 
@@ -71,7 +73,12 @@ export class AdminUserAccountParticipant {
   }
 
   async anonymize(context: TransactionContext, account: OrdinaryAccount, passwordHash: string): Promise<boolean> {
-    return this.users.anonymizeAppUser(context, account.userId, passwordHash);
+    const anonymized = await this.users.anonymizeAppUser(context, account.userId, passwordHash);
+    if (anonymized) {
+      await this.zaloIdentities.deleteForUser(context, account.userId);
+      await this.sessions.revokeAllForUser(context, account.userId);
+    }
+    return anonymized;
   }
 
   async settleRequestUnderLock(context: TransactionContext, account: OrdinaryAccount): Promise<{ version: number; revokedSessions: number } | undefined> {

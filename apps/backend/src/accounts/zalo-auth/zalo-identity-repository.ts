@@ -16,6 +16,10 @@ export class ZaloIdentityRepository {
     return result.rowCount === 1;
   }
 
+  async deleteForUser(context: TransactionContext, userId: string): Promise<void> {
+    await context.query(`DELETE FROM app.zalo_identities WHERE user_id = $1::uuid`, [userId]);
+  }
+
   async revokeDeviceSessions(context: TransactionContext, userId: string, deviceId: string): Promise<void> {
     await context.query(
       `UPDATE app.sessions SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
