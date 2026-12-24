@@ -70,8 +70,15 @@ xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
   archive
 entitlements_file="$PWD/Runner/Runner.entitlements"
 [ -f "$entitlements_file" ] || { echo "missing Runner/Runner.entitlements in the generated iOS project" >&2; exit 1; }
-codesign --force --sign - --timestamp=none --entitlements "$entitlements_file" "$work/Runner.xcarchive/Products/Applications/Runner.app"
-require_aps_production "$work/Runner.xcarchive/Products/Applications/Runner.app" "archive"
+archived_app="$work/Runner.xcarchive/Products/Applications/Runner.app"
+shopt -s nullglob
+nested=("$archived_app"/Frameworks/*.framework "$archived_app"/Frameworks/*.dylib "$archived_app"/PlugIns/*.appex)
+shopt -u nullglob
+for item in ${nested[@]+"${nested[@]}"}; do
+  codesign --force --sign - --timestamp=none "$item"
+done
+codesign --force --sign - --timestamp=none --entitlements "$entitlements_file" "$archived_app"
+require_aps_production "$archived_app" "archive"
 
 write_export_options export false
 xcodebuild -exportArchive -archivePath "$work/Runner.xcarchive" -exportOptionsPlist "$work/ExportOptions-export.plist" \

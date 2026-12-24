@@ -67,6 +67,6 @@
     "mobile/tool/check-aab-release.py": "f70ef5b917b8051a4d5d30559c6a576a97b38ae1d77c6e06beafe25a4ec981ee",
     "mobile/tool/play_versioncode_gate.py": "e78106fcceac2b010a3fffa2e5e38bfa6f97c4d968521cd0b3c52fa6e9739bde",
     "mobile/tool/prepare-ios.sh": "9da9eaaebfce779442dc784619b5d9b32b165e51aaebdfc052d90d5b90b877af",
-    "mobile/tool/ios-testflight.sh": "1c02431a5de0fca02810aad5b7020c0e7deda9fe41da0b857ee8a605cc2596e8"
+    "mobile/tool/ios-testflight.sh": "0810dcc983b663066b5002a579053079cf471cdd36f036f145a8a7cc98516cd8"
   }
 }
