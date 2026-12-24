@@ -473,4 +473,24 @@ describe('M11.03 — administration, moderation and adjustments', () => {
     const stranger = await w.newShipper();
     expect(errorCode(await w.asShipper(stranger, 'POST', `/notifications/${shipperCards[0]?.notification_id}/open`, {}))).toBe('NOTIFICATION_NOT_FOUND');
   });
+
+  it('#596 a replayed action is refused once the scope of the object it returned has been taken away', async () => {
+    const leaving = await w.adminWith('BOTH', { review: true });
+    const c = await file();
+    const receiveKey = randomUUID();
+    expect((await act(leaving, c.id, 'receive', { expected_version: c.version }, receiveKey)).status).toBe(200);
+    const shop2 = await createShopOwner(w.app);
+    await completeSetup(w.app, shop2);
+    const customer = await w.newCustomer('Khách phát lại');
+    const order = w.newOrder(customer, { shopId: shop2.shopId });
+    await w.asCustomer(customer, 'POST', `/customers/me/orders/${order.orderId}/reviews/shop`, body(2, 'Nguội'));
+    const reviewId = String(((data(await w.adminGet(system, '/reviews?stars=2&kind=SHOP_BY_CUSTOMER&limit=50')).items as Json[]).find((i) => (i.shop as Json).shop_id === shop2.shopId) as Json).review_id);
+    const hideKey = randomUUID();
+    const hide = (): Promise<AdminResponse> => w.adminPost(leaving, `/reviews/${reviewId}/actions/hide`, { expected_version: 1, reason_code: 'WRONG_ORDER' }, hideKey);
+    expect((await hide()).status).toBe(200);
+    expect((await hide()).status).toBe(200);
+    await w.app.pool.query(`DELETE FROM app.admin_app_permissions WHERE user_id = $1::uuid AND app = 'SHOP'`, [leaving.userId]);
+    expect(codeOf(await hide())).toEqual({ status: 404, code: 'REVIEW_NOT_FOUND' });
+    expect(codeOf(await act(leaving, c.id, 'receive', { expected_version: c.version }, receiveKey))).toEqual({ status: 404, code: 'COMPLAINT_NOT_FOUND' });
+  });
 });

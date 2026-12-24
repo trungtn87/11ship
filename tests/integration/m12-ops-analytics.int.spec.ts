@@ -247,4 +247,17 @@ describe('issues #241/#242 — operations analytics and anomaly signals', () => 
     expect(body(await act(manager, { action: 'reopen', expected_version: 3 }))).toMatchObject({ status: 'REVIEWING' });
     expect((await act(manager, { action: 'reopen', expected_version: 4 })).status).toBe(409);
   });
+
+  it('#596 a replayed anomaly action is refused once the apps of its rule have been taken away', async () => {
+    const leaving = await activatedAdmin(admin, system, [{ ...permission('SHOP'), can_manage_shops: true }, permission('DRIVER', { view: true, review: true })], `Phân tích bị thu quyền ${tag}`);
+    expect((await changeGrant(admin, system, 'grant', leaving.userId, 'report.read', 0)).status).toBe(200);
+    const item = ((body(await get(leaving, '/ops-anomalies')).items) as Json[]).find((i) => i.rule === 'CUSTOMER_ORDER_CANCELS') as Json;
+    const key = randomUUID();
+    const note = () => postAs(admin, leaving.login, `/ops-anomalies/${String(item.case_id)}/action`, { action: 'note', expected_version: item.version, note: 'Đang theo dõi' }, key);
+    expect((await note()).status).toBe(200);
+    expect((await note()).status).toBe(200);
+    await admin.pool.query(`DELETE FROM app.admin_app_permissions WHERE user_id = $1::uuid AND app = 'SHOP'`, [leaving.userId]);
+    const replayed = await note();
+    expect([replayed.status, adminErrorCode(replayed)]).toEqual([404, 'ANOMALY_CASE_NOT_FOUND']);
+  });
 });

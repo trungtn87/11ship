@@ -183,7 +183,7 @@ export class OpsAnomalyService {
           metadata: { rule: c.rule, from: c.status, to, action: input.action, note: input.note },
         });
         const after = await this.repo.find(context, caseId, false);
-        return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: await this.#detailView(context, after as CaseRow, rights) };
+        return { status: 200, replayGuard: { actor_user_id: known.userId, case_id: caseId }, payload: await this.#detailView(context, after as CaseRow, rights) };
       },
     );
   }
@@ -207,7 +207,7 @@ export class OpsAnomalyService {
           requestId: meta.requestId, actorType: 'SYSTEM', actorId: known.userId, action: OPERATIONS.settings, resourceType: 'ops_anomaly_settings', resourceId: 'singleton', resourceVersion: after.version, outcome: 'SUCCESS',
           metadata: { from: { window_days: before.windowDays, min_samples: before.minSamples, rate_pct: before.ratePct, repeat_per_day: before.repeatPerDay }, to: { window_days: after.windowDays, min_samples: after.minSamples, rate_pct: after.ratePct, repeat_per_day: after.repeatPerDay }, reason: input.reason },
         });
-        return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: this.#settingsView(after, rights) };
+        return { status: 200, replayGuard: { actor_user_id: known.userId, system_only: true }, payload: this.#settingsView(after, rights) };
       },
     );
   }
@@ -224,7 +224,13 @@ export class OpsAnomalyService {
       kind: 'sensitive' as const,
       authorize: async (context: TransactionContext, guard: JsonObject) => {
         if (guard.actor_user_id !== known.userId) throw new AppError('ADMIN_SESSION_INVALID');
-        await this.#rightsLocked(context, known);
+        const rights = await this.#rightsLocked(context, known);
+        if (guard.system_only === true && !rights.isSystem) throw new AppError('ADMIN_FORBIDDEN');
+        if (typeof guard.case_id === 'string') {
+          const c = await this.repo.find(context, guard.case_id, false);
+          if (c === undefined || !readable(rights, c.rule)) throw new AppError('ANOMALY_CASE_NOT_FOUND');
+          if (!manageable(rights, c.rule)) throw new AppError('ADMIN_FORBIDDEN');
+        }
         return true as const;
       },
     };

@@ -830,4 +830,16 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await topups()).toBe(2);
     expect(await countRows(client.pool, `SELECT 1 FROM app.wallet_ledger_entries l JOIN app.driver_wallets w ON w.wallet_id = l.wallet_id WHERE w.driver_id = $1::uuid AND l.entry_kind <> 'TOPUP'`, [s.driverId])).toBe(0);
   });
+
+  it('#596 a replayed start-processing never returns the whole destination once the caller may no longer see it', async () => {
+    const s = await newShipper(100_000);
+    const id = await request(s, 50_000);
+    const key = randomUUID();
+    expect(adminData(await start('processor', id, 1, key))).toMatchObject({ destination: { full: true, account_number: s.number } });
+    expect(adminData(await start('processor', id, 1, key))).toMatchObject({ destination: { full: true, account_number: s.number } });
+    expect((await paid('processor', id, evidence(id))).status).toBe(200);
+    const replayed = await start('processor', id, 1, key);
+    expect(code(replayed)).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
+    expect(replayed.text).not.toContain(s.number);
+  });
 });

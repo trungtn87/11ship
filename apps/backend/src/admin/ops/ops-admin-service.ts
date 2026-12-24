@@ -527,7 +527,7 @@ export class OpsAdminService {
 
   async logs(token: string | undefined, q: LogQuery): Promise<JsonObject> {
     return this.#read(token, q.group === 'ADMIN' ? 'SYSTEM' : 'VIEW', async (context, access) => {
-      const page = await this.repo.searchEvents(context, { group: q.group, source: q.source, level: q.level, code: q.code, deliveryCode: q.deliveryCode, userId: q.userId, appVersion: q.appVersion, incidentId: null, fromMs: q.fromMs, toMs: q.toMs }, { limit: q.limit, offset: q.offset });
+      const page = await this.repo.searchEvents(context, { group: q.group, source: q.source, level: q.level, code: q.code, deliveryCode: q.deliveryCode, userId: q.userId, appVersion: q.appVersion, incidentId: null, fromMs: q.fromMs, toMs: q.toMs, excludeAdmin: access.level !== 'SYSTEM' }, { limit: q.limit, offset: q.offset });
       const labels = await this.repo.userLabels(context, page.rows.flatMap((e) => (e.actorUserId === null ? [] : [e.actorUserId])));
       return { updated_at: iso(access.nowMs), items: page.rows.map((e) => eventView(e, e.actorUserId === null ? null : (labels.get(e.actorUserId) ?? null))), total: page.total, limit: q.limit, offset: q.offset };
     });

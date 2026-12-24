@@ -35,6 +35,7 @@ import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { createActiveShopFor, purgePhone, randomPhone } from './support/auth-fixtures';
+import { fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
@@ -432,6 +433,22 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       expect(await ledgerKinds(shop.shopId)).toEqual(['TOPUP:300000', 'WITHDRAW_DEBIT:-200000']);
       expect((await pool.query('SELECT 1 FROM app.shop_wallet_withdrawal_payouts WHERE withdrawal_id = $1::uuid', [w.withdrawal_id])).rowCount).toBe(1);
       await expect(paid(w.withdrawal_id, w.version + 2, `OUT${randomUUID().slice(0, 8)}`, 200_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
+    });
+
+    it('#596 a replayed start-processing never returns the whole destination once the withdrawal has left the state that showed it', async () => {
+      const shop = await verifiedShop(300_000);
+      const w = await create(shop, 200_000);
+      await asAdmin();
+      const replayKey = key();
+      const config = loadIntegrationConfig().idempotency;
+      const real = new AdminShopWithdrawalService(lazyManager, new IdempotencyExecutor(manager(), fixtureKeyring('k1'), config), adminActor, adminAccess, shopRepository, withdrawals, banks, walletRows, wallets, new SystemBankAccountRepository(), new AuditWriter(), new OutboxWriter(), {
+        idempotency: config,
+      } as unknown as AppConfig);
+      const again = () => real.startProcessing('t', 'c', w.withdrawal_id, { expectedVersion: w.version }, replayKey, meta());
+      expect(await again()).toMatchObject({ payload: { destination: { full: true, account_number: '0123456789' } } });
+      expect(await again()).toMatchObject({ payload: { destination: { full: true, account_number: '0123456789' } } });
+      await paid(w.withdrawal_id, w.version + 1, `OUT${randomUUID().slice(0, 8)}`, 200_000);
+      await expect(again()).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
     });
 
     it('CONFIRMED_NOT_SENT_FINAL refunds the debit exactly once; CONFIRMED_PAID after a reported outgoing transfer keeps it', async () => {
