@@ -1,5 +1,3 @@
-import type { Plugin } from 'vite';
-
 const AREA = { service_area_id: '00000000-0000-4000-8000-000000000001', name: 'Khu thử nghiệm' };
 const CATEGORIES = [
   { category_id: '00000000-0000-4000-8000-0000000000c1', name: 'Món nước' },
@@ -20,7 +18,10 @@ const ITEMS = [
 ];
 const dishOf = (shop: (typeof SHOPS)[number], item: (typeof ITEMS)[number]) => ({ ...item, shop });
 
-function answer(path: string, query: URLSearchParams): unknown {
+export function mockAnswer(target: string): unknown {
+  const url = new URL(target, 'http://local');
+  const path = url.pathname;
+  const query = url.searchParams;
   const term = (query.get('q') ?? '').toLowerCase();
   if (path === '/v1/service-areas') return [AREA];
   if (path === '/v1/service-areas/resolve') return Number(query.get('latitude')) > 22.5 ? AREA : null;
@@ -31,19 +32,4 @@ function answer(path: string, query: URLSearchParams): unknown {
   const shop = SHOPS.find((s) => path === `/v1/shops/${s.shop_id}`);
   if (shop === undefined) return undefined;
   return { ...shop, categories: CATEGORIES.map((c) => ({ ...c, items: ITEMS })) };
-}
-
-export function mockApi(): Plugin {
-  return {
-    name: 'zalo-food-mock-api',
-    configureServer(server) {
-      server.middlewares.use('/v1', (request, response) => {
-        const url = new URL(request.url ?? '/', 'http://local');
-        const data = request.method === 'GET' ? answer(`/v1${url.pathname}`, url.searchParams) : undefined;
-        response.statusCode = data === undefined ? 404 : 200;
-        response.setHeader('content-type', 'application/json');
-        response.end(JSON.stringify(data === undefined ? { error: 'NOT_FOUND' } : { data }));
-      });
-    },
-  };
 }

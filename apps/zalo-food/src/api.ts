@@ -1,6 +1,7 @@
 import { createTransport } from '../../client-shared/src/auth/transport.js';
 
 declare const __API_BASE__: string;
+declare const __MOCK_BUILD__: boolean;
 
 export interface Area {
   readonly service_area_id: string;
@@ -72,6 +73,14 @@ export const PAGE_SIZE = 20;
 const transport = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: __API_BASE__ });
 
 async function get(path: string): Promise<unknown> {
+  if (__MOCK_BUILD__) {
+    const { mockAnswer } = await import('./mock-data.js');
+    const data = mockAnswer(path);
+    if (data === undefined) {
+      throw new ApiError('not-found');
+    }
+    return data;
+  }
   const result = await transport.send({ method: 'GET', path });
   if (result.kind === 'timeout') {
     throw new ApiError('timeout');
