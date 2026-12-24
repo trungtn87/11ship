@@ -2,7 +2,16 @@ import { ApiError, Area, assetUrl, Category, Dish, imageUrl, listAreas, listCate
 import { addressPicker } from './address.js';
 import { addItem, changeQuantity, clearCart, formatVnd, itemCount, loadCart, Store, subtotalVnd } from './cart.js';
 import { h } from '../../client-shared/src/dom.js';
-import { appBar, banner, button, chip, emptyState, list, listItem, openDialog, skeleton, toast } from '../../client-shared/src/components.js';
+import { AppBarOptions, appBar, banner, button, chip, emptyState, list, listItem, openDialog, skeleton, toast } from '../../client-shared/src/components.js';
+
+const embedded = /Zalo/i.test(globalThis.navigator?.userAgent ?? '');
+
+function screenBar(options: AppBarOptions): Node {
+  if (!embedded) {
+    return appBar(options);
+  }
+  return options.title === '11Food' ? document.createDocumentFragment() : appBar({ title: options.title });
+}
 
 export interface ScreenContext {
   readonly store: Store;
@@ -53,7 +62,7 @@ function openAreaPrompt(context: ScreenContext): void {
 
 export function renderAreas(screen: HTMLElement, context: ScreenContext): void {
   const body = h('div', { class: 'c-stack zf-body' }, skeleton());
-  screen.append(appBar({ title: 'Chọn khu vực', onBack: context.store.getItem(AREA_KEY) === null ? undefined : context.back }), body);
+  screen.append(screenBar({ title: 'Chọn khu vực', onBack: context.store.getItem(AREA_KEY) === null ? undefined : context.back }), body);
   const load = (): void => {
     body.replaceChildren(skeleton());
     listAreas().then(
@@ -99,7 +108,7 @@ export function renderHome(screen: HTMLElement, context: ScreenContext): void {
   const search = h('input', { class: 'c-input', type: 'search', placeholder: 'Tìm quán hoặc món', 'aria-label': 'Tìm kiếm', maxlength: '100' });
   const chips = h('div', { class: 'zf-chips' });
   const ranking = h('div', {});
-  screen.append(appBar({ title: '11Food' }), h('div', { class: 'zf-area' }, areaButton), h('div', { class: 'zf-body c-stack' }, search, chips), tabs, h('div', { class: 'zf-body' }, ranking, results));
+  screen.append(screenBar({ title: '11Food' }), h('div', { class: 'zf-area' }, areaButton), h('div', { class: 'zf-body c-stack' }, search, chips), tabs, h('div', { class: 'zf-body' }, ranking, results));
   let offset = 0;
   let term = '';
   let categoryId = '';
@@ -199,7 +208,7 @@ function dishRow(dish: Dish, open: () => void): HTMLElement {
 
 export function renderShop(screen: HTMLElement, context: ScreenContext, shopId: string): void {
   const body = h('div', { class: 'c-stack zf-body' }, skeleton());
-  screen.append(appBar({ title: 'Thực đơn', onBack: () => context.go('#/') }), body);
+  screen.append(screenBar({ title: 'Thực đơn', onBack: () => context.go('#/') }), body);
   const load = (): void => {
     body.replaceChildren(skeleton());
     readShop(shopId).then(
@@ -248,7 +257,7 @@ function menuRow(item: MenuItem, shop: { shop_id: string; name: string }, contex
 export function renderCart(screen: HTMLElement, context: ScreenContext): void {
   const body = h('div', { class: 'c-stack zf-body' });
   const destination = addressPicker();
-  screen.append(appBar({ title: 'Giỏ hàng', onBack: context.back }), body);
+  screen.append(screenBar({ title: 'Giỏ hàng', onBack: context.back }), body);
   const draw = (): void => {
     const cart = loadCart(context.store);
     if (cart === undefined) {

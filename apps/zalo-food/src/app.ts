@@ -17,6 +17,9 @@ function mountPoint(): HTMLElement {
 }
 
 const root = mountPoint();
+if (/Zalo/i.test(window.navigator.userAgent)) {
+  document.documentElement.classList.add('zf-embedded');
+}
 
 function parse(hash: string): { name: string; id?: string } {
   const parts = hash.replace(/^#\/?/, '').split('/');
