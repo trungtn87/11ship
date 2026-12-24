@@ -220,6 +220,10 @@
     "1800576000000_client-device-proof-cleanup": {
       "sha256": "d430e772da5791f91648359d1cdbaa1aa5ad4a7488121f1c2e9bb7e95416d795",
       "review": "2026-12-23, cleanup of expired device challenges and request nonces (database and security area, pending Codex review). Up only ADDS the SECURITY DEFINER function app.purge_expired_client_device_proofs(integer), revokes it from PUBLIC and grants EXECUTE to ship11_app when that role exists. The function deletes, in batches of at most 5000 per table, only rows of client_device_challenges and client_device_request_nonces whose expiry is more than one hour past. No table, column, constraint, trigger or existing function changes, and the runtime role still has no DELETE on the two device proof tables. The previous backend keeps working after Up because it never calls the function. The new backend needs the schema first, otherwise it only logs a janitor failure. Runtime grants must be re-applied after Up (ops/selfhosted/03-runtime-function-grants.sql). Down drops the function and loses no data; rows already purged were expired and unusable. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800835200000_shop-wallet-arrears-hardening": {
+      "sha256": "17049847a61c6e8315ff351faf7997807875aac56086049d09691c077f3ae3e9",
+      "review": "2026-12-24, issue #651, hardening of the Shop wallet arrears payment rules (money and database area, pending Codex review). Up adds nullable column credit_xact to shop_wallet_topups and created_xact to shop_wallet_arrears_payments, both stamped by the database, a unique constraint on (wallet_id, created_xact), a topup stamp trigger, a BEFORE UPDATE guard on shop_wallets.arrears_vnd, and replaces the two arrears payment functions. No existing row is rewritten; old rows keep NULL. The previous backend keeps working: it names its columns in every insert and performs one top-up with at most one arrears payment per transaction. Down restores the previous functions and drops only the new objects. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

@@ -981,6 +981,60 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(twice.result).toMatch(/must start from the real positive arrears|shop_wallet_arrears_payments_topup_uq/);
     });
 
+    async function twoTopups(orders: number, work: (client: PoolClient, ids: { walletId: string; first: { requestId: string; walletId: string }; second: { requestId: string; walletId: string } }) => Promise<void>): Promise<{ result: string; shopId: string }> {
+      const { shopId, userId } = await debtShop(orders);
+      const first = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
+      const second = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
+      const result = await rejected(async (client) => {
+        await work(client, { walletId: first.walletId, first, second });
+      });
+      return { result, shopId };
+    }
+
+    it('two top-ups of one transaction cannot both collect the same debt', async () => {
+      const { result, shopId } = await twoTopups(3, async (client, ids) => {
+        const collect = async (row: { requestId: string; walletId: string }, sequence: number, balance: number) => {
+          await creditOff(contextOf(client), row);
+          const topupId = (await client.query<{ topup_id: string }>('SELECT topup_id::text FROM app.shop_wallet_topups WHERE request_id = $1::uuid', [row.requestId])).rows[0]!.topup_id;
+          const paymentId = randomUUID();
+          await insertPayment(client, { walletId: ids.walletId, topupId }, 30_000, 30_000, 0, paymentId);
+          await client.query(`INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, arrears_payment_id) VALUES ($1::uuid, $2::uuid, $3, 'ARREARS_DEBIT', -30000, $4, now(), $5::uuid)`, [randomUUID(), ids.walletId, sequence, balance, paymentId]);
+        };
+        await collect(ids.first, 2, 70_000);
+        await setWallet(client, ids.walletId, 70_000, 30_000);
+        await collect(ids.second, 4, 140_000);
+        await setWallet(client, ids.walletId, 140_000, 0);
+      });
+      expect(result).toMatch(/shop_wallet_arrears_payments_one_per_xact_uq/);
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '30000' });
+    });
+
+    it('the arrears a payment cleared cannot be changed again in its transaction, even after the deferred checks have already run', async () => {
+      const { result, shopId } = await inSameTransaction(3, async (client, ids) => {
+        await payFully(client, ids, 30_000, 30_000);
+        await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+        await setWallet(client, ids.walletId, 70_000, 30_000);
+      });
+      expect(result).toMatch(/only be changed by the payment that records it/);
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '30000' });
+    });
+
+    it('the database stamps the top-level transaction on top-ups and payments, also inside a savepoint', async () => {
+      const { result, shopId } = await inSameTransaction(3, async (client, ids) => {
+        await client.query('SAVEPOINT nested');
+        await payFully(client, ids, 30_000, 30_000);
+        await client.query('RELEASE SAVEPOINT nested');
+        const stamped = await client.query<{ topup: boolean; payment: boolean }>(
+          `SELECT (SELECT t.credit_xact = pg_current_xact_id() FROM app.shop_wallet_topups t WHERE t.topup_id = $1::uuid) AS topup,
+                  (SELECT p.created_xact = pg_current_xact_id() FROM app.shop_wallet_arrears_payments p WHERE p.topup_id = $1::uuid) AS payment`,
+          [ids.topupId],
+        );
+        expect(stamped.rows[0]).toEqual({ topup: true, payment: true });
+      });
+      expect(result).toBe('accepted');
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+    });
+
     it('a recorded payment is append-only', async () => {
       const { shopId } = await inSameTransaction(3, async (client, ids) => {
         await payFully(client, ids, 30_000, 30_000);
