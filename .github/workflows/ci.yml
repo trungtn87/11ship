@@ -144,6 +144,12 @@ jobs:
       - name: Lockfile must be unchanged by npm ci
         run: git diff --exit-code -- package-lock.json
 
+      - name: Install Zalo Mini App dependencies (npm ci)
+        run: npm ci --omit=dev --ignore-scripts --prefix apps/zalo-food
+
+      - name: Zalo Mini App lockfile must be unchanged
+        run: git diff --exit-code -- apps/zalo-food/package-lock.json
+
       - name: Agent governance and local sync regression tests
         run: node --test tests/ai-governance/check-pr-report.test.mjs tests/ai-governance/sync-guard.test.mjs
 
