@@ -1,14 +1,26 @@
 enum GuideStepKind { tap, view }
 
+enum GuideAudience { anyone, guest, member }
+
 class GuideStep {
   const GuideStep(
       {required this.anchor,
       required this.text,
-      this.kind = GuideStepKind.tap});
+      this.kind = GuideStepKind.tap,
+      this.group = 0,
+      this.counted = true,
+      this.closing = false,
+      this.canAdvance = false,
+      this.audience = GuideAudience.anyone});
 
   final String anchor;
   final String text;
   final GuideStepKind kind;
+  final int group;
+  final bool counted;
+  final bool closing;
+  final bool canAdvance;
+  final GuideAudience audience;
 }
 
 const List<GuideStep> customerGuideSteps = <GuideStep>[
@@ -41,6 +53,64 @@ const List<GuideStep> customerGuideSteps = <GuideStep>[
   GuideStep(
       anchor: 'order-sent',
       kind: GuideStepKind.view,
+      counted: false,
+      closing: true,
       text:
           'Đơn đã gửi tới quán. Bạn theo dõi ở đây nhé, chúc bạn ngon miệng!'),
+];
+
+const int shipIntroGroup = 0;
+const int shipOrderGroup = 1;
+
+const List<GuideStep> shipperGuideSteps = <GuideStep>[
+  GuideStep(
+      anchor: 'guest-login',
+      counted: false,
+      audience: GuideAudience.guest,
+      text:
+          'Chào bạn, mình là robot 11Ship! Bạn đăng nhập hoặc đăng ký shipper ở đây nhé.'),
+  GuideStep(
+      anchor: 'online-button',
+      canAdvance: true,
+      audience: GuideAudience.member,
+      text:
+          'Muốn nhận đơn thì bấm nút này để bật online. Bạn nhớ cho phép vị trí để thấy đơn gần mình nha.'),
+  GuideStep(
+      anchor: 'home-offers',
+      kind: GuideStepKind.view,
+      audience: GuideAudience.member,
+      text: 'Đơn gần bạn sẽ hiện ở đây. Bật online là bạn thấy đơn mới.'),
+  GuideStep(
+      anchor: 'tab-orders',
+      kind: GuideStepKind.view,
+      audience: GuideAudience.member,
+      text: 'Đơn đang giao và lịch sử của bạn nằm ở mục này.'),
+  GuideStep(
+      anchor: 'tab-income',
+      kind: GuideStepKind.view,
+      counted: false,
+      closing: true,
+      audience: GuideAudience.member,
+      text: 'Tiền kiếm được mỗi ngày bạn xem ở đây. Chúc bạn chạy an toàn!'),
+  GuideStep(
+      anchor: 'offer-accept',
+      group: shipOrderGroup,
+      counted: false,
+      audience: GuideAudience.member,
+      text:
+          'Có đơn rồi! Bạn xem điểm lấy, điểm giao và phí, thấy hợp thì bấm đây để nhận nhé.'),
+  GuideStep(
+      anchor: 'm07-pickup',
+      kind: GuideStepKind.view,
+      group: shipOrderGroup,
+      counted: false,
+      audience: GuideAudience.member,
+      text: 'Khi đã cầm hàng trong tay, bạn bấm nút này để báo quán nhé.'),
+  GuideStep(
+      anchor: 'm07-complete',
+      kind: GuideStepKind.view,
+      group: shipOrderGroup,
+      counted: false,
+      audience: GuideAudience.member,
+      text: 'Giao tận tay khách xong, bạn mới bấm nút này nha.'),
 ];

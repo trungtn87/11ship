@@ -12,14 +12,18 @@ import 'guide_steps.dart';
 import 'guide_store.dart';
 
 bool guideEligible(SessionController session, HelpApp app) {
-  if (app != HelpApp.food) {
-    return false;
-  }
   return switch (session.status) {
     SessionStatus.guest => true,
-    SessionStatus.signedIn => session.identity?.activeRole == 'CUSTOMER',
+    SessionStatus.signedIn => app == HelpApp.food
+        ? session.identity?.activeRole == 'CUSTOMER'
+        : _isShipperIdentity(session),
     _ => false,
   };
+}
+
+bool _isShipperIdentity(SessionController session) {
+  final String onboarding = session.identity?.driverOnboarding ?? 'NOT_STARTED';
+  return onboarding == 'ACTIVE' || onboarding == 'CLOSING';
 }
 
 class GuidePopupObserver extends NavigatorObserver with ChangeNotifier {
@@ -100,13 +104,12 @@ class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
     super.initState();
     widget.session.addListener(_onSession);
     widget.popups?.addListener(_onSession);
-    if (widget.app == HelpApp.food) {
-      _controller = GuideController(
-          steps: customerGuideSteps,
-          store: widget.store,
-          storageKey: guideProgressKey(widget.app))
-        ..load();
-    }
+    _controller = GuideController(
+        steps: widget.app == HelpApp.food ? customerGuideSteps : shipperGuideSteps,
+        store: widget.store,
+        storageKey: guideProgressKey(widget.app),
+        dynamicNumbering: widget.app != HelpApp.food)
+      ..load();
   }
 
   @override
@@ -142,6 +145,9 @@ class _FirstRunGuideHostState extends State<FirstRunGuideHost> {
     if (controller == null) {
       return widget.child;
     }
+    controller.setViewer(widget.session.status == SessionStatus.signedIn
+        ? GuideViewer.member
+        : GuideViewer.guest);
     final bool shown = guideEligible(widget.session, widget.app) &&
         !(AppUpdateScope.maybeOf(context)?.showNotice ?? false) &&
         !(widget.popups?.open ?? false) &&
@@ -201,10 +207,8 @@ class _GuideCoachLayerState extends State<GuideCoachLayer> {
             key: const Key('guide-coach'),
             target: target,
             step: controller.steps[target.index],
-            number: target.index < controller.steps.length - 1
-                ? target.index + 1
-                : null,
-            total: controller.steps.length - 1,
+            number: target.number,
+            total: target.total,
             onSkip: controller.skip,
             onNext: () => controller.complete(target.index),
             onTapThrough: () => controller.complete(target.index));
@@ -269,6 +273,7 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
     final bool above = roomAbove >= roomBelow;
     final double room = (above ? roomAbove : roomBelow).clamp(130.0, 600.0);
     final bool tapThrough = widget.step.kind == GuideStepKind.tap;
+    final bool showNext = !tapThrough || widget.step.canAdvance;
     final double rowWidth = size.width < 372 ? size.width - 24 : 348;
     final double left = ((size.width - rowWidth) / 2).clamp(8.0, 400.0);
     final Widget card = ConstrainedBox(
@@ -285,8 +290,9 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
           text: widget.step.text,
           number: widget.number,
           total: widget.total,
+          closing: widget.step.closing,
           onSkip: widget.onSkip,
-          onNext: tapThrough ? null : widget.onNext),
+          onNext: showNext ? widget.onNext : null),
     );
     final Offset tip = above
         ? Offset((hole.right - 24).clamp(hole.left + 8, hole.right - 8),
@@ -481,9 +487,11 @@ class _CoachCard extends StatelessWidget {
       required this.text,
       required this.number,
       required this.total,
+      required this.closing,
       required this.onSkip,
       required this.onNext});
 
+  final bool closing;
   final Widget robot;
   final String text;
   final int? number;
@@ -542,11 +550,11 @@ class _CoachCard extends StatelessWidget {
                             if (onNext != null)
                               _Pill(
                                   key: const Key('guide-next'),
-                                  label: number == null ? 'Xong' : 'Tiếp nhé',
+                                  label: closing ? 'Xong' : 'Tiếp nhé',
                                   background: _guideGold,
                                   foreground: const Color(0xFF191919),
                                   onTap: onNext!),
-                            if (number != null)
+                            if (!closing)
                               _Pill(
                                   key: const Key('guide-skip'),
                                   label: 'Bỏ qua',

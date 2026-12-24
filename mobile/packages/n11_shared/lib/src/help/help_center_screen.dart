@@ -61,9 +61,12 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       title: 'Trợ giúp',
       session: null,
       children: <Widget>[
-        if (widget.app == HelpApp.food &&
-            (widget.role == HelpRole.customer ||
-                widget.role == HelpRole.guest) &&
+        if (((widget.app == HelpApp.food &&
+                    (widget.role == HelpRole.customer ||
+                        widget.role == HelpRole.guest)) ||
+                (widget.app == HelpApp.ship &&
+                    (widget.role == HelpRole.shipper ||
+                        widget.role == HelpRole.guest))) &&
             GuideScope.maybeOf(context) != null) ...<Widget>[
           N11List(
             children: <Widget>[
@@ -71,7 +74,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                 key: const Key('help-replay-guide'),
                 icon: Icons.smart_toy_outlined,
                 title: 'Xem lại hướng dẫn',
-                sub: 'Robot dẫn các bước cơ bản',
+                sub: widget.app == HelpApp.ship
+                    ? 'Robot chỉ cách nhận đơn và giao đơn'
+                    : 'Robot dẫn các bước cơ bản',
                 onTap: () => GuideScope.maybeOf(context)?.restart(),
               ),
             ],

@@ -5,68 +5,136 @@ import 'guide_steps.dart';
 import 'guide_store.dart';
 
 class GuideTarget {
-  const GuideTarget(this.index, this.rect);
+  const GuideTarget(this.index, this.rect, {this.number, this.total = 0});
 
   final int index;
   final Rect rect;
+  final int? number;
+  final int total;
 }
+
+enum GuideViewer { guest, member }
 
 class GuideController extends ChangeNotifier {
   GuideController(
       {required this.steps,
       required this.store,
       required this.storageKey,
-      this.onRestart});
+      this.dynamicNumbering = false,
+      this.onRestart})
+      : _groups = _splitGroups(steps) {
+    _pos = List<int>.filled(_groups.length, 0);
+    _seen = List<int>.filled(_groups.length, 0);
+    _held = List<bool>.filled(_groups.length, false);
+  }
 
   final List<GuideStep> steps;
   final GuideProgressStore store;
   final String storageKey;
+  final bool dynamicNumbering;
   VoidCallback? onRestart;
 
+  final List<List<int>> _groups;
+  late final List<int> _pos;
+  late final List<int> _seen;
+  late final List<bool> _held;
   final List<GuideAnchorState> _anchors = <GuideAnchorState>[];
   final Set<GuideAnchorState> _scrolled = <GuideAnchorState>{};
   final List<GuideAnchorState> _toScroll = <GuideAnchorState>[];
-  int _progress = 0;
+  GuideViewer _viewer = GuideViewer.guest;
+  bool _override = false;
   bool _loaded = false;
   bool _pending = false;
   bool _disposed = false;
 
-  int get progress => _progress;
+  static List<List<int>> _splitGroups(List<GuideStep> steps) {
+    int count = 1;
+    for (final GuideStep step in steps) {
+      if (step.group + 1 > count) {
+        count = step.group + 1;
+      }
+    }
+    final List<List<int>> groups =
+        List<List<int>>.generate(count, (int _) => <int>[]);
+    for (int i = 0; i < steps.length; i++) {
+      groups[steps[i].group].add(i);
+    }
+    return groups;
+  }
 
-  bool get active => _loaded && _progress < steps.length;
+  String _keyOf(int group) => group == 0 ? storageKey : '$storageKey.g$group';
+
+  bool get active =>
+      _loaded &&
+      List<int>.generate(_groups.length, (int g) => g)
+          .any((int g) => _pos[g] < _groups[g].length);
+
+  void setViewer(GuideViewer viewer) {
+    if (_viewer == viewer) {
+      return;
+    }
+    _viewer = viewer;
+    touch();
+  }
+
+  void hold(int group, bool held) {
+    if (group >= _held.length || _held[group] == held) {
+      return;
+    }
+    _held[group] = held;
+    touch();
+  }
 
   Future<void> load() async {
-    int value = steps.length;
-    try {
-      value = await store.read(storageKey) ?? 0;
-    } on Object {
-      value = steps.length;
+    final List<int> values = <int>[
+      for (final List<int> g in _groups) g.length,
+    ];
+    for (int g = 0; g < _groups.length; g++) {
+      try {
+        values[g] = await store.read(_keyOf(g)) ?? 0;
+      } on Object {
+        values[g] = _groups[g].length;
+      }
     }
     if (_disposed) {
       return;
     }
-    _progress = value.clamp(0, steps.length);
+    for (int g = 0; g < _groups.length; g++) {
+      _pos[g] = values[g].clamp(0, _groups[g].length);
+    }
     _loaded = true;
     notifyListeners();
   }
 
-  void _save() {
-    final int value = _progress;
+  void _save(Iterable<int> groups) {
+    final Map<String, int> values = <String, int>{
+      for (final int g in groups) _keyOf(g): _pos[g],
+    };
     Future<void>(() async {
-      try {
-        await store.write(storageKey, value);
-      } on Object {
-        return;
+      for (final MapEntry<String, int> entry in values.entries) {
+        try {
+          await store.write(entry.key, entry.value);
+        } on Object {
+          continue;
+        }
       }
     });
   }
 
   void complete(int index) {
-    if (!active || index < _progress) {
+    if (!active || index < 0 || index >= steps.length) {
       return;
     }
-    _progress = index + 1;
-    _save();
+    final int g = steps[index].group;
+    final int local = _groups[g].indexOf(index);
+    if (local < _pos[g]) {
+      return;
+    }
+    if (steps[index].counted) {
+      _seen[g]++;
+    }
+    _pos[g] = local + 1;
+    _save(<int>[g]);
     notifyListeners();
   }
 
@@ -74,16 +142,22 @@ class GuideController extends ChangeNotifier {
     if (!active) {
       return;
     }
-    _progress = steps.length;
-    _save();
+    for (int g = 0; g < _groups.length; g++) {
+      _pos[g] = _groups[g].length;
+    }
+    _save(List<int>.generate(_groups.length, (int g) => g));
     notifyListeners();
   }
 
   void restart() {
-    _progress = 0;
+    for (int g = 0; g < _groups.length; g++) {
+      _pos[g] = 0;
+      _seen[g] = 0;
+    }
     _loaded = true;
+    _override = true;
     _scrolled.clear();
-    _save();
+    _save(List<int>.generate(_groups.length, (int g) => g));
     notifyListeners();
     onRestart?.call();
   }
@@ -114,12 +188,39 @@ class GuideController extends ChangeNotifier {
     });
   }
 
+  bool _applies(GuideStep step) => switch (step.audience) {
+        GuideAudience.anyone => true,
+        GuideAudience.guest => _viewer == GuideViewer.guest,
+        GuideAudience.member => _viewer == GuideViewer.member,
+      };
+
+  bool _present(GuideStep step) => _anchors
+      .any((GuideAnchorState a) => a.id == step.anchor && a.usable);
+
   GuideTarget? resolve(Size screen) {
     if (!active) {
       return null;
     }
     final Rect bounds = Offset.zero & screen;
-    for (int i = _progress; i < steps.length; i++) {
+    for (int g = _groups.length - 1; g >= 0; g--) {
+      if (_held[g] && !_override) {
+        continue;
+      }
+      final GuideTarget? found = _resolveGroup(g, bounds);
+      if (found != null) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  GuideTarget? _resolveGroup(int g, Rect bounds) {
+    final List<int> order = _groups[g];
+    for (int local = _pos[g]; local < order.length; local++) {
+      final int i = order[local];
+      if (!_applies(steps[i])) {
+        continue;
+      }
       final List<GuideAnchorState> found = _anchors
           .where((GuideAnchorState a) => a.id == steps[i].anchor && a.usable)
           .toList();
@@ -132,7 +233,7 @@ class GuideController extends ChangeNotifier {
         });
       for (final (GuideAnchorState, Rect) item in placed) {
         if (item.$1.fullyVisible(item.$2, bounds)) {
-          return GuideTarget(i, item.$2);
+          return _target(g, local, item.$2);
         }
       }
       for (final (GuideAnchorState, Rect) item in placed) {
@@ -143,6 +244,36 @@ class GuideController extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  GuideTarget _target(int g, int local, Rect rect) {
+    final List<int> order = _groups[g];
+    final int i = order[local];
+    if (!steps[i].counted) {
+      return GuideTarget(i, rect);
+    }
+    if (dynamicNumbering) {
+      int ahead = 0;
+      for (int k = local; k < order.length; k++) {
+        final GuideStep step = steps[order[k]];
+        if (step.counted && _applies(step) && (k == local || _present(step))) {
+          ahead++;
+        }
+      }
+      return GuideTarget(i, rect,
+          number: _seen[g] + 1, total: _seen[g] + ahead);
+    }
+    int before = 0;
+    int total = 0;
+    for (int k = 0; k < order.length; k++) {
+      if (steps[order[k]].counted) {
+        total++;
+        if (k < local) {
+          before++;
+        }
+      }
+    }
+    return GuideTarget(i, rect, number: before + 1, total: total);
   }
 
   void flushScroll() {

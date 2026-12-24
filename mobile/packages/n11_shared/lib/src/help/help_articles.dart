@@ -191,10 +191,10 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     apps: _shipOnly,
     roles: _shipperOnly,
     steps: <String>[
-      'Mở tab Tài khoản, chọn "Thông tin & Hồ sơ", rồi chọn "Hồ sơ shipper".',
-      'Bấm "Nhận đơn và ngừng hoạt động".',
-      'Bật công tắc "Nhận đơn".',
+      'Mở tab Trang chủ, bấm nút tròn ở khung trạng thái (dòng chữ Offline) để bật online.',
       'Bật GPS trên điện thoại và cho phép ứng dụng dùng vị trí chính xác. Khi đang nhận đơn, vị trí của bạn được chia sẻ.',
+      'Khi dòng trạng thái đổi thành Online, đơn có thể nhận hiện ngay bên dưới. Bấm lại nút tròn để tắt online.',
+      'Nút tròn bị mờ thì mở tab Tài khoản, chọn "Thông tin & Hồ sơ", rồi chọn "Hồ sơ shipper" để xem lý do.',
     ],
     note: 'Bật được khi tài khoản đang hoạt động. Khi nền tảng áp dụng thu phí, phí dịch vụ cũng cần đủ điều kiện nhận đơn. Khi nền tảng đang miễn phí phí nền tảng, bạn chưa cần nạp tiền. Nếu không bật được, xem mục "Không nhận được đơn". Tắt công tắc không hủy các đơn đã nhận.',
   ),
@@ -222,7 +222,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     apps: _shipOnly,
     roles: _shipperOnly,
     steps: <String>[
-      'Mở "Nhận đơn và ngừng hoạt động" và xem công tắc "Nhận đơn" đã bật chưa.',
+      'Mở tab Trang chủ và xem khung trạng thái đang ghi Online hay Offline. Nếu đang Offline, bấm nút tròn để bật online.',
       'Nếu dòng trạng thái ghi "Tạm dừng nhận đơn", bật GPS, cho phép vị trí chính xác và kiểm tra kết nối mạng.',
       'Kiểm tra các mục trên màn hình, gồm "Tài khoản hợp lệ" và, khi nền tảng áp dụng thu phí, phí dịch vụ đủ điều kiện nhận đơn.',
       'Nếu vẫn không bật được, bấm "Hướng dẫn xử lý khi không thể bật online, yêu cầu hoàn hoặc đóng hoạt động" để xem từng lý do.',
