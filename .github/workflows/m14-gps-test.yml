@@ -55,10 +55,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
-      ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
-      ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
-      ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
       GPS_VERSION_CODE: ${{ github.run_number }}
       GPS_ROUTING_URL: https://one1ship-m14-routing.onrender.com
     steps:
@@ -70,6 +66,11 @@ jobs:
           name: M14-CaoBang-offline-map
       - run: tar -xzf caobang-offline.tar.gz -C mobile/gps-test/app/src/main/assets
       - name: Require stable signing inputs
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
         run: |
           for name in ANDROID_TEST_KEYSTORE_BASE64 ANDROID_TEST_KEYSTORE_PASSWORD ANDROID_TEST_KEY_ALIAS ANDROID_TEST_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then echo "::error::Missing $name; refusing temporary signing"; exit 1; fi
@@ -86,6 +87,11 @@ jobs:
           cd mobile/gps-test
           ./gradlew :gps:testDebugUnitTest :map:testDebugUnitTest :history:testDebugUnitTest :routing:testDebugUnitTest :app:assembleRelease :app:lintRelease
       - name: Sign, verify and record build identity
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
         run: bash mobile/gps-test/tools/sign-apk.sh
       - uses: actions/upload-artifact@v4
         with:
