@@ -3,7 +3,9 @@ import '../../client-shared/public/tokens.css';
 import '../../client-shared/public/design.css';
 import '../../client-shared/public/components.css';
 import { h } from '../../client-shared/src/dom.js';
-import { renderAreas, renderCart, renderHome, renderShop, ScreenContext } from './screens.js';
+import { renderAreas, renderCart, renderHome, ScreenContext } from './screens.js';
+import { renderShop } from './shop-page.js';
+import { entryShopId } from './zalo.js';
 
 function mountPoint(): HTMLElement {
   const existing = document.getElementById('zf-root');
@@ -19,6 +21,11 @@ function mountPoint(): HTMLElement {
 const root = mountPoint();
 if (/Zalo/i.test(window.navigator.userAgent)) {
   document.documentElement.classList.add('zf-embedded');
+}
+
+const entry = entryShopId();
+if (entry !== undefined && window.location.hash === '') {
+  window.location.hash = `#/shop/${entry}`;
 }
 
 function parse(hash: string): { name: string; id?: string } {

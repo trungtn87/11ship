@@ -1,12 +1,12 @@
-import { ApiError, Area, assetUrl, Category, Dish, imageUrl, listAreas, listCategories, listDishes, listRankings, listShops, MenuItem, PAGE_SIZE, readShop, ShopSummary } from './api.js';
+import { ApiError, Area, assetUrl, Category, Dish, imageUrl, listAreas, listCategories, listDishes, listRankings, listShops, PAGE_SIZE, ShopSummary } from './api.js';
 import { addressPicker } from './address.js';
-import { addItem, changeQuantity, clearCart, formatVnd, itemCount, loadCart, Store, subtotalVnd } from './cart.js';
+import { changeQuantity, clearCart, formatVnd, itemCount, loadCart, Store, subtotalVnd } from './cart.js';
 import { h } from '../../client-shared/src/dom.js';
-import { AppBarOptions, appBar, banner, button, chip, emptyState, list, listItem, openDialog, skeleton, toast } from '../../client-shared/src/components.js';
+import { AppBarOptions, appBar, banner, button, chip, emptyState, list, listItem, skeleton, toast } from '../../client-shared/src/components.js';
 
-const embedded = /Zalo/i.test(globalThis.navigator?.userAgent ?? '');
+export const embedded = /Zalo/i.test(globalThis.navigator?.userAgent ?? '');
 
-function screenBar(options: AppBarOptions): Node {
+export function screenBar(options: AppBarOptions): Node {
   if (!embedded) {
     return appBar(options);
   }
@@ -29,12 +29,12 @@ const FAILURE_COPY: Record<ApiError['failure'], string> = {
   invalid: 'Dữ liệu chưa đọc được. Vui lòng thử lại.',
 };
 
-function failureBanner(error: unknown, retry: () => void): HTMLElement {
+export function failureBanner(error: unknown, retry: () => void): HTMLElement {
   const failure = error instanceof ApiError ? error.failure : 'invalid';
   return banner({ kind: 'error', text: FAILURE_COPY[failure], action: failure === 'not-found' ? undefined : { label: 'Thử lại', onClick: retry } });
 }
 
-function thumb(url: string | undefined, label: string): HTMLElement {
+export function thumb(url: string | undefined, label: string): HTMLElement {
   return url === undefined ? h('span', { class: 'zf-thumb zf-thumb--empty', 'aria-hidden': 'true' }, label.slice(0, 1).toUpperCase()) : h('img', { class: 'zf-thumb', src: url, alt: '', loading: 'lazy' });
 }
 
@@ -46,7 +46,7 @@ function cartBar(context: ScreenContext): HTMLElement | undefined {
   return h('button', { type: 'button', class: 'zf-cartbar' }, `Giỏ hàng · ${itemCount(cart)} món`, h('strong', {}, formatVnd(subtotalVnd(cart))));
 }
 
-function mountCartBar(screen: HTMLElement, context: ScreenContext): void {
+export function mountCartBar(screen: HTMLElement, context: ScreenContext): void {
   screen.querySelector('.zf-cartbar')?.remove();
   const bar = cartBar(context);
   if (bar !== undefined) {
@@ -204,54 +204,6 @@ function dishRow(dish: Dish, open: () => void): HTMLElement {
   const row = h('button', { type: 'button', class: 'zf-card' }, thumb(dish.image_id === null ? undefined : imageUrl(dish.image_id), dish.name), h('span', { class: 'zf-card__text' }, h('strong', {}, dish.name), h('span', { class: 'c-item__sub' }, dish.shop.name)), h('strong', {}, formatVnd(dish.price_vnd)));
   row.addEventListener('click', open);
   return row;
-}
-
-export function renderShop(screen: HTMLElement, context: ScreenContext, shopId: string): void {
-  const body = h('div', { class: 'c-stack zf-body' }, skeleton());
-  screen.append(screenBar({ title: 'Thực đơn', onBack: () => context.go('#/') }), body);
-  const load = (): void => {
-    body.replaceChildren(skeleton());
-    readShop(shopId).then(
-      (shop) => {
-        body.replaceChildren(
-          h('div', {}, h('h2', { class: 'c-h2' }, shop.name), h('p', { class: 'c-lead' }, shop.address_text)),
-          shop.availability.online ? chip('Đang mở cửa', 'ok') : banner({ kind: 'warn', text: 'Quán đang đóng cửa. Bạn vẫn xem được thực đơn.' }),
-          ...shop.categories.flatMap((category) => [h('h3', { class: 'zf-section' }, category.name), ...category.items.map((item) => menuRow(item, shop, context, screen))]),
-        );
-      },
-      (error: unknown) => body.replaceChildren(failureBanner(error, load)),
-    );
-  };
-  load();
-  mountCartBar(screen, context);
-}
-
-function menuRow(item: MenuItem, shop: { shop_id: string; name: string }, context: ScreenContext, screen: HTMLElement): HTMLElement {
-  const add = button({ label: 'Thêm', kind: 'secondary', compact: true, icon: 'plus' });
-  const line = { itemId: item.item_id, name: item.name, priceVnd: item.price_vnd };
-  const owner = { shopId: shop.shop_id, shopName: shop.name };
-  add.addEventListener('click', () => {
-    const outcome = addItem(context.store, owner, line);
-    if (outcome.kind === 'ok') {
-      mountCartBar(screen, context);
-    } else if (outcome.kind === 'limit') {
-      toast('Đã đạt số lượng tối đa.');
-    } else {
-      openDialog({
-        title: 'Giỏ đang có món của quán khác',
-        text: 'Bạn muốn xoá giỏ cũ và bắt đầu giỏ mới ở quán này?',
-        actions: [
-          { label: 'Giữ giỏ cũ', kind: 'secondary' },
-          { label: 'Xoá giỏ cũ', onClick: () => {
-            clearCart(context.store);
-            addItem(context.store, owner, line);
-            mountCartBar(screen, context);
-          } },
-        ],
-      });
-    }
-  });
-  return h('div', { class: 'zf-card zf-card--static' }, thumb(item.image_id === null ? undefined : imageUrl(item.image_id), item.name), h('span', { class: 'zf-card__text' }, h('strong', {}, item.name), item.description === null ? undefined : h('span', { class: 'c-item__sub' }, item.description), h('strong', {}, formatVnd(item.price_vnd))), add);
 }
 
 export function renderCart(screen: HTMLElement, context: ScreenContext): void {

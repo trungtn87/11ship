@@ -36,14 +36,26 @@ export interface MenuItem {
   readonly name: string;
   readonly description: string | null;
   readonly price_vnd: number;
+  readonly sold_count?: number;
   readonly image_id: string | null;
+}
+
+export interface ShopHours {
+  readonly weekday: number;
+  readonly start_minute: number;
+  readonly end_minute: number;
+  readonly end_day_offset: number;
 }
 
 export interface ShopMenu {
   readonly shop_id: string;
+  readonly logo_url?: string;
+  readonly banner_url?: string;
   readonly name: string;
   readonly address_text: string;
+  readonly contact?: { readonly phone: string | null };
   readonly availability: Availability;
+  readonly hours?: readonly ShopHours[];
   readonly categories: readonly { readonly category_id: string; readonly name: string; readonly items: readonly MenuItem[] }[];
 }
 
@@ -151,6 +163,6 @@ export async function readShop(shopId: string): Promise<ShopMenu> {
   return (await get(`/v1/shops/${encodeURIComponent(shopId)}`)) as ShopMenu;
 }
 
-export const imageUrl = (imageId: string): string => `${__API_BASE__}/v1/menu-images/${encodeURIComponent(imageId)}`;
+export const imageUrl = (imageId: string): string => (imageId.startsWith('data:') ? imageId : `${__API_BASE__}/v1/menu-images/${encodeURIComponent(imageId)}`);
 
-export const assetUrl = (path: string): string => `${__API_BASE__}${path}`;
+export const assetUrl = (path: string): string => (path.startsWith('data:') ? path : `${__API_BASE__}${path}`);

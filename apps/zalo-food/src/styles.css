@@ -25,3 +25,29 @@ body { margin: 0; background: var(--c-bg); font-family: 'Plus Jakarta Sans', sys
 .zf-embedded {
   --safe-top: 0px;
 }
+
+.zf-shop { padding-bottom: 96px; }
+.zf-hero { position: relative; margin-bottom: 36px; }
+.zf-cover { height: 148px; background: var(--c-yellow-soft); overflow: hidden; }
+.zf-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.zf-cover--plain { background: linear-gradient(135deg, var(--c-yellow), var(--c-yellow-soft)); }
+.zf-logo { position: absolute; left: 16px; bottom: -32px; width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--c-surface); background: var(--c-surface); object-fit: cover; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+.zf-logo--empty { display: grid; place-items: center; font-size: 28px; font-weight: 700; color: var(--c-yellow-strong); background: var(--c-yellow-soft); }
+.zf-info { padding: 0 16px 12px; display: flex; flex-direction: column; gap: 6px; }
+.zf-info__name { margin: 0; }
+.zf-info__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.zf-actions { display: flex; gap: 8px; margin-top: 4px; }
+.zf-cats { position: sticky; z-index: 4; display: flex; gap: 8px; overflow-x: auto; padding: 8px 16px; background: var(--c-surface); border-bottom: 1px solid var(--c-line); scrollbar-width: none; }
+.zf-cats::-webkit-scrollbar { display: none; }
+.zf-cat { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--c-line); border-radius: var(--r-pill); background: var(--c-surface); font: inherit; cursor: pointer; white-space: nowrap; }
+.zf-cat--on { background: var(--c-yellow); border-color: var(--c-yellow-strong); font-weight: 700; }
+.zf-menu { padding: 0 16px; }
+.zf-menu__group { margin-bottom: 8px; }
+.zf-dish { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--c-line); }
+.zf-dish__desc { font-size: 13px; color: var(--c-text-muted, #666); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.zf-dish__price { margin-top: 4px; }
+.zf-dish__side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.zf-dish__img { width: 88px; height: 88px; border-radius: 12px; object-fit: cover; background: var(--c-yellow-soft); }
+.zf-hours { padding: 8px 16px; }
+.zf-hours__row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; border-bottom: 1px dashed var(--c-line); }
+.zf-spacer { height: 24px; }
