@@ -38,7 +38,7 @@ jobs:
           node-version-file: .node-version
 
       - name: Planner policy tests
-        run: node --test tests/ci/ci-plan.test.mjs
+        run: node --test tests/ci/ci-plan.test.mjs tests/ci/reuse-proof.test.mjs tests/ci/workflow-secrets.test.mjs
 
       - name: Collect facts
         id: facts
@@ -53,10 +53,9 @@ jobs:
           if [ "${EVENT_NAME}" = "pull_request" ] || [ "${EVENT_NAME}" = "push" ]; then
             git diff --name-only HEAD^1 HEAD > "${RUNNER_TEMP}/changed-files.txt" || : > "${RUNNER_TEMP}/changed-files.txt"
           fi
-          # Reuse: an earlier run uploaded ci-full-verified-<tree> only after a green full integration run on this exact tree.
           reuse=false
-          found="$(gh api "repos/${REPO}/actions/artifacts?name=ci-full-verified-${tree}&per_page=20" --jq '[.artifacts[] | select(.expired == false)] | length' 2>/dev/null || echo 0)"
-          if [ "${found}" -gt 0 ] 2>/dev/null; then reuse=true; fi
+          proof="$(REPO="${REPO}" TREE="${tree}" node scripts/ci/reuse-proof.mjs || true)"
+          if [ -n "${proof}" ]; then reuse=true; fi
           echo "reuse=${reuse}" >> "$GITHUB_OUTPUT"
           # A docs-only push may skip integration only if its parent commit passed CI on main.
           parent_green=false

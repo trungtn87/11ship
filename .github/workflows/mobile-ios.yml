@@ -57,8 +57,11 @@ jobs:
           VAR_DEVICE_ENVIRONMENT: ${{ vars.N11_DEVICE_ENVIRONMENT }}
         run: |
           set -euo pipefail
+          reject_ctl() { [[ "$2" == *[[:cntrl:]]* ]] && { echo "::error title=refused::$1 holds a control character (CR, LF or tab); nothing was written to GITHUB_ENV"; exit 1; }; return 0; }
           api="${INPUT_API_BASE_URL:-$(jq -er .api_origin config/endpoints.json)}"
           device="${VAR_DEVICE_ENVIRONMENT:-$(jq -er .device_environment config/endpoints.json)}"
+          reject_ctl API_BASE_URL "$api"
+          reject_ctl DEVICE_ENVIRONMENT "$device"
           if ! printf '%s' "$api" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'; then
             echo "::error title=API_BASE_URL::must be a plain https origin (no path, query or credentials)"; exit 1
           fi

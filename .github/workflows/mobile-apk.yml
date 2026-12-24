@@ -49,14 +49,15 @@ jobs:
             app_id: vn.eleven.ship
             server: SHIP
     env:
-      ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
-      ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
-      ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
-      ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
       ANDROID_TEST_SIGNER_PIN: ${{ vars.ANDROID_TEST_SIGNER_SHA256 }}
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Require the persistent signing secrets
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
         run: |
           missing=""
           for name in ANDROID_TEST_KEYSTORE_BASE64 ANDROID_TEST_KEYSTORE_PASSWORD ANDROID_TEST_KEY_ALIAS ANDROID_TEST_KEY_PASSWORD; do
@@ -88,16 +89,16 @@ jobs:
           VAR_DEVICE_ENVIRONMENT: ${{ vars.N11_DEVICE_ENVIRONMENT }}
         run: |
           set -euo pipefail
+          reject_ctl() { [[ "$2" == *[[:cntrl:]]* ]] && { echo "::error title=refused::$1 holds a control character (CR, LF or tab); nothing was written to GITHUB_ENV"; exit 1; }; return 0; }
           api="${INPUT_API_BASE_URL:-$(jq -er .api_origin config/endpoints.json)}"
           device="${VAR_DEVICE_ENVIRONMENT:-$(jq -er .device_environment config/endpoints.json)}"
-          echo "API_BASE_URL=$api" >> "$GITHUB_ENV"
-          echo "DEVICE_ENVIRONMENT=$device" >> "$GITHUB_ENV"
-
-      - name: Server origin is a plain https origin
-        run: |
-          if ! printf '%s' "$API_BASE_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'; then
+          reject_ctl API_BASE_URL "$api"
+          reject_ctl DEVICE_ENVIRONMENT "$device"
+          if ! printf '%s' "$api" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'; then
             echo "::error title=API_BASE_URL::must be a plain https origin (no path, query or credentials)"; exit 1
           fi
+          echo "API_BASE_URL=$api" >> "$GITHUB_ENV"
+          echo "DEVICE_ENVIRONMENT=$device" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -331,6 +332,11 @@ jobs:
           PYCODE
 
       - name: Sign and verify
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           trap 'echo "::error title=sign failed::line $LINENO: $BASH_COMMAND"' ERR
