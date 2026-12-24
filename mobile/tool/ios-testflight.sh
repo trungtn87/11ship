@@ -66,9 +66,11 @@ flutter build ios --release --no-codesign \
 cd ios
 xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$work/Runner.xcarchive" \
-  DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" PROVISIONING_PROFILE_SPECIFIER="" \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
+  DEVELOPMENT_TEAM="$IOS_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
   archive
+entitlements_file="$PWD/Runner/Runner.entitlements"
+[ -f "$entitlements_file" ] || { echo "missing Runner/Runner.entitlements in the generated iOS project" >&2; exit 1; }
+codesign --force --sign - --timestamp=none --entitlements "$entitlements_file" "$work/Runner.xcarchive/Products/Applications/Runner.app"
 require_aps_production "$work/Runner.xcarchive/Products/Applications/Runner.app" "archive"
 
 write_export_options export false
