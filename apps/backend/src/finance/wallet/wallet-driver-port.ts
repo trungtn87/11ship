@@ -29,7 +29,7 @@ export class WalletDriverPort implements DriverWalletPort {
   }
 
   async initialFundingMet(context: TransactionContext, driverId: string, nowMs: number): Promise<boolean> {
-    if (!this.free.hasEndedAt(nowMs)) {
+    if (this.free.isFreeAt(nowMs)) {
       return true;
     }
     const driver = await this.drivers.findById(context, driverId);
@@ -37,6 +37,9 @@ export class WalletDriverPort implements DriverWalletPort {
       return true;
     }
     const funding = await this.reads.fundingOfDriver(context, driverId);
+    if (!this.free.hasEndedAt(nowMs)) {
+      return funding.confirmedTopupVnd > 0n;
+    }
     const minimum = BigInt((await this.limits.limits(context)).topupMinVnd);
     return funding.confirmedTopupVnd >= minimum;
   }
