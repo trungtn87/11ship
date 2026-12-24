@@ -879,6 +879,14 @@ describe('M13 — operations, alerts and updates', () => {
       expect(code(await apost(who.login, '/access', { user_id: who.userId, level: 'HANDLE', expected_version: 2 }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
       expect(code(await aget(who.login, '/logs?group=ADMIN'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
       expect((await aget(who.login, '/logs?group=INCIDENT')).status).toBe(200);
+      await sql(`INSERT INTO app.ops_events (event_id, occurred_at, category, level, source, environment, message, detail) VALUES ($1::uuid, now(), 'TECHNICAL', 'INFO', 'OPS', 'test', 'x', '{}')`, [randomUUID()]);
+      for (const filter of ['/logs?limit=100', '/logs?source=OPS&limit=100']) {
+        const seen = adminData(await aget(who.login, filter)).items as Json[];
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.filter((e) => e.category === 'ADMIN')).toEqual([]);
+      }
+      const all = adminData(await aget(systemLogin(), '/logs?limit=100')).items as Json[];
+      expect(all.some((e) => e.category === 'ADMIN')).toBe(true);
       expect((await apost(systemLogin(), '/access', { user_id: who.userId, level: 'NONE', expected_version: 2 })).status).toBe(200);
       expect(code(await aget(who.login, '/overview'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
       expect(code(await aget({ cookie: '', csrf: '' }, '/overview')).status).toBe(401);

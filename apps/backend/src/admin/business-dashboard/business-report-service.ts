@@ -9,7 +9,7 @@ import { OverviewQuery } from '../admin-overview/admin-overview-validation';
 import { mayReadReportData, Report, ReportBuilder, REPORT_KINDS } from '../admin-reports/report-builder';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
-import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
+import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ, SHOP_PAYMENT_READ } from '../../finance/finance-access/finance-access-constants';
 import { BusinessTradeReader } from '../../orders-delivery/orders/business-trade-reader';
 
 export function comparisonPeriods(p:Period,now:number):{current:Period;previous:Period} {
@@ -46,11 +46,13 @@ export class BusinessReportService {
         if(kind==='shippers'){current=shipperSuccessRates(current);previous=shipperSuccessRates(previous);}
         reports[kind]={status:'OK',current:JSON.parse(JSON.stringify(current)) as JsonObject,previous:JSON.parse(JSON.stringify(previous)) as JsonObject};
       }
-      let trade=await this.trade.summary(c,periods.current,rights.has(FINANCE_PERMISSION_READ),rights.feedbackViewScope);
-      const previousTrade=await this.trade.summary(c,periods.previous,rights.has(FINANCE_PERMISSION_READ),rights.feedbackViewScope);
-      const shops=await this.shops.dashboardCounts(c);const drivers=await this.drivers.dashboardCounts(c);
+      const seeShops=rights.canViewApp('SHOP');const seeDrivers=rights.canViewApp('DRIVER');
+      const see={shop:seeShops,driver:seeDrivers,shopPayments:seeShops&&rights.has(SHOP_PAYMENT_READ)};
+      let trade=await this.trade.summary(c,periods.current,see);
+      const previousTrade=await this.trade.summary(c,periods.previous,see);
+      const shops=seeShops?await this.shops.dashboardCounts(c):null;const drivers=seeDrivers?await this.drivers.dashboardCounts(c):null;
       const names=await this.shops.namesOf(c,(trade.ranking as JsonObject[]).map(r=>String(r.shop_id)));
-      trade={...trade,shops:shops.total,active_shops:shops.active,shippers:drivers.total,online_shippers:await this.locations.countFreshAmong(c,drivers.acceptingIds),ranking:(trade.ranking as JsonObject[]).map(r=>({...r,name:names.get(String(r.shop_id))??'Quán'}))};
+      trade={...trade,shops:shops?.total??null,active_shops:shops?.active??null,shippers:drivers?.total??null,online_shippers:drivers===null?null:await this.locations.countFreshAmong(c,drivers.acceptingIds),ranking:(trade.ranking as JsonObject[]).map(r=>({...r,name:names.get(String(r.shop_id))??'Quán'}))};
       const detail: JsonObject = executive && rights.canViewApp('SHOP') && rights.canViewApp('DRIVER')
         ? { timeline: await this.trade.timeline(c, periods.current) } : {};
       return {...detail,generated_at:new Date(rights.nowMs).toISOString(),time_zone:'Asia/Ho_Chi_Minh',period:{from_day:p.fromDay,to_day:p.toDay,from:new Date(periods.current.fromMs).toISOString(),to:new Date(periods.current.toMs).toISOString()},previous_period:{from:new Date(periods.previous.fromMs).toISOString(),to:new Date(periods.previous.toMs).toISOString()},comparison_label:'So với cùng khoảng thời gian của kỳ trước',trade,previous_trade:previousTrade,reports};

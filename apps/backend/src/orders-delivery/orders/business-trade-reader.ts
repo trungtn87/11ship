@@ -40,31 +40,35 @@ export class BusinessTradeReader {
     return result.rows.map(row => ({ ...row }));
   }
 
-  async summary(c:TransactionContext,p:Period,money:boolean,complaintScope:{readonly shop:boolean;readonly driver:boolean}):Promise<JsonObject> {
+  async summary(c:TransactionContext,p:Period,see:{readonly shop:boolean;readonly driver:boolean;readonly shopPayments:boolean}):Promise<JsonObject> {
     const rows=(await c.query<Record<string,string>>(`WITH trades AS (
       SELECT o.order_id AS id,o.shop_id,o.items_total_vnd AS goods FROM app.orders o
-        WHERE o.created_at>=to_timestamp($1::bigint/1000.0) AND o.created_at<to_timestamp($2::bigint/1000.0)
+        WHERE $3::boolean AND o.created_at>=to_timestamp($1::bigint/1000.0) AND o.created_at<to_timestamp($2::bigint/1000.0)
       UNION ALL
-      SELECT d.delivery_id,d.shop_id,d.goods_value_vnd FROM app.deliveries d WHERE d.source='DIRECT' AND d.previous_delivery_id IS NULL
+      SELECT d.delivery_id,d.shop_id,d.goods_value_vnd FROM app.deliveries d WHERE $4::boolean AND d.source='DIRECT' AND d.previous_delivery_id IS NULL
         AND d.created_at>=to_timestamp($1::bigint/1000.0) AND d.created_at<to_timestamp($2::bigint/1000.0))
-      SELECT count(*)::text AS transactions,COALESCE(sum(goods),0)::text AS goods_vnd FROM trades`,[p.fromMs,p.toMs])).rows[0]!;
-    const ranking=(await c.query<{shop_id:string;orders:string;goods:string}>(`WITH t AS (
+      SELECT count(*)::text AS transactions,COALESCE(sum(goods),0)::text AS goods_vnd FROM trades`,[p.fromMs,p.toMs,see.shop,see.driver])).rows[0]!;
+    const ranking=see.shop?(await c.query<{shop_id:string;orders:string;goods:string}>(`WITH t AS (
       SELECT shop_id,items_total_vnd AS goods FROM app.orders WHERE created_at>=to_timestamp($1::bigint/1000.0) AND created_at<to_timestamp($2::bigint/1000.0)
-      UNION ALL SELECT shop_id,goods_value_vnd FROM app.deliveries WHERE source='DIRECT' AND previous_delivery_id IS NULL
+      UNION ALL SELECT shop_id,goods_value_vnd FROM app.deliveries WHERE $3::boolean AND source='DIRECT' AND previous_delivery_id IS NULL
         AND created_at>=to_timestamp($1::bigint/1000.0) AND created_at<to_timestamp($2::bigint/1000.0))
       SELECT shop_id,count(*)::text AS orders,sum(t.goods)::text AS goods FROM t
-      GROUP BY shop_id ORDER BY count(*) DESC,shop_id LIMIT 101`,[p.fromMs,p.toMs])).rows;
-    const quality=(await c.query<{reviews:string;stars:string|null;complaints:string;seconds:string|null}>(`SELECT
-      (SELECT count(*) FROM app.reviews WHERE created_at>=to_timestamp($1::bigint/1000.0) AND created_at<to_timestamp($2::bigint/1000.0))::text AS reviews,
-      (SELECT round(avg(stars),2) FROM app.reviews WHERE created_at>=to_timestamp($1::bigint/1000.0) AND created_at<to_timestamp($2::bigint/1000.0))::text AS stars,
+      GROUP BY shop_id ORDER BY count(*) DESC,shop_id LIMIT 101`,[p.fromMs,p.toMs,see.driver])).rows:[];
+    const quality=(await c.query<{reviews:string;stars:string|null;complaints:string;seconds:string|null}>(`WITH seen AS (
+      SELECT stars FROM app.reviews WHERE created_at>=to_timestamp($1::bigint/1000.0) AND created_at<to_timestamp($2::bigint/1000.0)
+        AND CASE WHEN kind='SHOP_BY_CUSTOMER' THEN $3::boolean ELSE $4::boolean END)
+      SELECT
+      (SELECT count(*) FROM seen)::text AS reviews,
+      (SELECT round(avg(stars),2) FROM seen)::text AS stars,
       (SELECT count(*) FROM app.complaints c WHERE c.created_at>=to_timestamp($1::bigint/1000.0) AND c.created_at<to_timestamp($2::bigint/1000.0) AND ${complaintScopeSql('c',3,4)})::text AS complaints,
-      (SELECT round(avg(extract(epoch FROM(c.closed_at-c.created_at)))) FROM app.complaints c WHERE c.closed_at>=to_timestamp($1::bigint/1000.0) AND c.closed_at<to_timestamp($2::bigint/1000.0) AND ${complaintScopeSql('c',3,4)})::text AS seconds`,[p.fromMs,p.toMs,complaintScope.shop,complaintScope.driver])).rows[0]!;
+      (SELECT round(avg(extract(epoch FROM(c.closed_at-c.created_at)))) FROM app.complaints c WHERE c.closed_at>=to_timestamp($1::bigint/1000.0) AND c.closed_at<to_timestamp($2::bigint/1000.0) AND ${complaintScopeSql('c',3,4)})::text AS seconds`,[p.fromMs,p.toMs,see.shop,see.driver])).rows[0]!;
     let shopPayments:JsonObject={status:'FORBIDDEN'};
-    if(money){
+    if(see.shopPayments){
       const r=(await c.query<{total:string;count:string}>(`SELECT COALESCE(sum(actual_amount_vnd),0)::text AS total,count(*)::text AS count FROM app.business_finance_requests
         WHERE kind='SHOP_PAYMENT' AND state='CONFIRMED' AND resolved_at>=to_timestamp($1::bigint/1000.0) AND resolved_at<to_timestamp($2::bigint/1000.0)`,[p.fromMs,p.toMs])).rows[0]!;
       shopPayments={status:'OK',confirmed_vnd:safe(r.total),confirmed_count:safe(r.count)};
     }
-    return {transactions:safe(rows.transactions!),goods_vnd:safe(rows.goods_vnd!),goods_note:'Giá trị đơn tạo trong kỳ, gồm cả đơn hủy; mỗi đơn chỉ tính một lần. Không phải doanh thu nền tảng.',ranking_truncated:ranking.length>100,ranking:ranking.slice(0,100).map(r=>({shop_id:r.shop_id,orders:safe(r.orders),goods_vnd:safe(r.goods)})),quality:{reviews:safe(quality.reviews),average_stars:quality.stars===null?null:Number(quality.stars),complaints:safe(quality.complaints),average_resolution_seconds:quality.seconds===null?null:safe(quality.seconds)},shop_payments:shopPayments};
+    const anySide=see.shop||see.driver;
+    return {transactions:anySide?safe(rows.transactions!):null,goods_vnd:anySide?safe(rows.goods_vnd!):null,goods_note:'Giá trị đơn tạo trong kỳ, gồm cả đơn hủy; mỗi đơn chỉ tính một lần. Không phải doanh thu nền tảng.'+(see.shop&&see.driver?'':' Chỉ gồm phần trong phạm vi quyền của bạn.'),ranking_truncated:ranking.length>100,ranking:ranking.slice(0,100).map(r=>({shop_id:r.shop_id,orders:safe(r.orders),goods_vnd:safe(r.goods)})),quality:{reviews:safe(quality.reviews),average_stars:quality.stars===null?null:Number(quality.stars),complaints:safe(quality.complaints),average_resolution_seconds:quality.seconds===null?null:safe(quality.seconds)},shop_payments:shopPayments};
   }
 }

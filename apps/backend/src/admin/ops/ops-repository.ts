@@ -103,6 +103,7 @@ export interface EventRow {
 
 export interface EventQuery {
   readonly group: 'TECHNICAL' | 'INCIDENT' | 'ADMIN' | null;
+  readonly excludeAdmin: boolean;
   readonly source: string | null;
   readonly level: EventLevel | null;
   readonly code: string | null;
@@ -451,6 +452,7 @@ export class OpsRepository {
       where.push(sql.replace('?', `$${args.length}`));
     };
     if (q.group !== null) add('category = ?', q.group);
+    if (q.excludeAdmin) where.push(`category <> 'ADMIN'`);
     if (q.source !== null) add('source = ?', q.source);
     if (q.level !== null) add('level = ?', q.level);
     if (q.code !== null) add(`code ILIKE ? ESCAPE '\\'`, likePattern(q.code));

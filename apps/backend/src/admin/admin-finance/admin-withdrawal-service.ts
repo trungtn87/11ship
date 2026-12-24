@@ -18,6 +18,7 @@ import {
 } from '../../finance/finance-access/finance-access-constants';
 import { FinanceAccessParticipant } from '../../finance/finance-access/finance-access-participant';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { mayShowFullDestination } from './withdrawal-destination';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
@@ -295,7 +296,10 @@ export class AdminWithdrawalService {
               if (guard.actor_user_id !== known.userId) {
                 throw new AppError('ADMIN_SESSION_INVALID');
               }
-              await this.#requireAny(context, known, needed);
+              const { locked, nowMs } = await this.#requireAny(context, known, needed);
+              if (typeof guard.full_withdrawal_id === 'string') {
+                await this.#assertDestinationStillVisible(context, locked, nowMs, guard.full_withdrawal_id);
+              }
               return true;
             },
           },
@@ -316,7 +320,9 @@ export class AdminWithdrawalService {
           }
           const applied = await apply({ context, locked, nowMs, rights, current });
           await this.#record(context, locked, meta.requestId, OPERATION[command], applied);
-          return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: await this.#detailView(context, locked, withdrawalId) };
+          const payload = await this.#detailView(context, locked, withdrawalId);
+          const full = (payload.destination as JsonObject).full === true;
+          return { status: 200, replayGuard: { actor_user_id: known.userId, ...(full ? { full_withdrawal_id: withdrawalId } : {}) }, payload };
         },
       ),
     );
@@ -393,6 +399,13 @@ export class AdminWithdrawalService {
     };
   }
 
+  async #assertDestinationStillVisible(context: TransactionContext, locked: LockedActor, nowMs: number, withdrawalId: string): Promise<void> {
+    const row = await this.withdrawals.findById(context, withdrawalId);
+    if (row === undefined || !mayShowFullDestination(row, await this.#rights(context, locked, nowMs), locked.known.userId)) {
+      throw new AppError('WITHDRAWAL_STATE_CONFLICT');
+    }
+  }
+
   async #detailView(context: TransactionContext, locked: LockedActor, withdrawalId: string): Promise<JsonObject> {
     const row = await this.withdrawals.findById(context, withdrawalId);
     if (row === undefined) {
@@ -404,7 +417,7 @@ export class AdminWithdrawalService {
     const events = await this.withdrawals.listEvents(context, withdrawalId);
     const me = locked.known.userId;
     const isOwner = row.processingOwnerUserId === me;
-    const showFull = (row.state === 'PROCESSING' && isOwner && (rights.process || rights.confirm)) || (row.state === 'RECONCILIATION' && (rights.reconcile || (isOwner && rights.process)));
+    const showFull = mayShowFullDestination(row, rights, me);
     const outgoing = row.bankRecordId === null ? undefined : await this.withdrawals.findOutgoingRecord(context, row.bankRecordId);
     return {
       ...summary(row, identities.get(row.driverId)),

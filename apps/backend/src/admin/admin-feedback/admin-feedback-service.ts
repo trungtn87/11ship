@@ -129,7 +129,7 @@ export class AdminFeedbackService {
         if (after === undefined) {
           throw new TechnicalError('internal', 'Review missing after moderation');
         }
-        return { status: 200, replayGuard: { actor_user_id: auth.actorId, action: 'handle' }, payload: await this.#reviewDetail(context, after, auth) };
+        return { status: 200, replayGuard: { actor_user_id: auth.actorId, action: 'handle', review_id: reviewId }, payload: await this.#reviewDetail(context, after, auth) };
       },
     );
   }
@@ -293,7 +293,7 @@ export class AdminFeedbackService {
           throw new AppError('VERSION_CONFLICT');
         }
         const after = await this.#apply(context, name, auth, complaint, input, meta.requestId);
-        return { status: 200, replayGuard: { actor_user_id: auth.actorId, action: 'handle' }, payload: await this.#complaintDetail(context, after, auth) };
+        return { status: 200, replayGuard: { actor_user_id: auth.actorId, action: 'handle', complaint_id: complaintId, money: name === 'adjust-commission' || name === 'retry-commission' }, payload: await this.#complaintDetail(context, after, auth) };
       },
     );
   }
@@ -741,7 +741,22 @@ export class AdminFeedbackService {
     if (guard.actor_user_id !== known.userId || guard.action !== right) {
       throw new TechnicalError('internal', 'Invalid replay guard');
     }
-    await this.#authorize(context, known, right);
+    const auth = await this.#authorize(context, known, right);
+    if (typeof guard.review_id === 'string') {
+      const review = await this.reviews.findById(context, guard.review_id);
+      if (review === undefined || !reviewInScope(review.kind, auth.manage)) {
+        throw new AppError('REVIEW_NOT_FOUND');
+      }
+    }
+    if (typeof guard.complaint_id === 'string') {
+      const complaint = await this.complaints.findById(context, guard.complaint_id);
+      if (complaint === undefined || !complaintInScope(complaint, auth.manage)) {
+        throw new AppError('COMPLAINT_NOT_FOUND');
+      }
+      if (guard.money === true && !auth.finance) {
+        throw new AppError('ADMIN_FORBIDDEN');
+      }
+    }
     return true;
   }
 }

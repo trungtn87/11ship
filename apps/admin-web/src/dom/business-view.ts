@@ -131,7 +131,7 @@ export class BusinessDashboard implements ShellHost {
     const moneyReport=d.reports.money;if(moneyReport?.current){const s=moneyReport.current.summary;sections.append(this.group('Phí dịch vụ & phí nền tảng',...s.filter(x=>['commission','topup','balance','held'].includes(x.key)).map(x=>this.tile(x.label,x.value,x.format,moneyReport.previous?.summary.find(y=>y.key===x.key)?.value))));}
     const delivery=d.reports.deliveries;if(delivery?.current){sections.append(this.chart(delivery.current));}
     const ranking=h('section',{class:'business-panel biz-rank'},h('h2',{},'Quán có nhiều giao dịch'));
-    if(!t.ranking.length)ranking.append(h('p',{class:'biz-empty'},'Chưa có giao dịch trong kỳ.'));
+    if(!t.ranking.length)ranking.append(h('p',{class:'biz-empty'},t.shops===null?'Không có quyền xem số liệu quán.':'Chưa có giao dịch trong kỳ.'));
     for(const [i,r]of t.ranking.entries())ranking.append(h('div',{class:'business-ranking'},h('strong',{},`${i+1}. ${r.name}`),h('span',{class:'biz-num'},`${r.orders} giao dịch`),h('span',{class:'biz-num'},money(r.goods_vnd))));
     if(t.ranking_truncated)ranking.append(h('p',{class:'business-muted'},'Đang hiển thị 100 quán đầu. Xem báo cáo Web Admin để xem tiếp.'));
     sections.append(ranking);

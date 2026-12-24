@@ -102,7 +102,7 @@ export function operations(r?: ExecutiveReport) {
   return [metrics([['Quán đã kích hoạt', number(t?.active_shops)], ['Shipper đang online', number(t?.online_shippers)],
     ['Khiếu nại trong kỳ', number(t?.quality.complaints)], ['Điểm đánh giá trung bình', number(t?.quality.average_stars)]]),
     tradeCharts(r), section('Quán có nhiều giao dịch', !t ? note(missing) : t.ranking.length ?
-      table(['Quán','Giao dịch','Giá trị tiền hàng'], t.ranking.map(i => [i.name, number(i.orders), money(i.goods_vnd)])) : note('Chưa có giao dịch trong kỳ.'))];
+      table(['Quán','Giao dịch','Giá trị tiền hàng'], t.ranking.map(i => [i.name, number(i.orders), money(i.goods_vnd)])) : note(t.shops === null ? unavailable : 'Chưa có giao dịch trong kỳ.'))];
 }
 
 export function finance(r?: ExecutiveReport) {
