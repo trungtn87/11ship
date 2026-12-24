@@ -2859,10 +2859,18 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     }, onConflict: () async {
       await _fetcher.reload();
       final String? code = actionFailure?.code;
-      if (unshipped &&
-          mounted &&
-          !(_fetcher.value?.can['cancel'] ?? false) &&
-          (code == 'ORDER_STATE_CONFLICT' || code == 'VERSION_CONFLICT')) {
+      final OrderView? now = _fetcher.value;
+      if (!unshipped ||
+          !mounted ||
+          now == null ||
+          (code != 'ORDER_STATE_CONFLICT' && code != 'VERSION_CONFLICT')) {
+        return;
+      }
+      if (now.ended) {
+        setState(() => actionFailure = const M07Failure(
+            M07FailureKind.conflict,
+            code: 'ORDER_ALREADY_ENDED'));
+      } else if (now.delivery != null) {
         setState(() => actionFailure = const M07Failure(
             M07FailureKind.conflict,
             code: 'ORDER_SHIPPER_JUST_CALLED'));

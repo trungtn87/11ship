@@ -27,6 +27,7 @@ import { NewItem, OrderRepository, OrderRow } from './order-repository';
 import { customerMayCancel, customerMayCancelUnshipped, mergeCartLines, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
 import { CancelInput, CartInput, CheckoutInput, CustomerEditInput, CustomerListQuery, LineInput, PlaceInput, ReorderInput } from './order-validation';
 import { OrderViews } from './order-views';
+import { AddressChangeRepository } from '../address-change/address-change-repository';
 
 interface ResolvedLine {
   readonly itemId: string;
@@ -67,6 +68,7 @@ export class OrderCustomerService {
     private readonly routes: M14RouteClient,
     private readonly snapshots: RouteSnapshotRepository,
     private readonly setupGate: ShopSetupGate,
+    private readonly addressChanges?: AddressChangeRepository,
   ) {}
 
   async #customer(context: TransactionContext, principal: AuthPrincipal, mode: 'update' | 'share'): Promise<ClientActor> {
@@ -539,7 +541,10 @@ export class OrderCustomerService {
           throw new AppError('ORDER_STATE_CONFLICT');
         }
         const after = await this.#update(context, locked, { status: 'CANCELLED_BY_CUSTOMER', endedNow: 'CUSTOMER', endReason: unshipped ? (input.reason ?? CUSTOMER_CANCEL_UNSHIPPED_NOTE) : input.reason });
-        await this.recorder.record(context, { order: after, type: 'cancelled_by_customer', actorType: 'CUSTOMER', actorId: actor.userId, note: unshipped ? CUSTOMER_CANCEL_UNSHIPPED_NOTE : input.reason, operation: ORDER_OPERATIONS.customerCancel, requestId });
+        await this.recorder.record(context, { order: after, type: 'cancelled_by_customer', actorType: 'CUSTOMER', actorId: actor.userId, note: unshipped ? CUSTOMER_CANCEL_UNSHIPPED_NOTE : input.reason, operation: ORDER_OPERATIONS.customerCancel, requestId, cancelUnshipped: unshipped });
+        if (unshipped) {
+          await this.addressChanges?.expirePendingForDelivery(context, null, after.orderId, 'Khách đã hủy đơn');
+        }
         return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, after, true) };
       },
     );
