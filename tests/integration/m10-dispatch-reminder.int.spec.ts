@@ -370,17 +370,44 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [id])).rows[0].status).toBe('PREPARING');
   });
 
-  it('a customer cancel racing the shop calling a shipper has exactly one winner in either start order, and the loser gets 409', async () => {
-    for (let round = 0; round < 6; round += 1) {
+  async function raceOrder(id: string, firstInLine: 'cancel' | 'call'): Promise<{ cancel: { status: number }; call: { status: number } }> {
+    const version = await versionOf(id);
+    const cancelling = (): Promise<{ status: number }> => customerCancel(id, version);
+    const calling = (): Promise<{ status: number }> => app.call('POST', `/shop/me/orders/${id}/call-shipper`, { bearer: shop.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: version } });
+    const waiting = async (count: number): Promise<void> => {
+      for (let attempt = 0; attempt < 400; attempt += 1) {
+        const rows = await app.pool.query<{ waiters: number }>(
+          `SELECT count(*)::int AS waiters FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM app.orders o WHERE o.order_id = $1::uuid FOR UPDATE%'`,
+        );
+        if (rows.rows[0].waiters >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error(`no ${String(count)} requests waiting for the order lock`);
+    };
+    const holder = await app.pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM app.orders WHERE order_id = $1::uuid FOR UPDATE', [id]);
+      const first = firstInLine === 'cancel' ? cancelling() : calling();
+      await waiting(1);
+      const second = firstInLine === 'cancel' ? calling() : cancelling();
+      await waiting(2);
+      await holder.query('COMMIT');
+      const [one, two] = await Promise.all([first, second]);
+      return firstInLine === 'cancel' ? { cancel: one, call: two } : { cancel: two, call: one };
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      holder.release();
+    }
+  }
+
+  it('a customer cancel racing the shop calling a shipper has exactly one winner whichever takes the order lock first, and the loser gets 409', async () => {
+    for (const firstInLine of ['cancel', 'call', 'cancel', 'call'] as const) {
       const id = await confirmedOrder({ confirmedAgo: 45 });
-      const version = await versionOf(id);
-      const cancelling = (): Promise<{ status: number }> => customerCancel(id, version);
-      const calling = (): Promise<{ status: number }> => app.call('POST', `/shop/me/orders/${id}/call-shipper`, { bearer: shop.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: version } });
-      const [cancel, call] = round % 2 === 0 ? await Promise.all([cancelling(), calling()]) : (await Promise.all([calling(), cancelling()])).reverse();
-      const cancelWon = cancel.status === 200;
-      expect([cancel.status, call.status]).toEqual(cancelWon ? [200, 409] : [409, 201]);
+      const { cancel, call } = await raceOrder(id, firstInLine);
+      expect([cancel.status, call.status]).toEqual(firstInLine === 'cancel' ? [200, 409] : [409, 201]);
       const state = (await app.pool.query(`SELECT o.status, (SELECT count(*)::int FROM app.deliveries d WHERE d.order_id = o.order_id) AS deliveries FROM app.orders o WHERE o.order_id = $1::uuid`, [id])).rows[0];
-      expect(state).toEqual(cancelWon ? { status: 'CANCELLED_BY_CUSTOMER', deliveries: 0 } : { status: 'PREPARING', deliveries: 1 });
+      expect(state).toEqual(firstInLine === 'cancel' ? { status: 'CANCELLED_BY_CUSTOMER', deliveries: 0 } : { status: 'PREPARING', deliveries: 1 });
     }
   });
 
