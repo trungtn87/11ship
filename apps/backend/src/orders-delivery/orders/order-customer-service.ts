@@ -432,6 +432,7 @@ export class OrderCustomerService {
             context,
             {
               orderId,
+              source: principal.authMethod === 'ZALO_MINIAPP' ? 'ZALO' : 'APP',
               code: newOrderCode(),
               clientRef: input.clientRef,
               customerUserId: actor.userId,

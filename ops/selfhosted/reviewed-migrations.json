@@ -236,6 +236,10 @@
     "1800921600000_zalo-identities": {
       "sha256": "ddb31602ceac6d711e5c26f8d65947141881a8b2f034a9cfe8625480c7af407f",
       "review": "2026-12-24, Zalo account links for the Zalo Mini App (database and security area, pending Codex review). Up creates app.zalo_identities (HMAC digest of the Zalo id as primary key, one row per user, cascade delete with the user); no existing table, column or row changes. The previous backend keeps working after Up: it never reads or writes the table. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the new grant. Down drops the table, so every Zalo link is lost and users link again with their password. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801008000000_order-source": {
+      "sha256": "7ad5072de839d68ee401ae5ca54e252fe2411ffeed275cfadfcd87e38b140ea4",
+      "review": "2026-12-25, order source for Zalo Mini App orders (database area, pending Codex review). Up adds app.orders.source text NOT NULL DEFAULT APP with CHECK in (APP, ZALO); existing rows read APP; no data rewritten beyond the default; the previous backend keeps working because it never reads or writes the column and the default covers its inserts. Down drops the column and constraint, so the source of Zalo orders is lost. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
