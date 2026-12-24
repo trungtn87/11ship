@@ -27,6 +27,8 @@ abstract class PushPort {
 
   Future<void> deleteToken();
 
+  Future<void> setBadge(int count);
+
   Stream<String> get tokenRefreshes;
 
   Stream<String> get taps;
@@ -46,6 +48,9 @@ class NoPushPort implements PushPort {
 
   @override
   Future<void> deleteToken() async {}
+
+  @override
+  Future<void> setBadge(int count) async {}
 
   @override
   Stream<String> get tokenRefreshes => const Stream<String>.empty();
@@ -132,6 +137,15 @@ class MethodChannelPushPort implements PushPort {
   Future<void> deleteToken() async {
     try {
       await _channel.invokeMethod<void>('deleteToken');
+    // ignore: empty_catches
+    } on Object {
+    }
+  }
+
+  @override
+  Future<void> setBadge(int count) async {
+    try {
+      await _channel.invokeMethod<void>('setBadge', count < 0 ? 0 : count);
     // ignore: empty_catches
     } on Object {
     }

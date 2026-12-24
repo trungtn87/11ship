@@ -110,6 +110,7 @@ const WIPE = Object.freeze([
   'driver_promo_usages',
   'driver_wallets',
   'drivers',
+  'einvoice_jobs',
   'idempotency_records',
   'menu_images',
   'menu_item_revisions',

@@ -29,6 +29,7 @@ import { ShipperSelfModule } from './orders-delivery/shipper-self/shipper-self.m
 import { ShopWithdrawalModule } from './finance/shop-wallet/shop-withdrawal.module';
 import { WalletTopupModule } from './finance/wallet-topup/wallet-topup.module';
 import { SepayModule } from './integrations/sepay/sepay.module';
+import { EinvoiceModule } from './integrations/einvoice/einvoice.module';
 import { DriverWalletModule } from './finance/driver-wallet/driver-wallet.module';
 import { ShopRevenueModule } from './finance/shop-revenue/shop-revenue.module';
 import { DriverIncomeModule } from './finance/driver-income/driver-income.module';
@@ -73,6 +74,7 @@ export class AppModule {
         TransactionModule,
         HealthModule,
         SepayModule,
+        EinvoiceModule,
         ...(auth === undefined
           ? []
           : [auth, OnboardingModule.register(auth), ShopSetupModule.register(auth), DiscoveryRouteModule, ShopManagementModule.register(auth), MenuModule.register(auth), CustomerProfileModule.register(auth), CustomersModule.register(auth), ShipperSelfModule.register(auth), ShopWithdrawalModule.register(auth), WalletTopupModule.register(auth), DriverWalletModule.register(auth), ShopRevenueModule.register(auth), DriverIncomeModule.register(auth), delivery as DynamicModule, OrdersModule.register(auth, delivery as DynamicModule), OrderChatModule.register(auth), FeedbackModule.register(auth), NotificationsModule.register(auth), OpsModule.register(auth), AccountRecoveryModule.register(auth), AccountDeletionModule.register(auth)]),

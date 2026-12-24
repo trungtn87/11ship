@@ -73,6 +73,7 @@ WITH expected(table_name, privileges) AS (
     ('shop_wallet_ledger_entries', ARRAY['SELECT', 'INSERT']::text[]),
     ('shop_wallet_topup_requests', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shop_wallet_topups', ARRAY['SELECT', 'INSERT']::text[]),
+    ('einvoice_jobs', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shop_fee_accruals', ARRAY['SELECT', 'INSERT']::text[]),
     ('shop_wallet_settlements', ARRAY['SELECT', 'INSERT']::text[]),
     ('shop_wallet_arrears_payments', ARRAY['SELECT', 'INSERT']::text[]),

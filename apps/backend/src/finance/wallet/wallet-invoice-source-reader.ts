@@ -1,0 +1,25 @@
+import { Injectable } from '@nestjs/common';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+
+export interface UnqueuedTopup {
+  readonly topupId: string;
+  readonly ownerId: string;
+  readonly amountVnd: number;
+  readonly paidAtIso: string;
+}
+
+const SQL = `
+  SELECT t.topup_id, w.driver_id AS owner_id, t.actual_amount_vnd, t.received_at
+    FROM app.wallet_topups t
+    JOIN app.driver_wallets w ON w.wallet_id = t.wallet_id
+   WHERE t.created_at >= $1 AND NOT EXISTS (SELECT 1 FROM app.einvoice_jobs j WHERE j.environment = $3 AND j.topup_id = t.topup_id)
+   ORDER BY t.created_at
+   LIMIT $2`;
+
+@Injectable()
+export class WalletInvoiceSourceReader {
+  async unqueuedTopups(context: TransactionContext, environment: string, sinceIso: string, limit: number): Promise<UnqueuedTopup[]> {
+    const result = await context.query<{ topup_id: string; owner_id: string; actual_amount_vnd: string; received_at: Date }>(SQL, [sinceIso, limit, environment]);
+    return result.rows.map((row) => ({ topupId: row.topup_id, ownerId: row.owner_id, amountVnd: Number(row.actual_amount_vnd), paidAtIso: row.received_at.toISOString() }));
+  }
+}
