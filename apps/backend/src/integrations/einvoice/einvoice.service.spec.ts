@@ -3,7 +3,7 @@ import { CreateResult, EinvoiceClient, FoundInvoice, HttpEinvoiceClient, LookupR
 import { EINVOICE_SANDBOX_URL, readEinvoiceConfig } from './einvoice-config';
 import { buildInvoiceRequest, splitTax, vietnamDateTime } from './einvoice-payload';
 import { EinvoiceJob, EinvoiceJobUpdate, EinvoiceRepository } from './einvoice-repository';
-import { EinvoiceService, GIVE_UP_AFTER_MS, SEPAY_SETTLED_AFTER_MS } from './einvoice.service';
+import { EinvoiceService, GIVE_UP_AFTER_MS, SEND_WINDOW_MS, SEPAY_SETTLED_AFTER_MS } from './einvoice.service';
 
 const ENV = {
   EINVOICE_ENABLED_FROM: '2026-12-01T00:00:00+07:00',
@@ -30,8 +30,10 @@ const submitted = (sentAgoMs = 60_000): EinvoiceJob => sending(sentAgoMs, { stat
 interface Script {
   readonly authorize?: string | null;
   readonly create?: CreateResult | Error;
-  readonly check?: StatusResult;
-  readonly lookup?: LookupResult;
+  readonly check?: StatusResult | Error;
+  readonly lookup?: LookupResult | Error;
+  readonly beforeSend?: () => void;
+  readonly duringLookup?: () => void;
   readonly marked?: boolean;
   readonly now?: () => number;
 }
@@ -49,15 +51,30 @@ async function run(due: EinvoiceJob, script: Script): Promise<{ update: Einvoice
   } as unknown as EinvoiceRepository;
   const client: EinvoiceClient = {
     authorize: async () => script.authorize ?? null,
-    create: async () => {
+    create: async (_config, _body, maySend) => {
+      script.beforeSend?.();
+      if (!maySend()) {
+        return { kind: 'NOT_SENT' };
+      }
       posts += 1;
       if (script.create instanceof Error || script.create === undefined) {
         throw script.create ?? new Error('unexpected create');
       }
       return script.create;
     },
-    checkCreation: async () => script.check ?? { kind: 'UNKNOWN', code: 'HTTP_404' },
-    lookup: async () => script.lookup ?? { kind: 'UNKNOWN', code: 'HTTP_503' },
+    checkCreation: async () => {
+      if (script.check instanceof Error) {
+        throw script.check;
+      }
+      return script.check ?? { kind: 'UNKNOWN', code: 'HTTP_404' };
+    },
+    lookup: async () => {
+      script.duringLookup?.();
+      if (script.lookup instanceof Error) {
+        throw script.lookup;
+      }
+      return script.lookup ?? { kind: 'UNKNOWN', code: 'HTTP_503' };
+    },
   };
   const transactions = { withTransaction: (work: (context: unknown) => Promise<unknown>) => work({}) };
   await new EinvoiceService(transactions as never, repository, { enqueue: async () => undefined } as never, client).runOnce(ENV, script.now ?? (() => NOW));
@@ -123,11 +140,18 @@ describe('sending an e-invoice', () => {
     expect(await run(job(), { marked: false })).toEqual({ update: undefined, posts: 0 });
   });
 
-  it('stops for manual handling once the payment day has passed, even when midnight comes while the token is fetched', async () => {
+  it('stops for manual handling once the payment day has passed, even when midnight comes just before the request leaves', async () => {
     expect(await run(job({ paidAtMs: NOW - 24 * HOUR }), {})).toEqual({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
     const midnight = Date.parse('2026-12-25T00:00:00+07:00');
-    const clock = [midnight - 2000, midnight - 1000];
-    expect(await run(job(), { now: () => clock.shift() ?? midnight + 1000 })).toEqual({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
+    let clock = midnight - 1000;
+    const late = await run(job(), { now: () => clock, beforeSend: () => (clock = midnight + 100) });
+    expect(late).toEqual({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
+  });
+
+  it('a worker paused until its claim ran out does not send', async () => {
+    let clock = NOW;
+    const paused = await run(job(), { now: () => clock, beforeSend: () => (clock = NOW + SEND_WINDOW_MS) });
+    expect(paused).toEqual({ update: { state: 'PENDING', error: 'CLAIM_EXPIRED' }, posts: 0 });
   });
 
   it('does nothing before the start time and hands over a job of another SePay account', async () => {
@@ -144,6 +168,10 @@ describe('settling an e-invoice that may have been sent', () => {
     ['issued with another total', submitted(), { check: { kind: 'SUCCESS', invoice: { ...FOUND, totalVnd: 1 } } }, { state: 'MANUAL', error: 'INVOICE_MISMATCH' }],
     ['failed but the invoice exists', submitted(), { check: { kind: 'FAILED', unconfirmed: true }, lookup: { kind: 'FOUND', invoice: FOUND } }, { state: 'ISSUED' }],
     ['failed without confirmation', submitted(), { check: { kind: 'FAILED', unconfirmed: true }, lookup: { kind: 'NOT_FOUND' } }, { state: 'MANUAL', error: 'RESULT_UNCONFIRMED' }],
+    ['failed without confirmation and the lookup breaks', submitted(), { check: { kind: 'FAILED', unconfirmed: true }, lookup: new Error('network') }, { state: 'MANUAL', error: 'RESULT_UNCONFIRMED' }],
+    ['status check breaks, found by reference', submitted(), { check: new Error('timeout'), lookup: { kind: 'FOUND', invoice: FOUND } }, { state: 'ISSUED' }],
+    ['pending for a day, found by reference', submitted(GIVE_UP_AFTER_MS), { check: { kind: 'PENDING' }, lookup: { kind: 'FOUND', invoice: FOUND } }, { state: 'ISSUED' }],
+    ['pending for a day, still nothing', submitted(GIVE_UP_AFTER_MS), { check: { kind: 'PENDING' }, lookup: { kind: 'NOT_FOUND' } }, { state: 'MANUAL', error: 'RESULT_UNCONFIRMED' }],
     ['failed and nothing recorded', submitted(), { check: { kind: 'FAILED', unconfirmed: false }, lookup: { kind: 'NOT_FOUND' } }, { state: 'FAILED', error: 'CREATION_FAILED' }],
     ['failed and the lookup is down', submitted(), { check: { kind: 'FAILED', unconfirmed: false } }, { state: 'SUBMITTED', error: 'HTTP_503' }],
     ['tracking code lost, found by reference', submitted(), { lookup: { kind: 'FOUND', invoice: FOUND } }, { state: 'ISSUED' }],
@@ -158,6 +186,15 @@ describe('settling an e-invoice that may have been sent', () => {
     const result = await run(due, script);
     expect(result.update).toMatchObject(expected);
     expect(result.posts).toBe(0);
+  });
+});
+
+describe('the SePay window before a second send', () => {
+  it('a lookup that started before the window closed does not allow a second send', async () => {
+    let clock = NOW;
+    const due = sending(SEPAY_SETTLED_AFTER_MS - 3000);
+    const result = await run(due, { now: () => clock, lookup: { kind: 'NOT_FOUND' }, duringLookup: () => (clock = NOW + 5000) });
+    expect(result).toMatchObject({ update: { state: 'SENDING' }, posts: 0 });
   });
 });
 
@@ -192,24 +229,32 @@ describe('SePay eInvoice responses', () => {
         [200, {}],
       ],
       async (client) => {
-        expect(await client.create(config, {})).toEqual({ kind: 'REFUSED', code: 'QUOTA_HAS_BEEN_USERD_UP' });
-        expect(await client.create(config, {})).toEqual({ kind: 'REFUSED', code: 'BILLING_IS_UNPAID' });
-        expect(await client.create(config, {})).toEqual({ kind: 'REFUSED', code: 'VALIDATION_ERROR' });
-        expect(await client.create(config, {})).toEqual({ kind: 'UNCERTAIN', code: 'EINVOICE_DOCUMENT_EXISTED' });
-        expect(await client.create(config, {})).toEqual({ kind: 'UNCERTAIN', code: 'HTTP_502' });
-        expect(await client.create(config, {})).toEqual({ kind: 'NOT_CREATED', code: 'HTTP_429' });
-        expect(await client.create(config, {})).toEqual({ kind: 'UNCERTAIN', code: 'HTTP_200' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'REFUSED', code: 'QUOTA_HAS_BEEN_USERD_UP' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'REFUSED', code: 'BILLING_IS_UNPAID' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'REFUSED', code: 'VALIDATION_ERROR' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'UNCERTAIN', code: 'EINVOICE_DOCUMENT_EXISTED' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'UNCERTAIN', code: 'HTTP_502' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'NOT_CREATED', code: 'HTTP_429' });
+        expect(await client.create(config, {}, () => true)).toEqual({ kind: 'UNCERTAIN', code: 'HTTP_200' });
       },
     );
     expect(calls).toBe(8);
   });
 
   it('fetches a new token after an expired one and reports a refused login without the credentials', async () => {
-    await replies([token, [401, { error: { code: 'TOKEN_EXPIRED' } }], token, [404, {}], [401, {}]], async (client) => {
-      expect(await client.create(config, {})).toEqual({ kind: 'NOT_CREATED', code: 'TOKEN_EXPIRED' });
+    await replies([token, [401, { error: { code: 'TOKEN_EXPIRED' } }], token, [404, { success: false, error: { code: 'NOT_FOUND' } }], [404, {}], [401, {}]], async (client) => {
+      expect(await client.create(config, {}, () => true)).toEqual({ kind: 'NOT_CREATED', code: 'TOKEN_EXPIRED' });
       expect(await client.lookup(config, 'topup-1')).toEqual({ kind: 'NOT_FOUND' });
+      expect(await client.lookup(config, 'topup-1')).toEqual({ kind: 'UNKNOWN', code: 'HTTP_404' });
       expect(await new HttpEinvoiceClient().authorize(config)).toBe('TOKEN_HTTP_401');
     });
+  });
+
+  it('checks the permission to send after the token was fetched', async () => {
+    const calls = await replies([token], async (client) => {
+      expect(await client.create(config, {}, () => false)).toEqual({ kind: 'NOT_SENT' });
+    });
+    expect(calls).toBe(1);
   });
 
   it('only a 404 means there is no invoice, and only the documented message means unconfirmed', async () => {

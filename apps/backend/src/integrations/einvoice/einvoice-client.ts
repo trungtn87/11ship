@@ -23,6 +23,7 @@ export interface FoundInvoice {
 
 export type CreateResult =
   | { readonly kind: 'ACCEPTED'; readonly trackingCode: string }
+  | { readonly kind: 'NOT_SENT' }
   | { readonly kind: 'REFUSED'; readonly code: string }
   | { readonly kind: 'NOT_CREATED'; readonly code: string }
   | { readonly kind: 'UNCERTAIN'; readonly code: string };
@@ -40,7 +41,7 @@ export type LookupResult =
 
 export interface EinvoiceClient {
   authorize(config: EinvoiceConfig): Promise<string | null>;
-  create(config: EinvoiceConfig, body: Record<string, unknown>): Promise<CreateResult>;
+  create(config: EinvoiceConfig, body: Record<string, unknown>, maySend: () => boolean): Promise<CreateResult>;
   checkCreation(config: EinvoiceConfig, trackingCode: string): Promise<StatusResult>;
   lookup(config: EinvoiceConfig, referenceCode: string): Promise<LookupResult>;
 }
@@ -76,8 +77,12 @@ export class HttpEinvoiceClient implements EinvoiceClient {
     return null;
   }
 
-  async create(config: EinvoiceConfig, body: Record<string, unknown>): Promise<CreateResult> {
-    const { status, json, code } = await this.#call(config, '/v1/invoices/create', body);
+  async create(config: EinvoiceConfig, body: Record<string, unknown>, maySend: () => boolean): Promise<CreateResult> {
+    const reply = await this.#call(config, '/v1/invoices/create', body, maySend);
+    if (reply === null) {
+      return { kind: 'NOT_SENT' };
+    }
+    const { status, json, code } = reply;
     const trackingCode = text(record(json.data).tracking_code);
     if (status === 200 && json.success === true && trackingCode !== null && trackingCode.length <= 64) {
       return { kind: 'ACCEPTED', trackingCode };
@@ -90,7 +95,7 @@ export class HttpEinvoiceClient implements EinvoiceClient {
   }
 
   async checkCreation(config: EinvoiceConfig, trackingCode: string): Promise<StatusResult> {
-    const { status, json, code } = await this.#call(config, `/v1/invoices/create/check/${encodeURIComponent(trackingCode)}`);
+    const { status, json, code } = await this.#get(config, `/v1/invoices/create/check/${encodeURIComponent(trackingCode)}`);
     const data = record(json.data);
     if (status === 200 && data.status === 'Pending') {
       return { kind: 'PENDING' };
@@ -105,18 +110,26 @@ export class HttpEinvoiceClient implements EinvoiceClient {
   }
 
   async lookup(config: EinvoiceConfig, referenceCode: string): Promise<LookupResult> {
-    const { status, json, code } = await this.#call(config, `/v1/invoices/${encodeURIComponent(referenceCode)}`);
+    const { status, json, code } = await this.#get(config, `/v1/invoices/${encodeURIComponent(referenceCode)}`);
     const data = record(json.data);
     if (status === 200 && text(data.status) !== null) {
       return { kind: 'FOUND', invoice: invoiceOf(data) };
     }
-    return status === 404 ? { kind: 'NOT_FOUND' } : { kind: 'UNKNOWN', code };
+    const absent = status === 404 && json.success === false && text(record(json.error).code) !== null;
+    return absent ? { kind: 'NOT_FOUND' } : { kind: 'UNKNOWN', code };
   }
 
-  async #call(config: EinvoiceConfig, path: string, body?: unknown): Promise<Reply> {
+  async #get(config: EinvoiceConfig, path: string): Promise<Reply> {
+    return (await this.#call(config, path)) ?? { status: 0, json: {}, code: 'NOT_SENT' };
+  }
+
+  async #call(config: EinvoiceConfig, path: string, body?: unknown, maySend: () => boolean = () => true): Promise<Reply | null> {
     const refused = await this.authorize(config);
     if (refused !== null || this.#token === undefined) {
       return { status: 401, json: {}, code: refused ?? 'TOKEN_MISSING' };
+    }
+    if (!maySend()) {
+      return null;
     }
     const reply = await send(`${config.baseUrl}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
