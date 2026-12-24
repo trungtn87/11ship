@@ -106,14 +106,14 @@ class GuideRobotPainter extends CustomPainter {
       ..close();
     canvas.drawPath(torso, _fill(torso.getBounds(), _yellow, 0.45));
     canvas.drawCircle(const Offset(100, 158), 14, Paint()..color = _ink);
-    final TextPainter mark = TextPainter(
-        text: const TextSpan(
-            text: '11',
-            style: TextStyle(
-                color: _gold, fontSize: 16, fontWeight: FontWeight.w800)),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    mark.paint(canvas, Offset(100 - mark.width / 2, 158 - mark.height / 2));
+    for (final double x in <double>[94, 107]) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(x - 4, 153.5)
+            ..lineTo(x, 150)
+            ..lineTo(x, 166),
+          _stroke(_gold, 3.4));
+    }
 
     canvas.drawLine(
         const Offset(100, 40), const Offset(100, 24), _stroke(_arm, 6));

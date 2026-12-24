@@ -15,7 +15,7 @@ const List<GuideStep> customerGuideSteps = <GuideStep>[
   GuideStep(
       anchor: 'home-area',
       text:
-          'Chào bạn, mình là robot 11Food! Bạn chọn khu vực ở đây để thấy quán gần mình nhé.'),
+          'Chào bạn, mình là robot 11Food! Bạn chọn khu vực ở đây để thấy quán gần bạn nhé.'),
   GuideStep(anchor: 'shop-card', text: 'Bạn bấm vào một quán để xem món nha.'),
   GuideStep(
       anchor: 'dish-add',

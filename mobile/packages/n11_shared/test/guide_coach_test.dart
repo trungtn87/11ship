@@ -127,8 +127,12 @@ class _Harness extends StatelessWidget {
       );
 }
 
-Widget _app(_FakeSession session, MemoryGuideProgressStore store, _Counts counts,
-    {HelpApp app = HelpApp.food, double textScale = 1, double keyboard = 0, GuidePopupObserver? popups}) {
+Widget _app(
+    _FakeSession session, MemoryGuideProgressStore store, _Counts counts,
+    {HelpApp app = HelpApp.food,
+    double textScale = 1,
+    double keyboard = 0,
+    GuidePopupObserver? popups}) {
   return MaterialApp(
     theme: buildN11Theme(),
     navigatorObservers: <NavigatorObserver>[if (popups != null) popups],
@@ -219,6 +223,7 @@ void main() {
     await tester.tap(find.byKey(const Key('t-cart-continue')));
     await tester.pumpAndSettle();
     expect(_stepText(tester), contains('nơi giao'));
+    expect(find.byKey(const Key('guide-hand')), findsNothing);
     expect(find.byKey(const Key('guide-next')), findsOneWidget);
     await tester.tap(find.byKey(const Key('guide-next')));
     await tester.pumpAndSettle();
@@ -232,6 +237,9 @@ void main() {
     expect(counts.send, 1);
     expect(_stepText(tester), contains('Đơn đã gửi tới quán'));
     expect(find.textContaining('Bước'), findsNothing);
+    expect(find.byKey(const Key('guide-skip')), findsNothing);
+    expect(find.text('Tiếp nhé'), findsNothing);
+    expect(find.text('Xong'), findsOneWidget);
     await tester.tap(find.byKey(const Key('guide-next')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('guide-coach')), findsNothing);
@@ -428,8 +436,8 @@ void main() {
     final _Counts counts = _Counts();
     final MemoryGuideProgressStore store =
         MemoryGuideProgressStore(values: <String, int>{key: 9});
-    await tester.pumpWidget(_app(
-        _FakeSession(SessionStatus.guest, null), store, counts));
+    await tester.pumpWidget(
+        _app(_FakeSession(SessionStatus.guest, null), store, counts));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('guide-coach')), findsNothing);
     final GuideController g = GuideScope.maybeOf(

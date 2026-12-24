@@ -265,7 +265,7 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
     final Rect hole =
         widget.target.rect.inflate(6).intersect(Offset.zero & size);
     final double roomAbove = hole.top - pad.top - 16;
-    final double roomBelow = size.height - hole.bottom - pad.bottom - 16;
+    final double roomBelow = size.height - hole.bottom - pad.bottom - 50;
     final bool above = roomAbove >= roomBelow;
     final double room = (above ? roomAbove : roomBelow).clamp(130.0, 600.0);
     final bool tapThrough = widget.step.kind == GuideStepKind.tap;
@@ -288,9 +288,12 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
           onSkip: widget.onSkip,
           onNext: tapThrough ? null : widget.onNext),
     );
-    final Offset tip = Offset(
-        (hole.right - 22).clamp(hole.left + 8, hole.right),
-        (hole.bottom - 18).clamp(hole.top + 8, hole.bottom));
+    final Offset tip = above
+        ? Offset((hole.right - 24).clamp(hole.left + 8, hole.right - 8),
+            hole.center.dy - 6)
+        : Offset(
+            (hole.left + hole.width * 0.7).clamp(hole.left + 8, hole.right - 8),
+            hole.bottom + 6);
     return Material(
       key: const Key('guide-overlay'),
       type: MaterialType.transparency,
@@ -312,50 +315,45 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
                     behavior: HitTestBehavior.opaque,
                     child: const SizedBox.expand()),
           ),
-          Positioned(
-            left: tip.dx - 30,
-            top: tip.dy - 30,
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _loop,
-                builder: (BuildContext context, Widget? _) {
-                  final double t = still ? 0.5 : _loop.value;
-                  return SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: <Widget>[
-                        Container(
-                          width: 20 + 40 * t,
-                          height: 20 + 40 * t,
-                          decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: Colors.white
-                                      .withValues(alpha: 0.9 * (1 - t)),
-                                  width: 2.5)),
-                        ),
-                        const Positioned(
-                            left: 14,
-                            top: 14,
-                            child: Icon(Icons.touch_app_rounded,
-                                key: Key('guide-hand'),
-                                size: 38,
-                                color: Colors.white,
-                                shadows: <Shadow>[
-                                  Shadow(blurRadius: 6, color: Colors.black54)
-                                ])),
-                      ],
-                    ),
-                  );
-                },
+          if (tapThrough)
+            Positioned(
+              left: tip.dx - 30,
+              top: tip.dy - 30,
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _loop,
+                  builder: (BuildContext context, Widget? _) {
+                    final double t = still ? 0.5 : _loop.value;
+                    return SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: <Widget>[
+                          Container(
+                            width: 20 + 40 * t,
+                            height: 20 + 40 * t,
+                            decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                    color: Colors.white
+                                        .withValues(alpha: 0.9 * (1 - t)),
+                                    width: 2.5)),
+                          ),
+                          const Positioned(
+                              left: 14,
+                              top: 14,
+                              child: _Hand(key: Key('guide-hand'))),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
-          ),
           Positioned(
             left: left,
-            top: above ? null : hole.bottom + 8,
+            top: above ? null : hole.bottom + (tapThrough ? 42 : 8),
             bottom: above ? size.height - hole.top + 8 : null,
             child: card,
           ),
@@ -368,6 +366,42 @@ class _CoachState extends State<_Coach> with SingleTickerProviderStateMixin {
       rect: rect,
       child: Listener(
           behavior: HitTestBehavior.opaque, child: const SizedBox.expand()));
+}
+
+class _Hand extends StatelessWidget {
+  const _Hand({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const double size = 38;
+    const double w = 2.2;
+    const List<Offset> around = <Offset>[
+      Offset(-w, 0),
+      Offset(w, 0),
+      Offset(0, -w),
+      Offset(0, w),
+      Offset(-w, -w),
+      Offset(w, -w),
+      Offset(-w, w),
+      Offset(w, w),
+    ];
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          for (final Offset o in around)
+            Positioned(
+                left: o.dx,
+                top: o.dy,
+                child: const Icon(Icons.touch_app_rounded,
+                    size: size, color: Color(0xFF191919))),
+          const Icon(Icons.touch_app_rounded, size: size, color: Colors.white),
+        ],
+      ),
+    );
+  }
 }
 
 class _TapThrough extends StatefulWidget {
@@ -508,16 +542,17 @@ class _CoachCard extends StatelessWidget {
                             if (onNext != null)
                               _Pill(
                                   key: const Key('guide-next'),
-                                  label: 'Tiếp nhé',
+                                  label: number == null ? 'Xong' : 'Tiếp nhé',
                                   background: _guideGold,
                                   foreground: const Color(0xFF191919),
                                   onTap: onNext!),
-                            _Pill(
-                                key: const Key('guide-skip'),
-                                label: 'Bỏ qua',
-                                background: const Color(0xFF191919),
-                                foreground: Colors.white,
-                                onTap: onSkip),
+                            if (number != null)
+                              _Pill(
+                                  key: const Key('guide-skip'),
+                                  label: 'Bỏ qua',
+                                  background: const Color(0xFF191919),
+                                  foreground: Colors.white,
+                                  onTap: onSkip),
                           ],
                         ),
                       ),
