@@ -20,6 +20,7 @@ export interface OrderChange {
   readonly metadata?: JsonObject;
   readonly notify?: boolean;
   readonly priceChanged?: boolean;
+  readonly cancelUnshipped?: boolean;
 }
 
 @Injectable()
@@ -61,7 +62,7 @@ export class OrderRecorder {
         resourceType: ORDER_RESOURCE,
         resourceId: o.orderId,
         resourceVersion: o.version,
-        payload: { order_id: o.orderId, code: o.displayCode ?? o.code, shop_id: o.shopId, customer_user_id: o.customerUserId, change: change.type, status: o.status, version: o.version, ...(change.priceChanged === true ? { price_changed: true } : {}) },
+        payload: { order_id: o.orderId, code: o.displayCode ?? o.code, shop_id: o.shopId, customer_user_id: o.customerUserId, change: change.type, status: o.status, version: o.version, ...(change.priceChanged === true ? { price_changed: true } : {}), ...(change.cancelUnshipped === true ? { unshipped: true } : {}) },
       });
     }
   }

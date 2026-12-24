@@ -62,6 +62,7 @@ class _Order {
   String? endReason;
   String? endActor;
   String? deliveryState;
+  bool dispatchOverdue = false;
 
   int? feeCounter;
   int deliveries = 0;
@@ -227,7 +228,7 @@ class SampleOrderStore {
           'close_not_completed': false,
         }
       else
-        'can': <String, Object?>{'edit': o.status == 'PENDING_CONFIRMATION', 'cancel': o.status == 'PENDING_CONFIRMATION', 'cancel_after_pickup': running && o.deliveryState == 'delivering', 'reorder': true},
+        'can': <String, Object?>{'edit': o.status == 'PENDING_CONFIRMATION', 'cancel': _mayCancel(o), 'cancel_after_pickup': running && o.deliveryState == 'delivering', 'reorder': true},
       'timeline': <Object?>[
         for (final (String, String, String?) e in o.events) <String, Object?>{'at': now.toIso8601String(), 'type': e.$1, 'actor': e.$2, 'note': e.$3}
       ],
@@ -285,10 +286,11 @@ class SampleOrderStore {
     return o != null && !const <String>{'COMPLETED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_SHOP', 'CANCELLED_BY_SYSTEM', 'REJECTED_BY_SHOP', 'NOT_COMPLETED'}.contains(o.status);
   }
 
-  String seed({String status = 'PENDING_CONFIRMATION', String? deliveryState, int? feeCounter, DateTime? scheduledFor, String name = 'Nguyễn Văn An', bool pin = true, int tipVnd = 0, int paidVnd = 0}) {
+  String seed({String status = 'PENDING_CONFIRMATION', String? deliveryState, int? feeCounter, DateTime? scheduledFor, String name = 'Nguyễn Văn An', bool pin = true, int tipVnd = 0, int paidVnd = 0, bool dispatchOverdue = false}) {
     final _Order o = _create(<DraftLine>[DraftLine(itemId: kSampleDishes[0].id, name: kSampleDishes[0].name, quantity: 2, priceVnd: 45000), DraftLine(itemId: kSampleDishes[2].id, name: kSampleDishes[2].name, quantity: 1, priceVnd: 5000, note: 'Ít đá')], 'seed-$_next');
     o.status = status;
     o.deliveryState = deliveryState;
+    o.dispatchOverdue = dispatchOverdue;
     o.feeCounter = feeCounter;
     o.scheduledFor = scheduledFor;
     o.recipientName = name;
@@ -303,6 +305,8 @@ class SampleOrderStore {
     }
     return o.id;
   }
+
+  bool _mayCancel(_Order o) => o.status == 'PENDING_CONFIRMATION' || (o.status == 'PREPARING' && o.deliveryState == null && o.dispatchOverdue);
 
   _Order _create(List<DraftLine> lines, String clientRef) {
     final int n = _next++;
@@ -463,7 +467,7 @@ class SampleCustomerOrders extends CustomerOrderSource {
   Future<OrderView> cancel(String id, {String? reason, required int expectedVersion, required String key}) async {
     final _Order o = store._find(id);
     _version(o, expectedVersion);
-    if (o.status != 'PENDING_CONFIRMATION') {
+    if (!store._mayCancel(o)) {
       throw const M07Failure(M07FailureKind.conflict, code: 'ORDER_STATE_CONFLICT');
     }
     o
