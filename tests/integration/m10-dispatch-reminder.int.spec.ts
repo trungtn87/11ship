@@ -146,6 +146,11 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
   const reminders = (id: string): Promise<number> => countRows(app.pool, `SELECT 1 FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.dispatch_reminder'`, [id]);
   const callShipper = async (id: string): Promise<Json> => (await asShop(`/shop/me/orders/${id}/call-shipper`, { expected_version: await versionOf(id) }, 201)).delivery as Json;
 
+  const customerCancel = (id: string, version: number, key: string = randomUUID(), reason?: string) =>
+    app.call('POST', `/customers/me/orders/${id}/cancel`, { bearer: customer.token, headers: { 'idempotency-key': key }, body: { expected_version: version, ...(reason === undefined ? {} : { reason }) } });
+  const canCancel = async (id: string): Promise<boolean> => ((dataOf(await app.call('GET', `/customers/me/orders/${id}`, { bearer: customer.token })) as Json).can as Json).cancel === true;
+  const cancelEvents = (id: string): Promise<number> => countRows(app.pool, `SELECT 1 FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.cancelled_by_customer'`, [id]);
+
   async function queue(who: Login = systemLoginOf(system)): Promise<Json> {
     const response = await getAs(admin, who, `/overview/action-queue?kind=${KIND}`);
     expect([response.status, response.text.slice(0, 300)]).toEqual([200, response.text.slice(0, 300)]);
@@ -284,14 +289,16 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect(await queued(reminded)).toBeUndefined();
   });
 
-  it('an order cancelled by the shop or by an Admin leaves the queue; the customer cannot cancel at this stage', async () => {
+  it('an order cancelled by the shop or by an Admin leaves the queue; the customer cannot cancel before minute 40', async () => {
     const byShop = await confirmedOrder({ confirmedAgo: 30 });
     const byAdmin = await confirmedOrder({ confirmedAgo: 30 });
     const kept = await confirmedOrder({ confirmedAgo: 45 });
+    const young = await confirmedOrder({ confirmedAgo: 39 });
     await sweep();
 
-    const refused = await app.call('POST', `/customers/me/orders/${kept}/cancel`, { bearer: customer.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: await versionOf(kept) } });
+    const refused = await customerCancel(young, await versionOf(young));
     expect(refused.status).toBe(409);
+    expect(await canCancel(young)).toBe(false);
     await asShop(`/shop/me/orders/${byShop}/cancel`, { expected_version: await versionOf(byShop), reason: 'Hết món' });
     const cancelled = await postAs(admin, systemLoginOf(system), `/orders/${byAdmin}/actions/cancel-order`, { expected_version: await versionOf(byAdmin), reason: 'Quán không phản hồi' });
     expect(cancelled.status).toBe(200);
@@ -301,6 +308,71 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect(await queued(byShop)).toBeUndefined();
     expect(await queued(byAdmin)).toBeUndefined();
     expect(await queued(kept)).toBeDefined();
+  });
+
+  it('from minute 40 the customer cancels with a clear note, the order leaves the Admin queue, and a retry with the same key writes one event', async () => {
+    const id = await confirmedOrder({ confirmedAgo: 41 });
+    await sweep();
+    expect(await queued(id)).toBeDefined();
+    expect(await canCancel(id)).toBe(true);
+    const version = await versionOf(id);
+    const key = randomUUID();
+    const first = await customerCancel(id, version, key);
+    const again = await customerCancel(id, version, key);
+    expect([first.status, again.status]).toEqual([200, 200]);
+    expect(await cancelEvents(id)).toBe(1);
+    const row = (await app.pool.query('SELECT status, end_reason FROM app.orders WHERE order_id = $1::uuid', [id])).rows[0];
+    expect(row).toEqual({ status: 'CANCELLED_BY_CUSTOMER', end_reason: 'Quán chưa gọi shipper quá 40 phút' });
+    const note = (await app.pool.query(`SELECT note FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.cancelled_by_customer'`, [id])).rows[0].note;
+    expect(note).toBe('Quán chưa gọi shipper quá 40 phút');
+    expect(await queued(id)).toBeUndefined();
+    expect(await canCancel(id)).toBe(false);
+    expect((await customerCancel(id, await versionOf(id))).status).toBe(409);
+  });
+
+  it('a scheduled order is blocked until the same mark the Admin queue uses', async () => {
+    const id = await confirmedOrder({ confirmedAgo: 300, scheduledIn: 35 });
+    expect((await customerCancel(id, await versionOf(id))).status).toBe(409);
+    await shift(id, { confirmedAgo: 300, scheduledIn: -9 });
+    expect(await canCancel(id)).toBe(false);
+    expect((await customerCancel(id, await versionOf(id))).status).toBe(409);
+    await shift(id, { confirmedAgo: 300, scheduledIn: -10 });
+    expect(await canCancel(id)).toBe(true);
+    expect((await customerCancel(id, await versionOf(id))).status).toBe(200);
+  });
+
+  it('an order that already has a delivery cannot be cancelled by the customer, even a stopped one', async () => {
+    const called = await confirmedOrder({ confirmedAgo: 45 });
+    await callShipper(called);
+    expect(await canCancel(called)).toBe(false);
+    expect((await customerCancel(called, await versionOf(called))).status).toBe(409);
+    expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [called])).rows[0].status).toBe('PREPARING');
+  });
+
+  it('a customer cancel racing the shop calling a shipper has exactly one winner and never leaves a cancelled order with a delivery', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const id = await confirmedOrder({ confirmedAgo: 45 });
+      const version = await versionOf(id);
+      const [cancel, call] = await Promise.all([
+        customerCancel(id, version),
+        app.call('POST', `/shop/me/orders/${id}/call-shipper`, { bearer: shop.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: version } }),
+      ]);
+      expect([cancel.status === 200, call.status === 201].filter(Boolean)).toHaveLength(1);
+      const state = (await app.pool.query(`SELECT o.status, (SELECT count(*)::int FROM app.deliveries d WHERE d.order_id = o.order_id) AS deliveries FROM app.orders o WHERE o.order_id = $1::uuid`, [id])).rows[0];
+      expect(state).toEqual(cancel.status === 200 ? { status: 'CANCELLED_BY_CUSTOMER', deliveries: 0 } : { status: 'PREPARING', deliveries: 1 });
+    }
+  });
+
+  it('a failure while cancelling rolls everything back', async () => {
+    const id = await confirmedOrder({ confirmedAgo: 45 });
+    const recorder = provider<OrderRecorder>(OrderRecorder);
+    jest.spyOn(recorder, 'record').mockRejectedValueOnce(new TypeError('boom'));
+    const failed = await customerCancel(id, await versionOf(id));
+    expect(failed.status).toBeGreaterThanOrEqual(500);
+    expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [id])).rows[0].status).toBe('PREPARING');
+    expect(await cancelEvents(id)).toBe(0);
+    jest.restoreAllMocks();
+    expect((await customerCancel(id, await versionOf(id))).status).toBe(200);
   });
 
   it('an order with a stopped search or a cancelled call is not part of this flow', async () => {

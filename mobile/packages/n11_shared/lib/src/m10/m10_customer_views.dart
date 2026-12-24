@@ -2835,11 +2835,14 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
   }
 
   Future<void> _cancel(OrderView o) async {
+    final bool unshipped = o.status == 'PREPARING';
     final bool yes = await showConfirmDialog(
       context,
       title: 'Hủy đơn?',
-      content: const Text(
-        'Quán chưa xác nhận nên bạn hủy được. Sau khi quán xác nhận, bạn cần liên hệ quán.',
+      content: Text(
+        unshipped
+            ? 'Quán đã xác nhận nhưng quá 40 phút vẫn chưa gọi shipper nên bạn hủy được. Nếu quán vừa gọi shipper thì đơn sẽ không hủy được nữa.'
+            : 'Quán chưa xác nhận nên bạn hủy được. Sau khi quán xác nhận, bạn cần liên hệ quán.',
       ),
       confirmLabel: 'Hủy đơn',
     );
@@ -2853,7 +2856,18 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
         key: key,
       );
       await _fetcher.reload();
-    }, onConflict: _fetcher.reload);
+    }, onConflict: () async {
+      await _fetcher.reload();
+      final String? code = actionFailure?.code;
+      if (unshipped &&
+          mounted &&
+          !(_fetcher.value?.can['cancel'] ?? false) &&
+          (code == 'ORDER_STATE_CONFLICT' || code == 'VERSION_CONFLICT')) {
+        setState(() => actionFailure = const M07Failure(
+            M07FailureKind.conflict,
+            code: 'ORDER_SHIPPER_JUST_CALLED'));
+      }
+    });
   }
 
   Future<void> _cancelAfterPickup(OrderView o) async {
@@ -3086,6 +3100,15 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
                 child: Text(
                   'Quán đang chuẩn bị. Đang chờ quán gọi shipper.',
                   key: Key('order-waiting-shipper'),
+                  style: N11Text.body,
+                ),
+              ),
+            if (o.status == 'PREPARING' && d == null && (o.can['cancel'] ?? false))
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Quán đã xác nhận quá 40 phút mà chưa gọi shipper. Bạn có thể hủy đơn hoặc gọi quán.',
+                  key: Key('order-cancel-unshipped-note'),
                   style: N11Text.body,
                 ),
               ),
