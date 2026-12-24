@@ -42,6 +42,7 @@ const KEEP = Object.freeze([
   'sepay_reconciliation_cursor',
   'backup_records',
   'pgmigrations',
+  'einvoice_jobs',
 ]);
 
 const PARTIAL = Object.freeze({
