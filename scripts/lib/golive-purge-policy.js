@@ -194,6 +194,7 @@ const WIPE = Object.freeze([
   'wallet_topups',
   'wallet_withdrawal_events',
   'wallet_withdrawals',
+  'zalo_identities',
 ]);
 
 const SOFT_ATTRIBUTION = Object.freeze([{ table: 'ops_anomaly_settings', column: 'updated_by' }]);

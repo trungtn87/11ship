@@ -33,6 +33,7 @@ WITH expected(table_name, privileges) AS (
     ('admin_app_permissions', ARRAY['SELECT', 'INSERT']::text[]),
     ('customer_profiles', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('user_consents', ARRAY['SELECT', 'INSERT']::text[]),
+    ('zalo_identities', ARRAY['SELECT', 'INSERT', 'DELETE']::text[]),
     ('client_device_keys', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('client_device_challenges', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('client_device_registration_grants', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
