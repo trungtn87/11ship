@@ -374,10 +374,11 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     const version = await versionOf(id);
     const cancelling = (): Promise<{ status: number }> => customerCancel(id, version);
     const calling = (): Promise<{ status: number }> => app.call('POST', `/shop/me/orders/${id}/call-shipper`, { bearer: shop.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: version } });
-    const waiting = async (count: number): Promise<void> => {
+    const waiting = async (holderXid: string, count: number): Promise<void> => {
       for (let attempt = 0; attempt < 400; attempt += 1) {
         const rows = await app.pool.query<{ waiters: number }>(
-          `SELECT count(*)::int AS waiters FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM app.orders o WHERE o.order_id = $1::uuid FOR UPDATE%'`,
+          `SELECT count(*)::int AS waiters FROM pg_locks WHERE NOT granted AND ((locktype = 'transactionid' AND transactionid::text = $1) OR (locktype = 'tuple' AND relation = 'app.orders'::regclass))`,
+          [holderXid],
         );
         if (rows.rows[0].waiters >= count) return;
         await new Promise((resolve) => setTimeout(resolve, 25));
@@ -388,10 +389,11 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     try {
       await holder.query('BEGIN');
       await holder.query('SELECT 1 FROM app.orders WHERE order_id = $1::uuid FOR UPDATE', [id]);
+      const holderXid = String((await holder.query(`SELECT transactionid::text AS xid FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'transactionid' AND mode = 'ExclusiveLock'`)).rows[0].xid);
       const first = firstInLine === 'cancel' ? cancelling() : calling();
-      await waiting(1);
+      await waiting(holderXid, 1);
       const second = firstInLine === 'cancel' ? calling() : cancelling();
-      await waiting(2);
+      await waiting(holderXid, 2);
       await holder.query('COMMIT');
       const [one, two] = await Promise.all([first, second]);
       return firstInLine === 'cancel' ? { cancel: one, call: two } : { cancel: two, call: one };
