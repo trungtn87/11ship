@@ -1,4 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ZALO_ORDERING_ENABLED } from '../../admin/system-settings/system-settings-constants';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { AppError } from '../../platform/common/app-errors';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
@@ -25,6 +27,7 @@ export class SessionService {
     private readonly transactions: TransactionManager,
     private readonly sessions: SessionRepository,
     @Optional() @Inject(ACCOUNT_ORIGIN_POLICY) private readonly policy: AccountOriginPolicy = standardAccountOriginPolicy(),
+    @Optional() private readonly settings?: SystemSettingsReader,
   ) {}
 
   async authenticate(authorization: string | string[] | undefined, options: { readonly allowLockedDriver?: boolean } = {}): Promise<AuthPrincipal> {
@@ -50,6 +53,9 @@ export class SessionService {
     }
     if (view.userStatus !== 'ACTIVE' && !(options.allowLockedDriver === true && view.activeRole === 'DRIVER')) {
       throw new AppError('ACCOUNT_DISABLED');
+    }
+    if (view.authMethod === 'ZALO_MINIAPP' && (this.settings === undefined || !(await this.settings.isEnabled(ZALO_ORDERING_ENABLED)))) {
+      throw new AppError('ZALO_ORDERING_DISABLED');
     }
     return {
       userId: view.userId,
