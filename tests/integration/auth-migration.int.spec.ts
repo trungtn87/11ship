@@ -422,6 +422,7 @@ describe('M01-A1 — Auth Core migration', () => {
           'sessions_platform_ck',
           'sessions_auth_method_ck',
           'sessions_password_client_ck',
+          'sessions_zalo_miniapp_ck',
           'sessions_app_ck',
           'sessions_active_role_ck',
           'sessions_expiry_ck',
@@ -557,6 +558,29 @@ describe('M01-A1 — Auth Core migration', () => {
 
       const other = await insertUser();
       await insertSession(other, { role: 'SHOP' });
+    });
+
+    it('a Zalo Mini App session is tied to platform ZALO, app FOOD and a customer-only role', async () => {
+      const userId = await insertUser();
+      const insertZalo = (platform: string, app: string, method: string, role: string | null): Promise<unknown> =>
+        client.query(
+          `INSERT INTO app.sessions (session_id, user_id, token_digest, device_id, platform, app, active_role, auth_method, expires_at, created_at, updated_at)
+           VALUES ($1::uuid, $2::uuid, $3, 'zalo-1', $4, $5, $6, $7, clock_timestamp() + interval '1 day', clock_timestamp(), clock_timestamp())`,
+          [randomUUID(), userId, randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''), platform, app, role, method],
+        );
+      await insertZalo('ZALO', 'FOOD', 'ZALO_MINIAPP', null);
+      await insertZalo('ZALO', 'FOOD', 'ZALO_MINIAPP', 'CUSTOMER');
+      for (const role of ['SHOP', 'DRIVER', 'ADMIN']) {
+        expect((await failureCode(() => insertZalo('ZALO', 'FOOD', 'ZALO_MINIAPP', role))).constraint).toBe('sessions_zalo_miniapp_ck');
+      }
+      expect((await failureCode(() => insertZalo('ZALO', 'SHIP', 'ZALO_MINIAPP', null))).constraint).toBe('sessions_zalo_miniapp_ck');
+      expect((await failureCode(() => insertZalo('ANDROID', 'FOOD', 'ZALO_MINIAPP', null))).constraint).toBe('sessions_zalo_miniapp_ck');
+      expect((await failureCode(() => insertZalo('WEB', 'FOOD', 'ZALO_MINIAPP', null))).constraint).toBe('sessions_zalo_miniapp_ck');
+      expect((await failureCode(() => insertZalo('ZALO', 'FOOD', 'PASSWORD', null))).constraint).toBe('sessions_password_client_ck');
+      expect((await failureCode(() => insertZalo('ZALO', 'FOOD', 'LEGACY_DEVICE_PROOF', null))).constraint).toBe('sessions_zalo_miniapp_ck');
+      expect((await failureCode(() => insertZalo('ZALO', 'FOOD', 'OTHER', null))).constraint).toBe('sessions_auth_method_ck');
+      expect((await failureCode(() => client.query(`UPDATE app.sessions SET active_role = 'SHOP' WHERE user_id = $1::uuid AND auth_method = 'ZALO_MINIAPP'`, [userId]))).constraint).toBe('sessions_zalo_miniapp_ck');
+      expect((await failureCode(() => client.query(`UPDATE app.sessions SET auth_method = 'PASSWORD' WHERE user_id = $1::uuid AND auth_method = 'ZALO_MINIAPP'`, [userId]))).code).toBe('P0001');
     });
 
     it('an expired but unrevoked SHOP session still occupies the slot (expiry is not part of the index)', async () => {
