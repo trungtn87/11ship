@@ -205,18 +205,43 @@ class GuideCoachLayer extends StatefulWidget {
 }
 
 class _GuideCoachLayerState extends State<GuideCoachLayer> {
-  Timer? _poll;
-  bool _waiting = false;
+  static const Duration _tick = Duration(milliseconds: 200);
+  static const int _maxTicks = 10;
 
-  @override
-  void initState() {
-    super.initState();
-    _poll = Timer.periodic(const Duration(milliseconds: 200), (Timer _) {
-      if (_waiting && mounted) {
-        widget.controller.touch();
-        WidgetsBinding.instance.scheduleFrame();
-      }
-    });
+  Timer? _poll;
+  int _left = 0;
+  int _seen = -1;
+
+  void _settle(bool waiting) {
+    final GuideController controller = widget.controller;
+    if (!waiting || !controller.active) {
+      _poll?.cancel();
+      _poll = null;
+      _left = 0;
+      _seen = controller.events;
+      return;
+    }
+    if (controller.events != _seen) {
+      _seen = controller.events;
+      _left = _maxTicks;
+    }
+    if (_poll == null && _left > 0) {
+      _poll = Timer.periodic(_tick, (Timer timer) {
+        if (!mounted || _left <= 0) {
+          timer.cancel();
+          if (identical(_poll, timer)) {
+            _poll = null;
+          }
+          return;
+        }
+        _left--;
+        if (_left == 0) {
+          timer.cancel();
+          _poll = null;
+        }
+        widget.controller.recheck();
+      });
+    }
   }
 
   @override
@@ -233,7 +258,7 @@ class _GuideCoachLayerState extends State<GuideCoachLayer> {
       builder: (BuildContext context, Widget? _) {
         final Size screen = MediaQuery.sizeOf(context);
         final GuideTarget? target = controller.resolve(screen);
-        _waiting = target == null;
+        _settle(target == null);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
             return;

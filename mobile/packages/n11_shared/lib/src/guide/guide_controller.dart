@@ -54,6 +54,30 @@ class GuideController extends ChangeNotifier {
   bool _loaded = false;
   bool _pending = false;
   bool _disposed = false;
+  bool _polling = false;
+  int _events = 0;
+
+  int get events => _events;
+
+  @override
+  void notifyListeners() {
+    if (!_polling) {
+      _events++;
+    }
+    super.notifyListeners();
+  }
+
+  void recheck() {
+    if (_disposed || !active) {
+      return;
+    }
+    _polling = true;
+    try {
+      notifyListeners();
+    } finally {
+      _polling = false;
+    }
+  }
 
   static List<List<int>> _splitGroups(List<GuideStep> steps) {
     int count = 1;
@@ -358,6 +382,7 @@ class GuideAnchorState extends State<GuideAnchor> {
   GuideController? _controller;
   bool _routeCurrent = true;
   bool _ticking = true;
+  ModalRoute<dynamic>? _route;
 
   String get id => widget.id;
 
@@ -377,9 +402,29 @@ class GuideAnchorState extends State<GuideAnchor> {
       _controller = next;
       next?.register(this);
     }
-    _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final ModalRoute<dynamic>? route = ModalRoute.of(context);
+    if (route != _route) {
+      _unwatchRoute();
+      _route = route;
+      route?.animation?.addStatusListener(_onRouteAnimation);
+      route?.secondaryAnimation?.addStatusListener(_onRouteAnimation);
+    }
+    _routeCurrent = route?.isCurrent ?? true;
     _ticking = TickerMode.valuesOf(context).enabled;
     _controller?.touch();
+  }
+
+  void _unwatchRoute() {
+    _route?.animation?.removeStatusListener(_onRouteAnimation);
+    _route?.secondaryAnimation?.removeStatusListener(_onRouteAnimation);
+    _route = null;
+  }
+
+  void _onRouteAnimation(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      _controller?.touch();
+    }
   }
 
   @override
@@ -390,6 +435,7 @@ class GuideAnchorState extends State<GuideAnchor> {
 
   @override
   void dispose() {
+    _unwatchRoute();
     _controller?.unregister(this);
     super.dispose();
   }
