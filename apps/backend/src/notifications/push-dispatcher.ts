@@ -19,7 +19,7 @@ export interface PushRunResult {
   readonly expired: number;
 }
 
-type Decision = { readonly kind: 'SEND'; readonly sound: boolean; readonly vibrate: boolean } | { readonly kind: 'SKIP'; readonly reason: string } | { readonly kind: 'EXPIRE' };
+type Decision = { readonly kind: 'SEND'; readonly sound: boolean; readonly vibrate: boolean; readonly badge: number } | { readonly kind: 'SKIP'; readonly reason: string } | { readonly kind: 'EXPIRE' };
 
 @Injectable()
 export class PushDispatcher {
@@ -117,7 +117,7 @@ export class PushDispatcher {
     if (!settingFor(settings, n.category)) {
       return { kind: 'SKIP', reason: 'SETTING_OFF' };
     }
-    return { kind: 'SEND', sound: settings.sound, vibrate: settings.vibrate };
+    return { kind: 'SEND', sound: settings.sound, vibrate: settings.vibrate, badge: await this.repo.unreadCount(context, job.recipientUserId, job.app) };
   }
 
   async #offerStillOpen(context: Parameters<Parameters<TransactionManager['withTransaction']>[0]>[0], job: PushJob): Promise<boolean> {
@@ -130,7 +130,7 @@ export class PushDispatcher {
     return facts !== undefined && facts.state === 'waiting_driver' && facts.version === Number(match[2]) && facts.remainingMs > 0;
   }
 
-  async #send(job: PushJob, decision: { sound: boolean; vibrate: boolean }, config: NotificationConfig): Promise<PushResult> {
+  async #send(job: PushJob, decision: { sound: boolean; vibrate: boolean; badge: number }, config: NotificationConfig): Promise<PushResult> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
     try {
@@ -147,6 +147,7 @@ export class PushDispatcher {
           targetId: n.targetId,
           sound: decision.sound,
           vibrate: decision.vibrate,
+          badge: decision.badge,
           ttlSeconds: Math.max(1, Math.floor((job.expiresAtMs - Date.now()) / 1000)),
           collapseKey: n.kind === 'NEW_OFFERS' ? 'new_offers' : n.kind === 'PICKUP_REMINDER' ? 'pickup_reminder' : null,
           highPriority: n.category !== 'WALLET_PROFILE',

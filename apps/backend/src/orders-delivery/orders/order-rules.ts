@@ -65,6 +65,10 @@ export function customerMayCancel(status: OrderStatus): boolean {
   return status === 'PENDING_CONFIRMATION';
 }
 
+export function customerMayCancelUnshipped(status: OrderStatus, awaitingDispatchOverdue: boolean): boolean {
+  return status === 'PREPARING' && awaitingDispatchOverdue;
+}
+
 export function isEnded(status: OrderStatus): boolean {
   return ENDED_STATUSES.includes(status);
 }

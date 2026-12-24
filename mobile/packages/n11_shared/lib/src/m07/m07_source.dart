@@ -40,6 +40,10 @@ String _m07FailureText(M07Failure failure) {
       return 'Không tìm thấy yêu cầu giao này.';
     case 'DELIVERY_STATE_CONFLICT' || 'VERSION_CONFLICT':
       return 'Yêu cầu giao vừa thay đổi. Đã tải lại, hãy kiểm tra rồi thử lại.';
+    case 'ORDER_SHIPPER_JUST_CALLED':
+      return 'Quán vừa gọi shipper, đơn không hủy được nữa.';
+    case 'ORDER_ALREADY_ENDED':
+      return 'Đơn đã kết thúc nên không hủy được nữa. Trạng thái mới đã được cập nhật.';
     case 'DELIVERY_ALREADY_TAKEN':
       return 'Đơn này đã có shipper khác nhận.';
     case 'DELIVERY_SEARCH_EXPIRED':
