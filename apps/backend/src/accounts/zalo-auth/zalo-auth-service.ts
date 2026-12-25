@@ -56,8 +56,12 @@ export class ZaloAuthService {
     if (!(await this.settings.isEnabled(ZALO_ORDERING_ENABLED))) {
       throw new AppError('ZALO_ORDERING_DISABLED');
     }
+    const idKey = this.config.zaloIdKey;
+    if (idKey === undefined) {
+      throw new AppError('ZALO_ORDERING_DISABLED');
+    }
     const identity = await this.port.resolve({ accessToken: input.accessToken, phoneToken: input.phoneToken });
-    const digest = this.config.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.zalo-id.v1', identity.zaloId]));
+    const digest = idKey.hmacSha256Hex(JSON.stringify(['11ship.zalo-id.v1', identity.zaloId]));
 
     const known = await this.transactions.withTransaction((context) => this.identities.findUserId(context, digest));
     if (known !== undefined) {
@@ -113,6 +117,9 @@ export class ZaloAuthService {
     const consent = plan.kind === 'new' ? this.#requireConsent(input) : undefined;
     const passwordHash = plan.kind === 'new' ? await this.hasher.hash(randomBytes(32).toString('base64url')) : undefined;
     return this.transactions.withTransaction(async (context) => {
+      if (!(await this.settings.isEnabledIn(context, ZALO_ORDERING_ENABLED))) {
+        throw new AppError('ZALO_ORDERING_DISABLED');
+      }
       let userId: string;
       let account: ZaloAccountKind = 'EXISTING';
       if (plan.kind === 'new') {

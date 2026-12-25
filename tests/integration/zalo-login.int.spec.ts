@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { randomUUID } from 'node:crypto';
+import { AccountDeletionSweeper } from '../../apps/backend/src/accounts/account-deletion/account-deletion-sweeper';
 import { ZALO_IDENTITY_PORT } from '../../apps/backend/src/accounts/zalo-auth/zalo-identity-port';
 import { FakeZaloIdentityPort } from '../../apps/backend/src/accounts/zalo-auth/fake-zalo-identity-port';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, OTHER_PASSWORD, PASSWORD, Phone, randomPhone, registerUser, setUserStatus, startAuthApp } from './support/auth-fixtures';
@@ -166,8 +168,23 @@ describe('Zalo Mini App login', () => {
       const me = await app.call('GET', '/client-auth/me', { bearer: token });
       expect([me.status, errorCode(me)]).toEqual([403, 'ZALO_SESSION_FORBIDDEN']);
       const logout = await app.call('POST', '/client-auth/logout', { bearer: token, body: {} });
-      expect(logout.status).toBe(401);
+      expect([logout.status, errorCode(logout)]).toEqual([403, 'ZALO_SESSION_FORBIDDEN']);
       expect(await rows(`SELECT 1 FROM app.sessions s JOIN app.users u USING (user_id) WHERE u.phone_normalized = $1 AND s.revoked_at IS NULL`, [phone.normalized])).toBe(1);
+    });
+
+    it('deleting the account removes the Zalo link and revokes the Zalo session, and the same Zalo id starts a new account', async () => {
+      const phone = randomPhone();
+      const id = zaloId();
+      await login(id, phone);
+      const userId = (await app.pool.query<{ user_id: string }>('SELECT user_id FROM app.users WHERE phone_normalized = $1', [phone.normalized])).rows[0]?.user_id as string;
+      await app.pool.query("UPDATE app.users SET status = 'DISABLED', lock_reason = 'DELETE_REQUEST', locked_at = clock_timestamp(), updated_at = clock_timestamp() WHERE user_id = $1::uuid", [userId]);
+      await app.pool.query("INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, clock_timestamp(), clock_timestamp() + interval '5 minutes')", [randomUUID(), userId, randomUUID()]);
+      expect((await app.running.app.get(AccountDeletionSweeper).sweep()).failed).toBe(0);
+      expect(await rows('SELECT 1 FROM app.zalo_identities WHERE user_id = $1::uuid', [userId])).toBe(0);
+      expect(await rows('SELECT 1 FROM app.sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [userId])).toBe(0);
+      const again = await login(id, phone);
+      expect(again.status).toBe(200);
+      expect(dataOf(again).account).toBe('CREATED');
     });
 
     it('rejects bad tokens, unknown keys, oversize tokens and a missing consent without creating anything', async () => {
@@ -213,6 +230,19 @@ describe('Zalo Mini App login', () => {
       }
       expect(await rows('SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).toBe(1);
       expect(await rows('SELECT 1 FROM app.zalo_identities z JOIN app.users u USING (user_id) WHERE u.phone_normalized = $1', [phone.normalized])).toBe(1);
+    });
+
+    it('without its own ID key the login stays off even with the switch on and creates nothing', async () => {
+      await setSwitch(true);
+      const keyless = await startAuthApp({ zaloIdKey: undefined }, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } }, overrides: [{ provide: ZALO_IDENTITY_PORT, useValue: new FakeZaloIdentityPort() }] });
+      try {
+        const phone = randomPhone();
+        const response = await keyless.call('POST', '/zalo/auth/login', { body: { access_token: 'fake:keyless-1', phone_token: `fake:${phone.local}`, device_id: 'zalo-keyless', consent: { terms_version: TERMS, privacy_version: PRIVACY } } });
+        expect(errorCode(response)).toBe('ZALO_ORDERING_DISABLED');
+        expect((await keyless.pool.query('SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).rowCount).toBe(0);
+      } finally {
+        await keyless.close();
+      }
     });
 
     it('turning the switch off again stops new logins', async () => {
