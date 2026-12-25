@@ -4,6 +4,7 @@ import { AuthenticatedRequest, AuthPrincipal } from '../../accounts/auth/auth-pr
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
+import { canonicalBaseUrl } from './delivery-customer.controller';
 import { DeliveryShopService } from './delivery-shop-service';
 import { parseCustodyBody, parseDeliveryId, parseEmptyBody, parseFeeAnswerBody, parseReasonBody, parseShopListQuery } from './delivery-validation';
 
@@ -41,6 +42,21 @@ export class DeliveryShopController {
   async read(@Param('delivery_id') id: string, @Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
     return { data: await this.shop.read(this.#principal(request), parseDeliveryId(id)) };
+  }
+
+  @Post('deliveries/:delivery_id/tracking-link')
+  @HttpCode(201)
+  async createTrackingLink(@Param('delivery_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
+    parseEmptyBody(body);
+    const outcome = await this.shop.createTrackingLink(this.#principal(request), parseDeliveryId(id), key, canonicalBaseUrl(request), requestIdOf(request));
+    return { data: outcome.payload };
+  }
+
+  @Post('deliveries/:delivery_id/tracking-link/revoke')
+  @HttpCode(200)
+  async revokeTrackingLink(@Param('delivery_id') id: string, @Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    parseEmptyBody(body);
+    return { data: await this.shop.revokeTrackingLink(this.#principal(request), parseDeliveryId(id), requestIdOf(request)) };
   }
 
   @Post('deliveries/:delivery_id/cancel')
