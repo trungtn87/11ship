@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
+import { SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -17,10 +18,12 @@ export class ShopShortLinkService {
     private readonly shops: ShopRepository,
     private readonly links: ShopShortLinkRepository,
     private readonly audit: AuditWriter,
+    private readonly sessionAuth: SessionAuthorizationParticipant,
   ) {}
 
   async slugForOwner(principal: AuthPrincipal, requestId: string): Promise<string> {
     return this.transactions.withTransaction(async (context) => {
+      await this.sessionAuth.lockAuthorizedShopActor(context, { userId: principal.userId, sessionId: principal.sessionId });
       const shop = await this.shops.lockOwnedShop(context, principal.userId);
       if (shop === undefined) {
         throw new AppError('SHOP_NOT_FOUND');

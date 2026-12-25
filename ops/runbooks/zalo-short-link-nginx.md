@@ -8,7 +8,7 @@ ID Mini App lấy ở trang quản lý Mini App của Zalo; không ghi vào repo
 
 ```bash
 grep -q '^ZALO_MINIAPP_ID=' /etc/11ship/staging.env || echo 'ZALO_MINIAPP_ID=<dán ID Mini App>' >> /etc/11ship/staging.env
-systemctl restart 11ship-backend
+systemctl restart 11ship-staging
 ```
 
 ## 2. Snippet nginx
