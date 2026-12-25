@@ -224,6 +224,26 @@
     "1800662400000_einvoice-jobs": {
       "sha256": "150218a5424013d3967d9fe59c3a9001efd17b8f6907961427ba9d0defb944c4",
       "review": "2026-12-24, automatic e-invoice jobs for wallet top-ups through SePay eInvoice (money and legal area, pending Codex and Owner review). Up only ADDS the table app.einvoice_jobs with its partial index and grants SELECT, INSERT, UPDATE to ship11_app when that role exists. No existing table, column, constraint, trigger, function, row or grant changes. The previous backend keeps working after Up because it never reads the table. The new backend needs the schema only when EINVOICE_ENABLED_FROM is set, which is unset by default. Down is refused while any job row exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800748800000_zalo-ordering-setting-key": {
+      "sha256": "56d6ccae17c389202ac7b2ce83b63d0bded03e056ec2928cea8faff91248d3ac",
+      "review": "2026-12-24, switch for ordering through the Zalo Mini App (database and security area, pending Codex review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept zalo_ordering_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any zalo_ordering_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800835200000_zalo-session-kind": {
+      "sha256": "06a6d0253ca8d9463d12fb7de963cb86d00f78663ab6da55ac6103c260e92ab1",
+      "review": "2026-12-24, session kind for the Zalo Mini App (database and security area, pending Codex review). Up widens sessions_auth_method_ck to also accept ZALO_MINIAPP and adds sessions_zalo_miniapp_ck, which ties auth_method ZALO_MINIAPP one to one with platform ZALO, app FOOD and a CUSTOMER or empty active role. No table, column, row or grant changes; no code mints such a session in this migration alone. The previous backend keeps working after Up: it never writes or reads the new value. Apply the schema before starting the new backend. Down revokes every ZALO_MINIAPP session, drops the new constraint and restores the old method rule as NOT VALID so revoked rows may remain. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800921600000_zalo-identities": {
+      "sha256": "2bcf319b86e63d912d0b91e41911910a20338d366ab6417b0c75f242036cf273",
+      "review": "2026-12-24, Zalo account links for the Zalo Mini App (database and security area, pending Codex review). Up creates app.zalo_identities (HMAC digest of the Zalo id as primary key, one row per user, cascade delete with the user); no existing table, column or row changes. The previous backend keeps working after Up: it never reads or writes the table. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the new grant. Down is refused (ZALO_IDENTITIES_NOT_EMPTY) while any link row exists, so rollback never leaves live Zalo sessions without their link; it drops the table only when empty. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801008000000_order-source": {
+      "sha256": "7ad5072de839d68ee401ae5ca54e252fe2411ffeed275cfadfcd87e38b140ea4",
+      "review": "2026-12-25, order source for Zalo Mini App orders (database area, pending Codex review). Up adds app.orders.source text NOT NULL DEFAULT APP with CHECK in (APP, ZALO); existing rows read APP; no data rewritten beyond the default; the previous backend keeps working because it never reads or writes the column and the default covers its inserts. Down drops the column and constraint, so the source of Zalo orders is lost. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801094400000_shop-short-links": {
+      "sha256": "c5ccd8b01f82f375e74352f265676687d23734fe592d454b6286150d56d3132f",
+      "review": "2026-12-25, short links to shops for the Zalo Mini App (database area, pending Codex review). Up creates app.shop_short_links (shop_id primary key and foreign key to app.shops, unique slug with a lowercase letters, digits and single dashes CHECK, 3 to 60 characters); no existing table, column or row changes. The previous backend keeps working after Up because it never reads or writes the table. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the new grant. Down drops the table, so every issued short link stops working and shops get a new slug on the next request. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

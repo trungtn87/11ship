@@ -468,6 +468,12 @@ describe('AllExceptionsFilter', () => {
         'WITHDRAWAL_NOT_OWNER',
         'WITHDRAWAL_ONLY_WHEN_CLOSING',
         'WITHDRAWAL_STATE_CONFLICT',
+        'ZALO_LINK_CONFLICT',
+        'ZALO_LINK_PASSWORD_REQUIRED',
+        'ZALO_NOT_CONFIGURED',
+        'ZALO_ORDERING_DISABLED',
+        'ZALO_SESSION_FORBIDDEN',
+        'ZALO_TOKEN_INVALID',
       ]);
     });
 

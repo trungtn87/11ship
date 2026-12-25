@@ -87,6 +87,7 @@ export class OrderViews {
   async #base(context: TransactionContext, o: OrderRow, items: readonly ItemRow[], latest: DeliveryRow | undefined, nowMs: number): Promise<JsonObject> {
     return {
       order_id: o.orderId,
+      source: o.source,
       code: o.code,
       display_code: o.displayCode ?? o.code,
       status: o.status,
@@ -118,6 +119,7 @@ export class OrderViews {
     const o = item.order;
     return {
       order_id: o.orderId,
+      source: o.source,
       code: o.code,
       display_code: o.displayCode ?? o.code,
       status: o.status,

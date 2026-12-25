@@ -3,6 +3,7 @@ import '../guidance/order_incident_guidance.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../guide/guide_controller.dart';
 
 import '../account/account_views.dart';
 import '../m02/m02_widgets.dart';
@@ -411,13 +412,13 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
 
   Widget? _bottom(OrderView o) {
     final List<Widget> buttons = <Widget>[
-      if (o.allowed('confirm')) N11Button(key: const Key('order-confirm'), label: o.edited ? 'Xác nhận đơn đã sửa' : 'Xác nhận đơn', loading: busy, onPressed: () => unawaited(_confirm(o))),
+      if (o.allowed('confirm')) GuideAnchor(id: 'order-confirm', enabled: !busy, child: N11Button(key: const Key('order-confirm'), label: o.edited ? 'Xác nhận đơn đã sửa' : 'Xác nhận đơn', loading: busy, onPressed: () => unawaited(_confirm(o)))),
       if (o.allowed('edit') || o.allowed('reject'))
         OrderActionsBar(
           edit: o.allowed('edit') ? N11Button(key: const Key('order-edit'), label: 'Sửa đơn', icon: Icons.edit_outlined, kind: ButtonKind.secondary, onPressed: busy ? null : () => unawaited(_edit(o))) : null,
           destructive: o.allowed('reject') ? DangerButton(key: const Key('order-reject'), label: 'Từ chối đơn', outlined: false, onPressed: busy ? null : () => unawaited(_reject(o))) : null,
         ),
-      if (o.allowed('call_shipper')) N11Button(key: const Key('order-call'), label: o.deliveries.isEmpty ? 'Gọi shipper' : 'Gọi lại shipper', loading: busy, onPressed: () => unawaited(_call(o))),
+      if (o.allowed('call_shipper')) GuideAnchor(id: 'order-call', enabled: !busy, child: N11Button(key: const Key('order-call'), label: o.deliveries.isEmpty ? 'Gọi shipper' : 'Gọi lại shipper', loading: busy, onPressed: () => unawaited(_call(o)))),
       if (o.allowed('close_not_completed')) N11Button(key: const Key('order-close'), label: 'Đóng đơn "Không hoàn tất"', kind: ButtonKind.secondary, onPressed: busy ? null : () => unawaited(_close(o))),
       if (o.allowed('cancel')) DangerButton(label: 'Hủy đơn món', onPressed: busy ? null : () => unawaited(_cancel(o))),
     ];

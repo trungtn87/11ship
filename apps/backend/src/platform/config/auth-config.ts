@@ -71,4 +71,5 @@ export interface AuthConfig {
   readonly proofTtlSeconds: number;
   readonly sessionTtlSeconds: number;
   readonly otpHmacKey: OtpHmacKey;
+  readonly zaloIdKey?: OtpHmacKey;
 }

@@ -9,6 +9,7 @@ import '../addresses/address_controller.dart';
 import '../addresses/address_models.dart';
 import '../addresses/address_views.dart';
 import '../flows/location.dart';
+import '../guide/guide_controller.dart';
 import '../m10/m10_cart.dart';
 import '../m10/m10_customer_views.dart' show DishStepper;
 import '../m11/m11_source.dart';
@@ -580,7 +581,9 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
                 label: 'Giao đến: $displayAddress',
                 excludeSemantics: true,
                 onTap: onAddressTap,
-                child: InkWell(
+                child: GuideAnchor(
+                  id: 'home-area',
+                  child: InkWell(
                   key: const Key('home-area'),
                   borderRadius: BorderRadius.circular(kRadiusPill),
                   onTap: onAddressTap,
@@ -620,6 +623,7 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
                       ],
                     ),
                   ),
+                ),
                 ),
               ),
             ),
@@ -924,7 +928,9 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
                   N11Space.pad,
                   12,
                 ),
-                child: HomeShopFullCard(
+                child: GuideAnchor(
+                  id: 'shop-card',
+                  child: HomeShopFullCard(
                   key: Key('shop-${shop.shopId}'),
                   shop: shop,
                   dishes: c.dishesForShop(shop.shopId),
@@ -946,6 +952,7 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
                     ratings: widget.ratings,
                     onReturn: c.freshness.reload,
                   ),
+                ),
                 ),
               ),
             );

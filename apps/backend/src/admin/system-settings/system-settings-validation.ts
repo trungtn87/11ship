@@ -24,6 +24,12 @@ export interface MenuModerationSettingBody {
   readonly reason: string;
 }
 
+export interface ZaloOrderingSettingBody {
+  readonly expectedVersion: number;
+  readonly zaloOrderingEnabled: boolean;
+  readonly reason: string;
+}
+
 export interface RememberPhoneSettingBody {
   readonly expectedVersion: number;
   readonly rememberPhoneEnabled: boolean;
@@ -85,6 +91,15 @@ export function parseMenuModerationSettingBody(body: unknown): MenuModerationSet
     invalid();
   }
   return { expectedVersion, menuModerationEnabled: source.menu_moderation_enabled, reason: parseReason(source.reason) };
+}
+
+export function parseZaloOrderingSettingBody(body: unknown): ZaloOrderingSettingBody {
+  const source = settingSource(body, 'expected_version,zalo_ordering_enabled');
+  const expectedVersion = versionOf(source);
+  if (typeof source.zalo_ordering_enabled !== 'boolean') {
+    invalid();
+  }
+  return { expectedVersion, zaloOrderingEnabled: source.zalo_ordering_enabled, reason: parseReason(source.reason) };
 }
 
 export function parseRememberPhoneSettingBody(body: unknown): RememberPhoneSettingBody {

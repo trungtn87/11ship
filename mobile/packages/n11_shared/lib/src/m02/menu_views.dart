@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../guide/guide_controller.dart';
 import 'package:flutter/services.dart';
 
 import '../account/account_views.dart';
@@ -136,12 +137,12 @@ class _MenuListScreenState extends State<MenuListScreen> with _LeaveWhenSignedOu
             if (snapshot.items.isEmpty) {
               body.addAll(<Widget>[
                 const N11StateBlock(kind: StateKind.warn, icon: Icons.restaurant_menu, title: 'Chưa có món trong thực đơn', text: 'Thêm món đầu tiên để khách xem được thực đơn của quán.'),
-                if (!readOnly) N11Button(key: const Key('menu-add-empty'), label: 'Thêm món', onPressed: menu.locked ? null : () => _openForm(null)),
+                if (!readOnly) GuideAnchor(id: 'menu-add', enabled: !menu.locked, child: N11Button(key: const Key('menu-add-empty'), label: 'Thêm món', onPressed: menu.locked ? null : () => _openForm(null))),
               ]);
             } else {
               body.addAll(_listBody(snapshot, readOnly));
               if (!readOnly) {
-                footer = <Widget>[N11Button(key: const Key('menu-add'), label: '+ Thêm món', onPressed: menu.locked ? null : () => _openForm(null))];
+                footer = <Widget>[GuideAnchor(id: 'menu-add', enabled: !menu.locked, child: N11Button(key: const Key('menu-add'), label: '+ Thêm món', onPressed: menu.locked ? null : () => _openForm(null)))];
               }
             }
         }

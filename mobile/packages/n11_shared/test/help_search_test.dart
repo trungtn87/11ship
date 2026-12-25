@@ -21,7 +21,8 @@ void main() {
         title: 'Đặt món',
         group: 'Đặt món',
         keywords: <String>['giỏ hàng', 'gửi đơn'],
-        steps: <String>['Chọn món'],
+        intro: 'x',
+        steps: <HelpStep>[HelpStep('Chọn món')],
         apps: <HelpApp>{HelpApp.food},
         roles: <HelpRole>{HelpRole.customer},
       ),
@@ -30,7 +31,8 @@ void main() {
         title: 'Quên mật khẩu',
         group: 'Tài khoản',
         keywords: <String>['đặt lại mật khẩu'],
-        steps: <String>['Nhập số điện thoại'],
+        intro: 'x',
+        steps: <HelpStep>[HelpStep('Nhập số điện thoại')],
         apps: <HelpApp>{HelpApp.food, HelpApp.ship},
         roles: <HelpRole>{HelpRole.guest},
       ),
@@ -89,9 +91,10 @@ void main() {
     test('every article has 3 to 6 steps, none empty', () {
       for (final HelpArticle a in kHelpArticles) {
         expect(a.steps.length, inInclusiveRange(3, 6), reason: a.id);
-        for (final String step in a.steps) {
-          expect(step.trim(), isNotEmpty, reason: a.id);
+        for (final HelpStep step in a.steps) {
+          expect(step.head.trim(), isNotEmpty, reason: a.id);
         }
+        expect(a.intro.trim(), isNotEmpty, reason: a.id);
       }
     });
 
