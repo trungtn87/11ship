@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
@@ -15,6 +15,9 @@ import { CommissionHoldService } from '../../finance/wallet/commission-hold-serv
 import { DELIVERY_SCOPE_TYPE, OPERATIONS } from './delivery-constants';
 import { DeliveryActors, ShopCaller } from './delivery-actors';
 import { ORDER_DELIVERY_PORT, OrderDeliveryPort } from './delivery-order-port';
+import { AuditWriter } from '../../platform/audit/audit-writer';
+import { DELIVERY_RESOURCE } from './delivery-constants';
+import { issueShareToken, trackingUrlFor } from './delivery-share-link';
 import { DeliveryCancel } from './delivery-cancel';
 import { FeeAnswerExpiry } from './fee-answer-expiry';
 import { DeliveryHandback, FEE_NOT_AGREED_REASON } from './delivery-handback';
@@ -69,6 +72,7 @@ export class DeliveryShopService {
     private readonly feeAnswers: FeeAnswerExpiry,
     private readonly routes: M14RouteClient,
     @Inject(ORDER_DELIVERY_PORT) private readonly orders: OrderDeliveryPort,
+    private readonly audit: AuditWriter,
   ) {}
 
   async list(principal: AuthPrincipal, query: ShopListQuery): Promise<JsonObject> {
@@ -493,6 +497,68 @@ export class DeliveryShopService {
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShop(context, after, await freshClockMs(context), true) };
       },
     );
+  }
+
+  async createTrackingLink(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, baseUrl: string, requestId: string): Promise<IdempotentOutcome> {
+    return this.executor.execute(
+      {
+        scopeType: DELIVERY_SCOPE_TYPE,
+        scopeId: principal.userId,
+        operationId: OPERATIONS.shopTrackingLink,
+        idempotencyKey: key,
+        logicalRequest: { delivery_id: deliveryId },
+        replay: this.#replay(principal),
+      },
+      async (context) => {
+        const caller = await this.actors.shopWriter(context, principal);
+        const delivery = await this.lockForShop(context, caller, deliveryId);
+        if (['completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'].includes(delivery.state)) {
+          throw new AppError('DELIVERY_STATE_CONFLICT');
+        }
+        const existing = await this.deliveries.findTrackingLinkByDeliveryId(context, deliveryId);
+        if (existing !== undefined) {
+          await this.deliveries.updateTrackingLink(context, existing.trackingId, { revoked: true });
+        }
+        const token = issueShareToken();
+        const trackingId = randomUUID();
+        await this.deliveries.insertTrackingLink(context, { trackingId, deliveryId, tokenHash: createHash('sha256').update(token).digest('hex'), shareLocation: false });
+        await this.audit.append(context, {
+          requestId,
+          actorType: 'USER',
+          actorId: caller.actor.userId,
+          action: 'delivery.shop_tracking_link.create.v1',
+          resourceType: DELIVERY_RESOURCE,
+          resourceId: deliveryId,
+          resourceVersion: delivery.version,
+          outcome: 'SUCCESS',
+          metadata: { tracking_id: trackingId, replaced_previous: existing !== undefined },
+        });
+        return { status: 201, replayGuard: { user_id: caller.actor.userId }, payload: { tracking_id: trackingId, token, tracking_url: trackingUrlFor(baseUrl, token), share_location: false } };
+      },
+    );
+  }
+
+  async revokeTrackingLink(principal: AuthPrincipal, deliveryId: string, requestId: string): Promise<JsonObject> {
+    return this.transactions.withTransaction(async (context) => {
+      const caller = await this.actors.shopWriter(context, principal);
+      const delivery = await this.lockForShop(context, caller, deliveryId);
+      const link = await this.deliveries.findTrackingLinkByDeliveryId(context, deliveryId);
+      if (link !== undefined) {
+        await this.deliveries.updateTrackingLink(context, link.trackingId, { revoked: true });
+        await this.audit.append(context, {
+          requestId,
+          actorType: 'USER',
+          actorId: caller.actor.userId,
+          action: 'delivery.shop_tracking_link.revoke.v1',
+          resourceType: DELIVERY_RESOURCE,
+          resourceId: deliveryId,
+          resourceVersion: delivery.version,
+          outcome: 'SUCCESS',
+          metadata: { tracking_id: link.trackingId },
+        });
+      }
+      return { revoked: true };
+    });
   }
 
   async lockForShop(context: TransactionContext, caller: ShopCaller, deliveryId: string): Promise<DeliveryRow> {
