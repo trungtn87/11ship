@@ -638,7 +638,7 @@ export class DeliveryCustomerService {
 
       const recipientPaysVnd = delivery.source === 'CUSTOMER'
         ? (delivery.feePayer === 'RECIPIENT' ? (delivery.feeVnd !== null ? delivery.codVnd + delivery.feeVnd : null) : delivery.codVnd)
-        : (delivery.goodsValueVnd - delivery.paidVnd + (delivery.feePayer === 'CUSTOMER' && delivery.feeVnd !== null ? delivery.feeVnd : 0));
+        : (delivery.feePayer === 'CUSTOMER' && delivery.feeVnd === null ? null : delivery.goodsValueVnd - delivery.paidVnd + (delivery.feePayer === 'CUSTOMER' && delivery.feeVnd !== null ? delivery.feeVnd : 0));
 
       return {
         status: 'ACTIVE',

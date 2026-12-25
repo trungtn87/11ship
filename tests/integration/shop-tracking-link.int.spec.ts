@@ -96,6 +96,26 @@ describe('shop tracking link', () => {
     expect(await countRows(app.pool, "SELECT 1 FROM app.audit_logs WHERE action = 'delivery.shop_tracking_link.revoke.v1' AND resource_id = $1", [deliveryId])).toBe(1);
   });
 
+  it('the public page does not state what the recipient pays while the delivery fee is not settled, and states it once it is', async () => {
+    const deliveryId = await calledDelivery();
+    const made = ok(await call(shop.token, 'POST', `/shop/me/deliveries/${deliveryId}/tracking-link`, {}), 201);
+    const read = async (): Promise<Json> => dataOf(await app.call('GET', `/public/tracking/${String(made.token)}`)) as Json;
+    const setFee = async (sql: string): Promise<void> => {
+      const client = await app.pool.connect();
+      try {
+        await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
+        await client.query(sql, [deliveryId]);
+      } finally {
+        await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
+        client.release();
+      }
+    };
+    await setFee("UPDATE app.deliveries SET fee_mode = 'AGREED', fee_payer = 'CUSTOMER', fee_vnd = NULL WHERE delivery_id = $1::uuid");
+    expect((await read()).recipient_pays_vnd).toBeNull();
+    await setFee('UPDATE app.deliveries SET fee_vnd = 15000 WHERE delivery_id = $1::uuid');
+    expect(typeof (await read()).recipient_pays_vnd).toBe('number');
+  });
+
   it('the same idempotency key returns the same link and creates one row; no body fields are accepted', async () => {
     const deliveryId = await calledDelivery();
     const key = randomUUID();
