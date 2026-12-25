@@ -3,8 +3,8 @@ import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
 import { OTP_POLICY_FIELDS } from './otp-policy.js';
 
-export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'RANKING' | 'REMEMBER_PHONE' | 'MENU_MODERATION';
-export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'map_gps' | 'storage_backup';
+export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'RANKING' | 'REMEMBER_PHONE' | 'MENU_MODERATION' | 'ZALO_ORDERING';
+export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering' | 'map_gps' | 'storage_backup';
 
 export interface ConfigValue {
   readonly key: string;
@@ -88,6 +88,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
   RANKING: [{ key: 'ranking_enabled', label: 'Bảng xếp hạng (BXH) 11Food', type: 'boolean' }],
   REMEMBER_PHONE: [{ key: 'remember_phone_enabled', label: 'Ghi nhớ số điện thoại đăng nhập', type: 'boolean' }],
   MENU_MODERATION: [{ key: 'menu_moderation_enabled', label: 'Kiểm duyệt món trước khi hiển thị', type: 'boolean' }],
+  ZALO_ORDERING: [{ key: 'zalo_ordering_enabled', label: 'Đặt hàng qua Zalo Mini App', type: 'boolean' }],
   ORDER: [{ key: 'fee_answer_minutes', label: 'Thời gian trả lời đề xuất phí', type: 'integer', min: 1, max: 1440, unit: 'phút' }],
   NOTIFICATION: [
     { key: 'push_enabled', label: 'Bật thông báo đẩy', type: 'boolean' },
@@ -123,7 +124,7 @@ export const CONFIG_REFUSAL: Record<string, string> = {
   ADMIN_INPUT_INVALID: 'Giá trị hoặc lý do không hợp lệ (lý do bắt buộc, tối đa 500 ký tự).',
 };
 
-export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'map_gps', 'storage_backup'];
+export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'map_gps', 'storage_backup'];
 
 export function describeChange(change: ConfigChange): string {
   const m = change.metadata;
@@ -135,7 +136,7 @@ export function describeChange(change: ConfigChange): string {
     return lines.length === 0 ? 'Đã thay đổi giới hạn SMS & OTP' : lines.join('; ');
   }
   if ('setting_key' in m) {
-    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.RANKING, ...CONFIG_FIELDS.REMEMBER_PHONE, ...CONFIG_FIELDS.MENU_MODERATION].find((item) => item.key === m.setting_key);
+    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.RANKING, ...CONFIG_FIELDS.REMEMBER_PHONE, ...CONFIG_FIELDS.MENU_MODERATION, ...CONFIG_FIELDS.ZALO_ORDERING].find((item) => item.key === m.setting_key);
     return `${field?.label ?? String(m.setting_key)}: ${yesNo(m.old_value)} → ${yesNo(m.new_value)}`;
   }
   if ('param_key' in m) {

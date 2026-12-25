@@ -529,7 +529,16 @@ Widget _account(
     SessionController session, ShellActions actions, AppFlows? flows) {
   final ShopController? shop = flows?.shop;
   return Builder(
-      builder: (BuildContext context) => AccountTab(
+      builder: (BuildContext context) => GuideLanding(
+          onLand: () {
+            if (session.identity?.activeRole == 'SHOP_OWNER' &&
+                session.identity?.availableRoles.contains('SHOP_OWNER') ==
+                    true) {
+              Navigator.of(context)
+                  .push(n11Route(_shopManageScreen(session, flows)));
+            }
+          },
+          child: AccountTab(
             session: session,
             brand: foodBrand,
             actions: actions,
@@ -580,5 +589,5 @@ Widget _account(
               helpCenterEntry(context, session: session, app: HelpApp.food),
               contactUsEntry(context),
             ],
-          ));
+          )));
 }

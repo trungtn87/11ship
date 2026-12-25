@@ -170,7 +170,7 @@ export async function ageDelivery(app: AuthApp, deliveryId: string, minutes: num
 export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly string[]; customerIds: readonly string[]; drivers: readonly string[]; userIds: readonly string[]; policyAdded?: boolean }): Promise<void> {
   const client = await app.pool.connect();
   const tables = [
-    'address_change_requests', 'order_events', 'order_items', 'orders', 'customer_carts', 'wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries',
+    'address_change_requests', 'order_events', 'order_items', 'orders', 'customer_carts', 'wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'delivery_tracking_links', 'deliveries',
     'wallet_adjustments', 'driver_wallets', 'shipping_fee_agreement_events', 'shipping_fee_agreements', 'shipping_fee_policy_versions', 'notifications', 'notification_pushes', 'notification_consumed_events', 'notification_reminders', 'notification_offer_rounds',
   ];
   try {
@@ -189,6 +189,7 @@ export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly str
     const assignments = `SELECT assignment_id FROM app.delivery_assignments WHERE delivery_id IN (${deliveries})`;
     await client.query(`DELETE FROM app.wallet_ledger_entries WHERE commission_assignment_id IN (${assignments})`, [shops, customers]);
     await client.query(`DELETE FROM app.wallet_holds WHERE commission_assignment_id IN (${assignments})`, [shops, customers]);
+    await client.query(`DELETE FROM app.delivery_tracking_links WHERE delivery_id IN (${deliveries})`, [shops, customers]);
     for (const table of ['delivery_incidents', 'delivery_events']) {
       await client.query(`DELETE FROM app.${table} WHERE delivery_id IN (${deliveries})`, [shops, customers]);
     }

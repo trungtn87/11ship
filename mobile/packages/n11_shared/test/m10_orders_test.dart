@@ -2584,6 +2584,62 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets(
+        'over 40 minutes without a shipper call the customer can cancel; before that there is no cancel button',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      await open(tester, runtime, store.seed(status: 'PREPARING'));
+      expect(key('order-cancel'), findsNothing);
+      expect(key('order-cancel-help'), findsOneWidget);
+      await unmount(tester);
+
+      final String late = store.seed(status: 'PREPARING', dispatchOverdue: true);
+      await open(tester, runtime, late);
+      expect(key('order-cancel-unshipped-note'), findsOneWidget);
+      expect(key('order-cancel-help'), findsNothing);
+      await tap(tester, key('order-cancel'));
+      expect(containing('chưa gọi shipper nên bạn hủy được'), findsOneWidget);
+      await tap(tester, key('m07-confirm-yes'));
+      expect(containing('Đã hủy'), findsWidgets);
+      expect(key('order-cancel'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'when the shop calls a shipper while the cancel dialog is open, the customer is told and the order reloads',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      final String id = store.seed(status: 'PREPARING', dispatchOverdue: true);
+      await open(tester, runtime, id);
+      await tap(tester, key('order-cancel'));
+      await runtime.shop.callShipper(id,
+          feePayer: 'CUSTOMER', expectedVersion: 1, key: 'call-first');
+      await tap(tester, key('m07-confirm-yes'));
+      expect(containing('Quán vừa gọi shipper, đơn không hủy được nữa.'),
+          findsOneWidget);
+      expect(key('order-cancel'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'when the shop cancels the order while the cancel dialog is open, the customer is told it ended, not that a shipper was called',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      final String id = store.seed(status: 'PREPARING', dispatchOverdue: true);
+      await open(tester, runtime, id);
+      await tap(tester, key('order-cancel'));
+      await runtime.shop
+          .cancel(id, reason: 'Hết món', expectedVersion: 1, key: 'shop-cancel');
+      await tap(tester, key('m07-confirm-yes'));
+      expect(containing('Đơn đã kết thúc nên không hủy được nữa'),
+          findsOneWidget);
+      expect(containing('Quán vừa gọi shipper'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('after pickup the existing cancel button stays on its own',
         (WidgetTester tester) async {
       final SampleOrderStore store = SampleOrderStore();

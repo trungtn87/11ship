@@ -8,6 +8,7 @@ import { AuthApp, dataOf, PASSWORD, startAuthApp } from './support/auth-fixtures
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { activatedAdmin, changeGrant, getAs, permission, postAs, purgeDeliveriesOfShops, seedDelivery, systemLoginOf } from './support/m12-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { getMenu } from './support/menu-fixtures';
 import { newShipper, PRIVACY, TERMS } from './support/m10-fixtures';
 import { BusinessPushService } from '../../apps/backend/src/admin/business-dashboard/business-push-service';
 import { BUSINESS_DOWN_SQL } from './support/business-migration-sql';
@@ -122,6 +123,7 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
     const stillPending=adminData(await client(shop,'GET','/requests/'+id));
     expect(stillPending.request).toMatchObject({state:'PENDING',actual_amount_vnd:null});
     expect(stillPending.entitlement).toMatchObject({expanded:true});
+    expect(dataOf(await getMenu(app,shop.token)).visible_quota).toEqual({used:0,limit:null,expanded:false});
     expect((await admin.pool.query(`SELECT count(*)::int n FROM app.business_bank_receipts WHERE source_id=$1`,[id])).rows[0].n).toBe(0);
     expect((await admin.pool.query(`SELECT count(*)::int n FROM app.business_finance_messages WHERE request_id=$1 AND body LIKE 'Quản trị đã cấp quyền%'`,[id])).rows[0].n).toBe(0);
     const confirmed=await postAs(admin,systemLoginOf(system),url+'/confirm',{...confirmation(),canonical_transaction_id:'ENT-'+randomUUID()});
@@ -131,6 +133,7 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
     const version=String(adminData(grant).version);
     expect((await postAs(admin,systemLoginOf(system),grantUrl,{action:'REVOKE',reason:'Thu hồi có lý do',expected_version:version})).status).toBe(200);
     const after=adminData(await getAs(admin,systemLoginOf(system),grantUrl));expect(after.expanded).toBe(false);
+    expect(dataOf(await getMenu(app,shop.token)).visible_quota).toEqual({used:0,limit:null,expanded:false});
     expect((after.history as unknown[]).length).toBe(2);
     expect((await postAs(admin,systemLoginOf(system),grantUrl,{...grantBody,expected_version:version})).status).toBe(409);
     const regrant=await postAs(admin,systemLoginOf(system),grantUrl,{...grantBody,expected_version:after.version});

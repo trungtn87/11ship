@@ -1,6 +1,6 @@
 import { businessHoursRefreshMs } from '../../merchants/shop/business-hours-refresh';
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { CUSTOMER_ROLE } from '../../accounts/auth/auth-constants';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { UserRepository } from '../../accounts/auth/user-repository';
@@ -21,12 +21,15 @@ import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { IssueCode, MAX_LINE_QUANTITY, ORDER_OPERATIONS, ORDER_PLACEMENT_LIMITS, ORDER_SCOPE_TYPE } from './order-constants';
+import { CUSTOMER_CANCEL_UNSHIPPED_NOTE, DISPATCH_ESCALATION_AFTER_MS, IssueCode, MAX_LINE_QUANTITY, ORDER_OPERATIONS, ORDER_PLACEMENT_LIMITS, ORDER_SCOPE_TYPE } from './order-constants';
+import { ZALO_ORDERING_ENABLED } from '../../admin/system-settings/system-settings-constants';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { OrderRecorder } from './order-recorder';
 import { NewItem, OrderRepository, OrderRow } from './order-repository';
-import { customerMayCancel, mergeCartLines, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
+import { customerMayCancel, customerMayCancelUnshipped, mergeCartLines, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
 import { CancelInput, CartInput, CheckoutInput, CustomerEditInput, CustomerListQuery, LineInput, PlaceInput, ReorderInput } from './order-validation';
 import { OrderViews } from './order-views';
+import { AddressChangeRepository } from '../address-change/address-change-repository';
 
 interface ResolvedLine {
   readonly itemId: string;
@@ -67,6 +70,8 @@ export class OrderCustomerService {
     private readonly routes: M14RouteClient,
     private readonly snapshots: RouteSnapshotRepository,
     private readonly setupGate: ShopSetupGate,
+    private readonly addressChanges?: AddressChangeRepository,
+    @Optional() private readonly settings?: SystemSettingsReader,
   ) {}
 
   async #customer(context: TransactionContext, principal: AuthPrincipal, mode: 'update' | 'share'): Promise<ClientActor> {
@@ -374,6 +379,9 @@ export class OrderCustomerService {
         if (existing !== undefined) {
           return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, existing, true) };
         }
+        if (principal.authMethod === 'ZALO_MINIAPP' && (this.settings === undefined || !(await this.settings.isEnabledIn(context, ZALO_ORDERING_ENABLED)))) {
+          throw new AppError('ZALO_ORDERING_DISABLED');
+        }
         await this.authority.assertNewWorkAllowed(context, actor);
         await this.#assertNotOwnShop(context, input.shopId, actor.userId);
         await this.#assertWithinPlacementLimits(context, actor.userId, input.scheduledForMs !== null);
@@ -430,6 +438,7 @@ export class OrderCustomerService {
             context,
             {
               orderId,
+              source: principal.authMethod === 'ZALO_MINIAPP' ? 'ZALO' : 'APP',
               code: newOrderCode(),
               clientRef: input.clientRef,
               customerUserId: actor.userId,
@@ -458,9 +467,11 @@ export class OrderCustomerService {
           throw new TechnicalError('internal', 'Could not allocate an order code');
         }
         let order = await this.#reread(context, orderId);
-        const cart = await this.orders.findCart(context, actor.userId);
-        if (cart?.shopId === input.shopId) {
-          await this.orders.deleteCart(context, actor.userId);
+        if (principal.authMethod !== 'ZALO_MINIAPP') {
+          const cart = await this.orders.findCart(context, actor.userId);
+          if (cart?.shopId === input.shopId) {
+            await this.orders.deleteCart(context, actor.userId);
+          }
         }
         await this.recorder.record(context, {
           order,
@@ -534,11 +545,15 @@ export class OrderCustomerService {
         if (locked.version !== input.expectedVersion) {
           throw new AppError('VERSION_CONFLICT');
         }
-        if (!customerMayCancel(locked.status)) {
+        const unshipped = !customerMayCancel(locked.status) && customerMayCancelUnshipped(locked.status, await this.orders.awaitingDispatchOver(context, locked.orderId, DISPATCH_ESCALATION_AFTER_MS));
+        if (!customerMayCancel(locked.status) && !unshipped) {
           throw new AppError('ORDER_STATE_CONFLICT');
         }
-        const after = await this.#update(context, locked, { status: 'CANCELLED_BY_CUSTOMER', endedNow: 'CUSTOMER', endReason: input.reason });
-        await this.recorder.record(context, { order: after, type: 'cancelled_by_customer', actorType: 'CUSTOMER', actorId: actor.userId, note: input.reason, operation: ORDER_OPERATIONS.customerCancel, requestId });
+        const after = await this.#update(context, locked, { status: 'CANCELLED_BY_CUSTOMER', endedNow: 'CUSTOMER', endReason: unshipped ? (input.reason ?? CUSTOMER_CANCEL_UNSHIPPED_NOTE) : input.reason });
+        await this.recorder.record(context, { order: after, type: 'cancelled_by_customer', actorType: 'CUSTOMER', actorId: actor.userId, note: unshipped ? CUSTOMER_CANCEL_UNSHIPPED_NOTE : input.reason, operation: ORDER_OPERATIONS.customerCancel, requestId, cancelUnshipped: unshipped });
+        if (unshipped) {
+          await this.addressChanges?.expirePendingForDelivery(context, null, after.orderId, 'Khách đã hủy đơn');
+        }
         return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, after, true) };
       },
     );

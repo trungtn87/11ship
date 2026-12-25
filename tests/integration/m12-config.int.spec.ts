@@ -87,7 +87,7 @@ describe('M12-D — central configuration', () => {
     const asSystem = await groups();
     expect(asAdmin.editable).toBe(false);
     expect(asSystem.editable).toBe(true);
-    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'map_gps', 'storage_backup']);
+    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'map_gps', 'storage_backup']);
     const security = await groupOf('security');
     expect(security.values.map((v: Json) => v.key)).toEqual(['otp_registration_enabled', 'otp_password_reset_enabled', 'cooldown_seconds', 'max_wrong_attempts', 'phone_per_hour', 'phone_per_day', 'ip_per_hour', 'global_per_day']);
     expect(security.values.slice(2).map((v: Json) => [v.key, v.value])).toEqual([['cooldown_seconds', 60], ['max_wrong_attempts', 3], ['phone_per_hour', 20], ['phone_per_day', 100], ['ip_per_hour', 1000], ['global_per_day', 10000]]);
@@ -265,6 +265,35 @@ describe('M12-D — central configuration', () => {
       expect(await countRows(admin.pool, `SELECT 1 FROM app.system_setting_changes WHERE setting_key = 'remember_phone_enabled'`)).toBe(1);
       expect((await history('remember_phone'))[0]).toMatchObject({ group: 'remember_phone', actor_name: 'SYSTEM', metadata: { setting_key: 'remember_phone_enabled', old_value: false, new_value: true, reason: change.reason } });
       expect((await postAs(admin, systemLoginOf(system), '/system-settings/remember-phone', { expected_version: 1, remember_phone_enabled: false, reason: 'Tắt' })).status).toBe(200);
+      expect(await flag()).toBe(false);
+    } finally {
+      await client.close();
+    }
+  });
+  it('the Zalo ordering switch is off without a row, only SYSTEM changes it, repeats and races stay consistent, and zalo/config follows it', async () => {
+    await admin.pool.query(`DELETE FROM app.system_setting_changes`);
+    await admin.pool.query(`DELETE FROM app.system_settings`);
+    const client: AuthApp = await startAuthApp();
+    try {
+      const flag = async (): Promise<unknown> => (dataOf(await api(client.running.baseUrl, 'GET', '/zalo/config')) as Json).ordering_enabled;
+      expect(await flag()).toBe(false);
+      expect(await groupOf('zalo_ordering')).toMatchObject({ version: 0, values: [{ key: 'zalo_ordering_enabled', value: false }], edit: { kind: 'ZALO_ORDERING' } });
+      const change = { expected_version: 0, zalo_ordering_enabled: true, reason: 'Mở đặt hàng Zalo' };
+      expect(code(await postAs(admin, viewer.login, '/system-settings/zalo-ordering', change)).status).toBe(403);
+      expect(code(await postAs(admin, systemLoginOf(system), '/system-settings/zalo-ordering', { ...change, ranking_enabled: true })).code).toBe('ADMIN_INPUT_INVALID');
+      expect(await flag()).toBe(false);
+      const results = await Promise.all([
+        postAs(admin, systemLoginOf(system), '/system-settings/zalo-ordering', change),
+        postAs(admin, systemLoginOf(system), '/system-settings/zalo-ordering', change),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await flag()).toBe(true);
+      expect((await groupOf('zalo_ordering')).version).toBe(1);
+      expect((await postAs(admin, systemLoginOf(system), '/system-settings/zalo-ordering', { expected_version: 1, zalo_ordering_enabled: true, reason: 'Lặp lại' })).status).toBe(200);
+      expect((await groupOf('zalo_ordering')).version).toBe(1);
+      expect(await countRows(admin.pool, `SELECT 1 FROM app.system_setting_changes WHERE setting_key = 'zalo_ordering_enabled'`)).toBe(1);
+      expect((await history('zalo_ordering'))[0]).toMatchObject({ group: 'zalo_ordering', actor_name: 'SYSTEM', metadata: { setting_key: 'zalo_ordering_enabled', old_value: false, new_value: true, reason: change.reason } });
+      expect((await postAs(admin, systemLoginOf(system), '/system-settings/zalo-ordering', { expected_version: 1, zalo_ordering_enabled: false, reason: 'Tắt' })).status).toBe(200);
       expect(await flag()).toBe(false);
     } finally {
       await client.close();

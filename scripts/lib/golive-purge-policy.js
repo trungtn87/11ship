@@ -110,6 +110,7 @@ const WIPE = Object.freeze([
   'driver_promo_usages',
   'driver_wallets',
   'drivers',
+  'einvoice_jobs',
   'idempotency_records',
   'menu_images',
   'menu_item_revisions',
@@ -194,6 +195,8 @@ const WIPE = Object.freeze([
   'wallet_topups',
   'wallet_withdrawal_events',
   'wallet_withdrawals',
+  'shop_short_links',
+  'zalo_identities',
 ]);
 
 const SOFT_ATTRIBUTION = Object.freeze([{ table: 'ops_anomaly_settings', column: 'updated_by' }]);

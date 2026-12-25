@@ -102,7 +102,7 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
       '1799798400000_notification-consumed-outcome-grant',
       '1799884800000_company-profile-history',
       '1799971200000_compliance-calendar',
-      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key', '1800230400000_shop-wallet-arrears-payment', '1800316800000_shop-debt-reminder', '1800403200000_menu-moderation', '1800489600000_audit-logs-resource-action-index', '1800576000000_client-device-proof-cleanup']);
+      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key', '1800230400000_shop-wallet-arrears-payment', '1800316800000_shop-debt-reminder', '1800403200000_menu-moderation', '1800489600000_audit-logs-resource-action-index', '1800576000000_client-device-proof-cleanup', '1800662400000_einvoice-jobs', '1800748800000_zalo-ordering-setting-key', '1800835200000_zalo-session-kind', '1800921600000_zalo-identities', '1801008000000_order-source', '1801094400000_shop-short-links']);
       expect(NAMES.filter((name) => name.endsWith('add-users-account-origin'))).toEqual([ORIGIN]);
       expect(NAMES).not.toContain(D2_ORIGIN_NAME);
     });
