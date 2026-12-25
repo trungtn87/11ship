@@ -5,8 +5,7 @@ import { MenuImageJanitor } from '../../apps/backend/src/merchants/menu/menu-ima
 import { ShopActivation } from '../../apps/backend/src/merchants/shop-setup/shop-activation';
 import { SHOP_ACTIVATED_EVENT_TYPE, SHOP_SETUP_AUDIT_ACTIONS } from '../../apps/backend/src/merchants/shop-setup/shop-setup-constants';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, count, createAdminMember, enrollAndLogin, sessionCookies, SessionLogin, startAdminApp, SystemAccount } from './support/admin-fixtures';
-import { eventually } from './support/async-helpers';
-import { holdRowLock } from './support/lock-fixtures';
+import { holdRowLock, waitForBlockedBackends } from './support/lock-fixtures';
 import { AuthApp, createServiceArea, dataOf, startAuthApp } from './support/auth-fixtures';
 import { createCategory, createItem, createItemWithPicture, discoveryDishes, getMenu, itemAction, jpegBase64, publicShop, updateItem, uploadImage } from './support/menu-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
@@ -525,90 +524,90 @@ describe('kiểm duyệt món trước khi hiển thị', () => {
   const approveItem = (entry: Record<string, unknown>, key: string | null = randomUUID()): Promise<AdminResponse> =>
     adminPost(`/menu-moderation/items/${String(entry.item_id)}/approve`, { expected_version: Number(entry.version) }, key);
 
-  async function raceBehindPolicy(first: () => Promise<{ status: number }>, second: () => Promise<{ status: number }>): Promise<number[]> {
-    const held = await holdRowLock(owners.pool, 'SELECT 1 FROM app.shop_finance_policy WHERE singleton FOR UPDATE', []);
-    let released = false;
+  async function raceBehindShop(shopId: string, first: () => Promise<{ status: number }>, second: () => Promise<{ status: number }>): Promise<number[]> {
+    const held = await holdRowLock(owners.pool, 'SELECT 1 FROM app.shops WHERE shop_id = $1::uuid FOR UPDATE', [shopId]);
+    const running = Promise.all([first(), second()]);
     try {
-      const running = Promise.all([first(), second()]);
-      await eventually(
-        async () => (await count(owners.pool, `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)) >= 2,
-        'two commands waiting on locks',
-      );
-      await held.release();
-      released = true;
-      return (await running).map((response) => response.status).sort();
+      await waitForBlockedBackends(owners.pool, 2);
     } finally {
-      if (!released) {
-        await held.release();
-      }
+      await held.release();
     }
+    return (await running).map((response) => response.status);
   }
 
-  it('hai Admin duyệt hai món khác nhau của cùng quán tranh suất cuối: đúng một món được hiện', async () => {
+  it('hai Admin cùng duyệt hai món của một quán, cả hai món đều hiện dù vượt giới hạn cũ', async () => {
     await addTerm('WATCH', 'rượu');
     const who = await freshOwner();
     const a = await createFor(who, 'Ốc rượu một');
     const b = await createFor(who, 'Ốc rượu hai');
     const first = await catalogAdmin(true);
     const second = await catalogAdmin(true);
-    const limit = (await visibleCount(who.shopId)) + 1;
-    await limitTo(limit);
+    const before = await visibleCount(who.shopId);
+    await limitTo(before + 1);
     try {
-      const statuses = await raceBehindPolicy(() => approveAs(first, a, randomUUID()), () => approveAs(second, b, randomUUID()));
-      expect(statuses).toEqual([200, 409]);
-      expect(await visibleCount(who.shopId)).toBe(limit);
-      expect((await auditCount(String(a.item_id))) + (await auditCount(String(b.item_id)))).toBe(1);
+      const statuses = await raceBehindShop(who.shopId, () => approveAs(first, a, randomUUID()), () => approveAs(second, b, randomUUID()));
+      expect(statuses).toEqual([200, 200]);
+      expect(await visibleCount(who.shopId)).toBe(before + 2);
+      expect(await auditCount(String(a.item_id))).toBe(1);
+      expect(await auditCount(String(b.item_id))).toBe(1);
     } finally {
       await limitTo(20);
     }
   });
 
-  it('Admin duyệt đồng thời với quán bật món khác tranh suất cuối: không vượt hạn mức', async () => {
+  it('Admin duyệt đồng thời với quán bật món khác, cả hai món đều hiện', async () => {
     await addTerm('WATCH', 'rượu');
     const who = await freshOwner();
     const clean = await createFor(who, 'Ốc bật lại');
     const hidden = dataOf(await itemAction(owners, who.token, String(clean.item_id), 'hide', Number(clean.version))).item as Record<string, unknown>;
-    const pending = await createFor(who, 'Ốc rượu tranh suất');
-    const limit = (await visibleCount(who.shopId)) + 1;
-    await limitTo(limit);
+    const pending = await createFor(who, 'Ốc rượu chờ duyệt');
+    const before = await visibleCount(who.shopId);
+    await limitTo(before);
     try {
-      const statuses = await raceBehindPolicy(
+      const statuses = await raceBehindShop(
+        who.shopId,
         () => approveItem(pending),
         () => itemAction(owners, who.token, String(clean.item_id), 'show', Number(hidden.version)),
       );
-      expect(statuses).toEqual([200, 409]);
-      expect(await visibleCount(who.shopId)).toBe(limit);
+      expect(statuses).toEqual([200, 200]);
+      expect(await visibleCount(who.shopId)).toBe(before + 2);
+      expect(await publicNames(who.shopId)).toEqual(expect.arrayContaining([clean.name, pending.name]));
     } finally {
       await limitTo(20);
     }
   });
 
-  it('hết suất: duyệt món muốn hiện trả 409 và giữ nguyên bản chờ, không audit, không outbox; món muốn ẩn vẫn duyệt ẩn', async () => {
+  it('quán đã vượt giới hạn cũ vẫn được tự duyệt và duyệt thủ công theo lựa chọn hiện hoặc ẩn', async () => {
     await addTerm('WATCH', 'rượu');
     const who = await freshOwner();
-    const wanted = await createFor(who, 'Ốc rượu chờ suất');
+    const wanted = await createFor(who, 'Ốc rượu chờ hiện');
     const unwantedCreated = await createFor(who, 'Ốc rượu để ẩn');
     const unwanted = dataOf(await itemAction(owners, who.token, String(unwantedCreated.item_id), 'hide', Number(unwantedCreated.version))).item as Record<string, unknown>;
     const itemId = String(wanted.item_id);
     const limit = await visibleCount(who.shopId);
     await limitTo(limit);
     try {
-      const before = await itemRow(itemId);
+      expect(await createFor(who, 'Ốc xào')).toMatchObject({ status: 'VISIBLE', moderation_state: 'APPROVED' });
+      expect(await visibleCount(who.shopId)).toBeGreaterThan(limit);
+      const edit = await createFor(who, 'Ốc rượu cần sửa');
+      const edited = await updateItem(owners, who.token, String(edit.item_id), { ...dish('Ốc xào tỏi'), expected_version: edit.version });
+      expect(dataOf(edited).item).toMatchObject({ status: 'VISIBLE', moderation_state: 'APPROVED' });
+
       const events = await eventCount(itemId);
-      const full = await approveItem(wanted);
-      expect(full.status).toBe(409);
-      expect(adminErrorCode(full)).toBe('MENU_VISIBLE_LIMIT_REACHED');
-      expect(await itemRow(itemId)).toEqual(before);
-      expect((await revisions(itemId)).map((row) => row.review_state)).toEqual(['PENDING_REVIEW']);
-      expect(await auditCount(itemId)).toBe(0);
-      expect(await eventCount(itemId)).toBe(events);
+      const approved = await approveItem(wanted);
+      expect(approved.status).toBe(200);
+      expect(adminData(approved)).toMatchObject({ status: 'VISIBLE', moderation_state: 'APPROVED', changed: true });
+      expect(await itemRow(itemId)).toMatchObject({ status: 'VISIBLE', content_approved: true });
+      expect((await revisions(itemId)).map((row) => row.review_state)).toEqual(['APPROVED']);
+      expect(await auditCount(itemId)).toBe(1);
+      expect(await eventCount(itemId)).toBe(events + 1);
 
       const hidden = await approveItem(unwanted);
       expect(hidden.status).toBe(200);
       expect(adminData(hidden)).toMatchObject({ status: 'HIDDEN', moderation_state: 'APPROVED' });
-
-      await limitTo(limit + 1);
-      expect(adminData(await approveItem(wanted))).toMatchObject({ status: 'VISIBLE', changed: true });
+      const names = await publicNames(who.shopId);
+      expect(names).toEqual(expect.arrayContaining([wanted.name, 'Ốc xào tỏi']));
+      expect(names).not.toContain(unwanted.name);
     } finally {
       await limitTo(20);
     }

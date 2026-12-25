@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { MENU_MODERATION_ENABLED } from '../../admin/system-settings/system-settings-constants';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
-import { AppError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { ItemInsertState, ItemPatch, MenuItemRow, MenuRepository } from './menu-repository';
 import { evaluateSubmission, ModerationVerdict } from './menu-moderation-policy';
 import { MenuModerationRepository, NewRevision, RevisionRow } from './menu-moderation-repository';
@@ -55,28 +53,18 @@ export class MenuModerationFlow {
     private readonly settings: SystemSettingsReader,
     private readonly menu: MenuRepository,
     private readonly moderation: MenuModerationRepository,
-    private readonly entitlements: ShopEntitlements,
   ) {}
 
   enabled(context: TransactionContext): Promise<boolean> {
     return this.settings.isEnabledIn(context, MENU_MODERATION_ENABLED);
   }
 
-  async hasVisibleRoom(context: TransactionContext, shopId: string): Promise<boolean> {
-    const policy = await this.entitlements.policy(context, true);
-    return (await this.entitlements.expanded(context, shopId)) || (await this.menu.countVisibleItems(context, shopId)) < policy.visible_limit;
-  }
-
-  async create(context: TransactionContext, shopId: string, fields: MenuItemFields, enabled: boolean, requireRoom: () => Promise<void>): Promise<FlowResult> {
+  async create(context: TransactionContext, shopId: string, fields: MenuItemFields, enabled: boolean): Promise<FlowResult> {
     const itemId = randomUUID();
     if (!enabled) {
-      await requireRoom();
       return { item: await this.menu.insertItem(context, itemId, shopId, fields) };
     }
     const verdict = await this.#judge(context, shopId, fields.name, fields.description ?? null);
-    if (verdict.outcome === 'AUTO_APPROVE') {
-      await requireRoom();
-    }
     const item = await this.menu.insertItem(context, itemId, shopId, fields, insertStateOf(verdict));
     const notice = await this.#record(context, item, { name: fields.name, description: fields.description ?? null, imageId: fields.imageId, priceVnd: fields.priceVnd, categoryId: fields.categoryId }, verdict, true);
     return notice === undefined ? { item } : { item, notice };
@@ -108,7 +96,7 @@ export class MenuModerationFlow {
     const intended = current.contentApproved ? current.status === 'VISIBLE' : (pending?.intendedVisible ?? true);
     const contentPatch: ItemPatch = { ...priceAndCategory, name: content.name, description, imageId: content.imageId };
     let patch: ItemPatch = { ...(current.contentApproved && verdict.outcome !== 'AUTO_APPROVE' ? {} : contentPatch), ...judgedPatch(verdict) };
-    if (verdict.outcome === 'AUTO_APPROVE' && !current.contentApproved && intended && (await this.hasVisibleRoom(context, shopId))) {
+    if (verdict.outcome === 'AUTO_APPROVE' && !current.contentApproved && intended) {
       patch = { ...patch, status: 'VISIBLE' };
     }
     const item = await this.menu.patchItem(context, current, patch);
@@ -116,16 +104,12 @@ export class MenuModerationFlow {
     return notice === undefined ? { item } : { item, notice };
   }
 
-  async show(context: TransactionContext, shopId: string, current: MenuItemRow, enabled: boolean, requireRoom: () => Promise<void>): Promise<FlowResult> {
+  async show(context: TransactionContext, shopId: string, current: MenuItemRow, enabled: boolean): Promise<FlowResult> {
     if (current.contentApproved) {
-      if (current.status !== 'VISIBLE') {
-        await requireRoom();
-      }
       await this.moderation.setPendingIntent(context, current.itemId, true);
       return { item: await this.menu.setItemStatus(context, current, 'VISIBLE') };
     }
     if (!enabled) {
-      await requireRoom();
       await this.moderation.supersedePending(context, current.itemId);
       return { item: await this.menu.patchItem(context, current, { status: 'VISIBLE', moderationState: 'APPROVED', moderationReason: null, contentApproved: true }) };
     }
@@ -135,9 +119,6 @@ export class MenuModerationFlow {
     }
     const description = current.description ?? null;
     const verdict = await this.#judge(context, shopId, current.name, description);
-    if (verdict.outcome === 'AUTO_APPROVE') {
-      await requireRoom();
-    }
     const patch: ItemPatch = verdict.outcome === 'AUTO_APPROVE' ? { ...judgedPatch(verdict), status: 'VISIBLE' } : judgedPatch(verdict);
     const item = await this.menu.patchItem(context, current, patch);
     const notice = await this.#record(context, item, { name: current.name, description, imageId: current.imageId, priceVnd: current.priceVnd, categoryId: current.categoryId }, verdict, true);
@@ -150,10 +131,6 @@ export class MenuModerationFlow {
   }
 
   async approve(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string): Promise<MenuItemRow> {
-    const visible = !item.contentApproved && revision.intendedVisible;
-    if (visible && !(await this.hasVisibleRoom(context, item.shopId))) {
-      throw new AppError('MENU_VISIBLE_LIMIT_REACHED');
-    }
     await this.moderation.decide(context, revision.revisionId, { state: 'APPROVED', reviewerId: adminId, rejectReason: null });
     if (item.contentApproved) {
       const category = revision.categoryId === null ? undefined : await this.menu.lockCategoryShared(context, revision.categoryId);
@@ -168,7 +145,7 @@ export class MenuModerationFlow {
         moderationReason: null,
       });
     }
-    return this.menu.patchItem(context, item, { moderationState: 'APPROVED', moderationReason: null, contentApproved: true, ...(visible ? { status: 'VISIBLE' as const } : {}) });
+    return this.menu.patchItem(context, item, { moderationState: 'APPROVED', moderationReason: null, contentApproved: true, ...(revision.intendedVisible ? { status: 'VISIBLE' as const } : {}) });
   }
 
   async reject(context: TransactionContext, item: MenuItemRow, revision: RevisionRow, adminId: string, reason: string): Promise<MenuItemRow> {

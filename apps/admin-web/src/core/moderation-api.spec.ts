@@ -53,11 +53,11 @@ describe('admin web menu moderation', () => {
     ]);
   });
 
-  it('tells apart a conflict, a full shop, a missing right, a duplicate term and a lost answer', async () => {
-    const { source } = scripted(failure(409, 'VERSION_CONFLICT'), failure(409, 'MENU_VISIBLE_LIMIT_REACHED'), failure(403, 'ADMIN_FORBIDDEN'), reply(200, { data: { created: false } }));
+  it('tells apart a conflict, a stale review, a missing right, a duplicate term and a lost answer', async () => {
+    const { source } = scripted(failure(409, 'VERSION_CONFLICT'), failure(409, 'MENU_REVIEW_NOT_PENDING'), failure(403, 'ADMIN_FORBIDDEN'), reply(200, { data: { created: false } }));
     const approve = { name: 'approve', itemId: ID, version: 4, key: 'k' } as const;
     expect(await source.command(approve)).toEqual({ kind: 'conflict' });
-    expect(await source.command(approve)).toEqual({ kind: 'refused', code: 'MENU_VISIBLE_LIMIT_REACHED' });
+    expect(await source.command(approve)).toEqual({ kind: 'refused', code: 'MENU_REVIEW_NOT_PENDING' });
     expect(await source.command(approve)).toEqual({ kind: 'forbidden' });
     expect(await source.command({ name: 'add-term', kind: 'WATCH', term: 'x', key: 'k' })).toEqual({ kind: 'duplicate' });
     expect(await source.command(approve)).toEqual({ kind: 'unknown' });

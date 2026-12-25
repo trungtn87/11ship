@@ -66,7 +66,6 @@ export const NOT_WIRED_MODERATION: ModerationSource = {
 };
 
 export const MODERATION_REFUSAL: Record<string, string> = {
-  MENU_VISIBLE_LIMIT_REACHED: 'Quán đã đủ số món hiển thị nên chưa duyệt được. Chủ quán cần ẩn bớt món hoặc được mở rộng thực đơn.',
   MENU_TERM_NOT_FOUND: 'Từ khóa này không còn trong danh sách.',
   ADMIN_INPUT_INVALID: 'Thông tin không hợp lệ.',
 };

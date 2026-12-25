@@ -1,4 +1,3 @@
-import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { FeedbackReadModule } from '../../orders-delivery/feedback/feedback-read.module';
 import { DynamicModule, Module } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -28,7 +27,7 @@ export class MenuModule {
       module: MenuModule,
       imports: [auth, OpsCoreModule, FeedbackReadModule, ShopModule, ShopSetupCoreModule, MenuReadinessModule, OrdersCoreModule, TransactionModule, IdempotencyModule, AuditModule, OutboxModule],
       controllers: [MenuOwnerController, MenuPublicController, DiscoveryController],
-      providers: [ShopEntitlements, MenuService, MenuRepository, MenuModerationRepository, MenuModerationFlow, MenuReviewNotifier, DiscoveryService, SystemSettingsRepository, SystemSettingsReader, MenuImageJanitor, MenuImageJanitorRuntime],
+      providers: [MenuService, MenuRepository, MenuModerationRepository, MenuModerationFlow, MenuReviewNotifier, DiscoveryService, SystemSettingsRepository, SystemSettingsReader, MenuImageJanitor, MenuImageJanitorRuntime],
       exports: [MenuRepository, MenuImageJanitor],
     };
   }
