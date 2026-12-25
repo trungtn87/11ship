@@ -31,7 +31,7 @@
     "build:ship-web": "node scripts/client-web-build.mjs ship-web",
     "build:ship-web:design": "node scripts/client-web-build.mjs ship-web --design",
     "ui:preview": "node scripts/ui-preview.mjs --open",
-    "zalo-food:test": "node --test \"tests/zalo-food/*.test.mjs\"",
+    "zalo-food:test": "node --import ./tests/zalo-food/ts-hook.mjs --test \"tests/zalo-food/*.test.mjs\"",
     "client-shell:test": "node --test \"tests/client-shell/*.test.mjs\"",
     "admin-web:cert": "node scripts/admin-web-cert.mjs",
     "admin-web:dev": "node scripts/admin-web-dev.mjs",
