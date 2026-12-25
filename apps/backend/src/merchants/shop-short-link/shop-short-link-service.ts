@@ -4,8 +4,8 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ShopRepository } from '../shop/shop-repository';
-import { SHOP_MANAGEMENT_RESOURCE_TYPE } from './shop-management-constants';
-import { ShopShortLinkRepository } from './shop-short-link-repository';
+import { SHOP_MANAGEMENT_RESOURCE_TYPE } from '../shop-management/shop-management-constants';
+import { ShopShortLinkRepository } from '../shop/shop-short-link-repository';
 import { SLUG_PATTERN, slugCandidates } from './shop-short-link-slug';
 
 export type ShortLinkResolution = { readonly kind: 'redirect'; readonly shopId: string } | { readonly kind: 'missing' };
