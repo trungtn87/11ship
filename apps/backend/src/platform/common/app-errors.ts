@@ -51,6 +51,7 @@ export const APP_ERROR_DEFINITIONS = {
   INVALID_CREDENTIALS: { status: 401, message: 'The phone number or password is not correct' },
   ACCOUNT_DISABLED: { status: 403, message: 'This account is disabled' },
   ROLE_NOT_AVAILABLE: { status: 403, message: 'The requested role is not available' },
+  ZALO_SESSION_FORBIDDEN: { status: 403, message: 'This Zalo session cannot use this operation' },
   SESSION_INVALID: { status: 401, message: 'The session is not valid' },
   SESSION_REVOKED: { status: 401, message: 'The session was revoked' },
   SESSION_EXPIRED: { status: 401, message: 'The session has expired' },

@@ -49,7 +49,7 @@ export type SharedLockedSession = LockedSession;
 export class SessionRepository {
   async create(
     context: TransactionContext,
-    input: { userId: string; device: DeviceInfo; ttlSeconds: number; activeRole?: string; authMethod?: 'PASSWORD' },
+    input: { userId: string; device: DeviceInfo; ttlSeconds: number; activeRole?: string; authMethod?: 'PASSWORD' | 'ZALO_MINIAPP' },
   ): Promise<CreatedSession> {
     const sessionId = randomUUID();
     const { token, digest } = generateToken();
@@ -263,7 +263,7 @@ export class SessionRepository {
   async revokePasswordSessionsForUser(context: TransactionContext, userId: string, app: string): Promise<void> {
     await context.query(
       `UPDATE app.sessions SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
-        WHERE user_id = $1::uuid AND app = $2 AND auth_method = 'PASSWORD' AND revoked_at IS NULL`, [userId, app],
+        WHERE user_id = $1::uuid AND app = $2 AND auth_method IN ('PASSWORD', 'ZALO_MINIAPP') AND revoked_at IS NULL`, [userId, app],
     );
   }
 

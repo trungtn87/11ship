@@ -243,6 +243,9 @@ export class ClientSessionService {
       if (found === undefined) {
         throw new AppError('SESSION_INVALID');
       }
+      if (found.platform === 'ZALO') {
+        throw new AppError('ZALO_SESSION_FORBIDDEN');
+      }
       if (!this.originPolicy.allows({ accountOrigin: found.accountOrigin, phoneNormalized: found.phoneNormalized })) {
         throw new AppError('SESSION_INVALID');
       }

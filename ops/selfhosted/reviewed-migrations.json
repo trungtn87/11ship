@@ -228,6 +228,10 @@
     "1800748800000_zalo-ordering-setting-key": {
       "sha256": "56d6ccae17c389202ac7b2ce83b63d0bded03e056ec2928cea8faff91248d3ac",
       "review": "2026-12-24, switch for ordering through the Zalo Mini App (database and security area, pending Codex review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept zalo_ordering_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any zalo_ordering_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800835200000_zalo-session-kind": {
+      "sha256": "06a6d0253ca8d9463d12fb7de963cb86d00f78663ab6da55ac6103c260e92ab1",
+      "review": "2026-12-24, session kind for the Zalo Mini App (database and security area, pending Codex review). Up widens sessions_auth_method_ck to also accept ZALO_MINIAPP and adds sessions_zalo_miniapp_ck, which ties auth_method ZALO_MINIAPP one to one with platform ZALO, app FOOD and a CUSTOMER or empty active role. No table, column, row or grant changes; no code mints such a session in this migration alone. The previous backend keeps working after Up: it never writes or reads the new value. Apply the schema before starting the new backend. Down revokes every ZALO_MINIAPP session, drops the new constraint and restores the old method rule as NOT VALID so revoked rows may remain. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
