@@ -16,6 +16,7 @@ import { PRIVACY_PAGE_PATH } from './platform/legal/privacy-page';
 import { AllExceptionsFilter } from './platform/http/all-exceptions.filter';
 import { createRequestContextMiddleware } from './platform/http/request-context.middleware';
 import { CLIENT_WEB_CORS_PREFIXES, clientWebCorsMiddleware } from './platform/http/client-web-cors';
+import { onlyZaloOrderRoutes, ZALO_CORS_PREFIXES, ZALO_ORDER_CORS_PREFIX, zaloAllowedOrigins } from './platform/http/zalo-cors';
 import { APP_CONFIG, AppConfig } from './platform/config/app-config';
 import { ClientWebConfig } from './platform/config/client-web-config';
 import { JsonLogger } from './platform/logging/json-logger';
@@ -37,6 +38,13 @@ export function configureApp(app: INestApplication): void {
       app.use(`/${GLOBAL_PREFIX}/${prefix}`, clientWebCorsMiddleware(clientWeb));
     }
   }
+  const zaloOrigins = zaloAllowedOrigins(process.env);
+  if (zaloOrigins !== undefined) {
+    for (const prefix of ZALO_CORS_PREFIXES) {
+      app.use(`/${GLOBAL_PREFIX}/${prefix}`, clientWebCorsMiddleware({ allowedOrigins: zaloOrigins }));
+    }
+    app.use(`/${GLOBAL_PREFIX}/${ZALO_ORDER_CORS_PREFIX}`, onlyZaloOrderRoutes(clientWebCorsMiddleware({ allowedOrigins: zaloOrigins })));
+  }
   app.use(`/${GLOBAL_PREFIX}/${ACTIVATION_ROUTE_PREFIX}`, activationTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/${ADMIN_AUTH_ROUTE_PREFIX}`, adminTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/${ADMIN_ROUTE_PREFIX}`, adminTransportMiddleware);
@@ -48,6 +56,7 @@ export function configureApp(app: INestApplication): void {
   app.use(`/${GLOBAL_PREFIX}/ops`, clientAuthTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/app-updates`, clientAuthTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/shop/me`, clientAuthTransportMiddleware);
+  app.use(`/${GLOBAL_PREFIX}/zalo`, clientAuthTransportMiddleware);
   for (const prefix of CLIENT_PROFILE_ROUTE_PREFIXES) {
     app.use(`/${GLOBAL_PREFIX}/${prefix}`, clientAuthTransportMiddleware);
   }

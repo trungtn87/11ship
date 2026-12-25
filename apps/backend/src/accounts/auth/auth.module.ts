@@ -1,6 +1,8 @@
 import { ClientLoginLimiter } from '../client-auth/client-login-limiter';
 import { ZaloAuthController } from '../zalo-auth/zalo-auth.controller';
 import { ZaloAuthService } from '../zalo-auth/zalo-auth-service';
+import { ZaloSessionController } from '../zalo-auth/zalo-session.controller';
+import { ZaloSessionService } from '../zalo-auth/zalo-session-service';
 import { zaloIdentityPortProvider } from '../zalo-auth/zalo-identity-provider';
 import { ZaloIdentityRepository } from '../zalo-auth/zalo-identity-repository';
 import { WalletModule } from '../../finance/wallet/wallet.module';
@@ -79,7 +81,7 @@ export class AuthModule {
         WalletModule,
         ...(isSmsGatewayBinding(options.otpProvider) ? [SmsGatewayModule] : []),
       ],
-      controllers: [AuthController, ClientAuthController, ClientDeviceController, ZaloAuthController],
+      controllers: [AuthController, ClientAuthController, ClientDeviceController, ZaloAuthController, ZaloSessionController],
       providers: [
         authConfigProvider,
         isSmsGatewayBinding(options.otpProvider)
@@ -121,6 +123,7 @@ export class AuthModule {
         ClientLoginService,
         ClientLoginLimiter,
         ZaloAuthService,
+        ZaloSessionService,
         ZaloIdentityRepository,
         zaloIdentityPortProvider,
         ClientSessionAuthority,
