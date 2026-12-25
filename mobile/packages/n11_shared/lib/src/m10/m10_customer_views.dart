@@ -27,6 +27,7 @@ import '../m07/m07_widgets.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
 import '../widgets/form_feedback.dart';
+import '../guide/guide_controller.dart';
 import 'm10_cart.dart';
 import 'm10_common.dart';
 import 'customer_order_progress.dart';
@@ -115,12 +116,15 @@ class DishStepper extends StatelessWidget {
           return SizedBox(
             width: kTapMin,
             height: kTapMin,
-            child: IconButton(
-              key: Key('dish-add-$itemId'),
-              tooltip: 'Thêm $name vào giỏ',
-              onPressed: () => unawaited(_add(context)),
-              style: IconButton.styleFrom(backgroundColor: N11Colors.yellow),
-              icon: const Icon(Icons.add, color: N11Colors.black),
+            child: GuideAnchor(
+              id: 'dish-add',
+              child: IconButton(
+                key: Key('dish-add-$itemId'),
+                tooltip: 'Thêm $name vào giỏ',
+                onPressed: () => unawaited(_add(context)),
+                style: IconButton.styleFrom(backgroundColor: N11Colors.yellow),
+                icon: const Icon(Icons.add, color: N11Colors.black),
+              ),
             ),
           );
         }
@@ -428,16 +432,19 @@ class CartBar extends StatelessWidget {
           elevation: 6,
           borderRadius: BorderRadius.circular(kRadiusControl),
           color: Colors.transparent,
-          child: N11Button(
-            key: const Key('cart-bar'),
-            label:
-                '${cart.count} món • ${m10Money(cart.itemsVnd)} — Xem giỏ hàng',
-            icon: Icons.shopping_basket_outlined,
-            onPressed: () => Navigator.of(context).push(n11Route(CartScreen(
-                runtime: runtime,
-                addresses: addresses ?? runtime.addresses,
-                session: session ?? runtime.session,
-                isPreviewMode: isPreviewMode))),
+          child: GuideAnchor(
+            id: 'cart-bar',
+            child: N11Button(
+              key: const Key('cart-bar'),
+              label:
+                  '${cart.count} món • ${m10Money(cart.itemsVnd)} — Xem giỏ hàng',
+              icon: Icons.shopping_basket_outlined,
+              onPressed: () => Navigator.of(context).push(n11Route(CartScreen(
+                  runtime: runtime,
+                  addresses: addresses ?? runtime.addresses,
+                  session: session ?? runtime.session,
+                  isPreviewMode: isPreviewMode))),
+            ),
           ),
         );
       },
@@ -722,7 +729,13 @@ class _CartScreenState extends State<CartScreen> {
           bottom: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              N11Button(
+              GuideAnchor(
+                id: 'cart-continue',
+                enabled: !(widget.isPreviewMode ||
+                    _ownShop != false ||
+                    cart.hasUnavailable ||
+                    cart.availabilityStale),
+                child: N11Button(
                 key: const Key('cart-continue'),
                 label: cart.feeEstimateVnd == null
                     ? 'Tiếp tục'
@@ -742,6 +755,7 @@ class _CartScreenState extends State<CartScreen> {
                             ),
                           ),
                         ),
+              ),
               ),
               const SizedBox(height: N11Space.gap2),
               N11Link(
@@ -1733,7 +1747,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             title: 'Chưa gửi được đơn',
             text: confirmed.blockers.map(_blockerText).join('\n'),
           ),
-        Container(
+        GuideAnchor(
+          id: 'checkout-address',
+          child: Container(
           decoration: _compactCardBox(
             borderColor:
                 missingRecipient ? N11Colors.homeLocateBorder : N11Colors.line,
@@ -1807,6 +1823,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
           ),
+        ),
         ),
         Container(
           decoration: _compactCardBox(),
@@ -1921,7 +1938,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
           ),
-        N11Card(
+        GuideAnchor(
+          id: 'checkout-summary',
+          child: N11Card(
           key: const Key('checkout-summary'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2015,6 +2034,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
           ),
         ),
+        ),
         if (_attempt == _Attempt.unknown)
           N11Banner(
             key: const Key('checkout-unknown'),
@@ -2052,14 +2072,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             text: m10FailureText(_failure!),
           ),
       ],
-      bottom: N11Button(
-        key: const Key('checkout-send'),
-        validate: true,
-        label: expectedTotal == null
-            ? 'Gửi đơn'
-            : 'Gửi đơn · ${m10Money(expectedTotal)}',
-        loading: _attempt == _Attempt.sending,
-        onPressed: ready ? () => unawaited(_send()) : null,
+      bottom: GuideAnchor(
+        id: 'checkout-send',
+        enabled: ready && _attempt != _Attempt.sending,
+        child: N11Button(
+          key: const Key('checkout-send'),
+          validate: true,
+          label: expectedTotal == null
+              ? 'Gửi đơn'
+              : 'Gửi đơn · ${m10Money(expectedTotal)}',
+          loading: _attempt == _Attempt.sending,
+          onPressed: ready ? () => unawaited(_send()) : null,
+        ),
       ),
     );
   }
@@ -3020,12 +3044,15 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
         widget.runtime.customer.isSample,
         <Widget>[
           if (widget.justSent)
-            const N11Banner(
-              key: Key('order-sent'),
-              kind: BannerKind.success,
-              title: 'Đã gửi đơn',
-              text:
-                  'Đơn đang chờ quán xác nhận. Bạn hủy được cho đến khi quán xác nhận.',
+            const GuideAnchor(
+              id: 'order-sent',
+              child: N11Banner(
+                key: Key('order-sent'),
+                kind: BannerKind.success,
+                title: 'Đã gửi đơn',
+                text:
+                    'Đơn đang chờ quán xác nhận. Bạn hủy được cho đến khi quán xác nhận.',
+              ),
             ),
           actionBanner(),
           m07Fetched<OrderView>(
