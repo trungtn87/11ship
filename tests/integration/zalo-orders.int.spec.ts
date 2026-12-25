@@ -118,6 +118,17 @@ describe('Zalo Mini App orders', () => {
     expect((dataOf(appOrder) as Json).source).toBe('APP');
   });
 
+  it('a Zalo order leaves the cart of the linked app account alone; an app order still clears it', async () => {
+    const cartLines = JSON.stringify([{ item_id: pho.itemId, quantity: 1, note: null, name: 'Phở bò' }]);
+    const cartSql = `INSERT INTO app.customer_carts (user_id, shop_id, lines, note, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, $3::jsonb, NULL, 1, now(), now()) ON CONFLICT (user_id) DO NOTHING`;
+    await app.pool.query(cartSql, [zaloUserId, shop.shopId, cartLines]);
+    expect((await place(zaloToken)).status).toBe(201);
+    expect(await countRows(app.pool, 'SELECT 1 FROM app.customer_carts WHERE user_id = $1::uuid', [zaloUserId])).toBe(1);
+    await app.pool.query(cartSql, [appCustomer.userId, shop.shopId, cartLines]);
+    expect((await place(appCustomer.token)).status).toBe(201);
+    expect(await countRows(app.pool, 'SELECT 1 FROM app.customer_carts WHERE user_id = $1::uuid', [appCustomer.userId])).toBe(0);
+  });
+
   it('the client cannot choose the source: a body field is ignored or refused, never stored', async () => {
     const response = await place(appCustomer.token, { source: 'ZALO' });
     if (response.status === 201) {
