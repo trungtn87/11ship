@@ -55,9 +55,9 @@ Không quay shipper vừa chạy xe vừa bấm điện thoại hay không độ
 - Ảnh màn hình theo thứ tự việc người dùng làm, dùng màn hình thật.
 - Phần "Có gì mới" chỉ ghi thứ có trong đúng bản đó.
 
-## Lịch đăng tuần
+## Lịch đăng
 
-Mặc định 3-4 bài/tuần, đều đặn hơn là nhiều. Xoay các chủ đề: quán và món thật, cách dùng app, chuyện người làm nghề, hỏi đáp, lời mời quán/shipper.
+Chỉ lập lịch khi chủ dự án yêu cầu. Chủ dự án đăng tay, thỉnh thoảng một bài, nên mặc định soạn từng bài lẻ dùng được lâu, không phụ thuộc bài trước hay bài sau. Khi cần lịch, xoay các chủ đề: quán và món thật, cách dùng app, chuyện người làm nghề, hỏi đáp, lời mời quán/shipper.
 
 | Ngày giờ | Kênh | Nhóm | Mục tiêu | Nội dung nháp | Ảnh/video cần | Trạng thái |
 |---|---|---|---|---|---|---|

@@ -89,6 +89,10 @@ Nguồn: ... (tên tệp Drive hoặc file tham chiếu)
 
 Phần để sao chép không lẫn ghi chú nội bộ, nhãn đối tượng hay nguồn.
 
+## Nhịp đăng
+
+Chủ dự án tự đăng tay, lâu lâu một bài. Mặc định soạn một bài hoàn chỉnh, sao chép là đăng được. Không tự đề xuất lịch dày hay công cụ đăng tự động. Khi được hỏi "đăng gì bây giờ", gợi ý 3 chủ đề kèm một dòng lý do, chờ chọn rồi mới soạn.
+
 ## Ưu tiên theo giai đoạn
 
 App cần có quán và shipper trước thì khách mới đặt được đơn. Trước khi lập kế hoạch kéo khách, hỏi chủ dự án: khu vực nào, bao nhiêu quán đang mở, bao nhiêu shipper hoạt động. Chưa đủ thì dồn nội dung cho chủ quán và shipper trước.
