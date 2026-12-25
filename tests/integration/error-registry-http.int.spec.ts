@@ -96,6 +96,11 @@ describe('C22-A0 — typed errors over real HTTP', () => {
     expect(codes).toContain('TRANSACTION_OUTCOME_UNKNOWN');
   });
 
+  it('keeps the legacy menu visibility error registered separately from the item and image cap', () => {
+    expect(APP_ERROR_DEFINITIONS.MENU_VISIBLE_LIMIT_REACHED.status).toBe(409);
+    expect(APP_ERROR_DEFINITIONS.MENU_LIMIT_REACHED.status).toBe(409);
+  });
+
   it('issues a new request_id for every request', async () => {
     const before = requestIds.size;
     await get('app-error/IDEMPOTENCY_BUSY');
