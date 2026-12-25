@@ -8,6 +8,7 @@ import '../account/session_controller.dart';
 import '../addresses/address_location_picker.dart';
 import '../flows/shop_views.dart' show ShopFormScreen;
 import '../features.dart';
+import '../guide/guide_controller.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
 import '../m11/m11_rating_views.dart';
@@ -146,6 +147,7 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
     final DateTime? at = ops.lastUpdated;
     final ShopSetup? progress = setup.setup;
     final bool incomplete = o.isIncomplete;
+    final bool guided = !ops.readOnly && !incomplete && !(progress?.isLocked ?? false);
     final String hoursSub = !o.hasHours
         ? 'Chưa cài'
         : isUniform(o.hours)
@@ -205,7 +207,10 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
       if (progress != null && !progress.isActivated) ShopSetupChecklist(setup: progress, stale: setup.stale, onRetry: setup.refresh, onStep: _openSetupStep),
       if (progress == null && setup.loadState == SetupLoad.failed)
         N11Banner(key: const Key('setup-failed'), kind: BannerKind.warn, title: 'Chưa đọc được các bước thiết lập', text: 'Kiểm tra kết nối rồi thử lại.', trailing: N11Button(key: const Key('setup-reload'), label: 'Thử lại', compact: true, onPressed: setup.load)),
-      Container(
+      GuideAnchor(
+        id: 'status-card',
+        enabled: guided,
+        child: Container(
         key: const Key('status-card'),
         padding: const EdgeInsets.all(N11Space.gap4),
         decoration: BoxDecoration(color: tone.$1, border: Border.all(color: tone.$2), borderRadius: BorderRadius.circular(kRadiusCard)),
@@ -223,11 +228,11 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
             if (cta != null) Padding(padding: const EdgeInsets.only(top: N11Space.gap3), child: N11Button(key: const Key('status-cta'), label: cta, kind: ButtonKind.secondary, compact: true, onPressed: ctaAction)),
           ],
         ),
-      ),
+      )),
       N11List(title: 'Quản lý', children: <Widget>[
         N11ListItem(key: const Key('manage-profile'), icon: Icons.storefront_outlined, title: 'Hồ sơ quán', sub: 'Tên, liên hệ, địa chỉ, vị trí', onTap: incomplete ? (widget.flows.onboarding == null ? null : () => _open(ShopFormScreen(controller: widget.flows.onboarding!))) : () => _open(ShopProfileScreen(flows: widget.flows))),
-        N11ListItem(key: const Key('manage-hours'), icon: Icons.schedule, title: 'Giờ hoạt động', sub: hoursSub, onTap: incomplete ? null : () => _open(HoursScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null),
-        N11ListItem(key: const Key('manage-menu'), icon: Icons.restaurant_menu, title: 'Thực đơn', sub: 'Món, ảnh, nhóm, hiện/ẩn', onTap: incomplete ? null : () => _open(MenuListScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null),
+        GuideAnchor(id: 'manage-hours', enabled: guided, child: N11ListItem(key: const Key('manage-hours'), icon: Icons.schedule, title: 'Giờ hoạt động', sub: hoursSub, onTap: incomplete ? null : () => _open(HoursScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null)),
+        GuideAnchor(id: 'manage-menu', enabled: guided, child: N11ListItem(key: const Key('manage-menu'), icon: Icons.restaurant_menu, title: 'Thực đơn', sub: 'Món, ảnh, nhóm, hiện/ẩn', onTap: incomplete ? null : () => _open(MenuListScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null)),
         N11ListItem(key: const Key('manage-preview'), icon: Icons.visibility_outlined, title: 'Xem trước thực đơn', sub: 'Như khách sẽ thấy', onTap: incomplete ? null : () => _open(PreviewScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null),
         if (ops.session.status == SessionStatus.signedIn)
           N11ListItem(

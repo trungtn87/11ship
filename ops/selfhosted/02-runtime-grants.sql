@@ -30,6 +30,8 @@ GRANT SELECT, INSERT ON app.admin_profiles TO ship11_app;
 GRANT SELECT, INSERT ON app.admin_app_permissions TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.customer_profiles TO ship11_app;
 GRANT SELECT, INSERT ON app.user_consents TO ship11_app;
+GRANT SELECT, INSERT, DELETE ON app.zalo_identities TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_short_links TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.client_device_keys TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.client_device_challenges TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.client_device_registration_grants TO ship11_app;
