@@ -18,7 +18,7 @@ export function zaloAllowedOrigins(env: Readonly<Record<string, string | undefin
     return undefined;
   }
   const origins = parseAllowedOrigins(raw);
-  if (origins === undefined) {
+  if (origins === undefined || !origins.every((origin) => origin.startsWith('https://'))) {
     throw new StartupConfigError([ZALO_MINIAPP_ALLOWED_ORIGINS_ENV]);
   }
   return origins;

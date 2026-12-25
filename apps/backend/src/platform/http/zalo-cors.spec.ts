@@ -13,6 +13,8 @@ describe('zaloAllowedOrigins', () => {
     expect(zaloAllowedOrigins({ [ZALO_MINIAPP_ALLOWED_ORIGINS_ENV]: 'https://h5.example.vn, https://h5.example.vn' })).toEqual(['https://h5.example.vn']);
     expect(() => zaloAllowedOrigins({ [ZALO_MINIAPP_ALLOWED_ORIGINS_ENV]: 'http://h5.example.vn' })).toThrow(StartupConfigError);
     expect(() => zaloAllowedOrigins({ [ZALO_MINIAPP_ALLOWED_ORIGINS_ENV]: '*' })).toThrow(StartupConfigError);
+    expect(() => zaloAllowedOrigins({ [ZALO_MINIAPP_ALLOWED_ORIGINS_ENV]: 'http://localhost:3000' })).toThrow(StartupConfigError);
+    expect(() => zaloAllowedOrigins({ [ZALO_MINIAPP_ALLOWED_ORIGINS_ENV]: 'https://h5.example.vn,http://127.0.0.1:8080' })).toThrow(StartupConfigError);
   });
 });
 

@@ -55,6 +55,7 @@ export function configureApp(app: INestApplication): void {
   app.use(`/${GLOBAL_PREFIX}/ops`, clientAuthTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/app-updates`, clientAuthTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/shop/me`, clientAuthTransportMiddleware);
+  app.use(`/${GLOBAL_PREFIX}/zalo`, clientAuthTransportMiddleware);
   for (const prefix of CLIENT_PROFILE_ROUTE_PREFIXES) {
     app.use(`/${GLOBAL_PREFIX}/${prefix}`, clientAuthTransportMiddleware);
   }
