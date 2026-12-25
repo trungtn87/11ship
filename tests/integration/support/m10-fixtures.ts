@@ -170,7 +170,7 @@ export async function ageDelivery(app: AuthApp, deliveryId: string, minutes: num
 export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly string[]; customerIds: readonly string[]; drivers: readonly string[]; userIds: readonly string[]; policyAdded?: boolean }): Promise<void> {
   const client = await app.pool.connect();
   const tables = [
-    'address_change_requests', 'order_events', 'order_items', 'orders', 'customer_carts', 'wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries',
+    'address_change_requests', 'order_events', 'order_items', 'orders', 'customer_carts', 'wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'delivery_tracking_links', 'deliveries',
     'wallet_adjustments', 'driver_wallets', 'shipping_fee_agreement_events', 'shipping_fee_agreements', 'shipping_fee_policy_versions', 'notifications', 'notification_pushes', 'notification_consumed_events', 'notification_reminders', 'notification_offer_rounds',
   ];
   try {
