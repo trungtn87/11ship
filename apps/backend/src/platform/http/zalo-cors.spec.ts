@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { StartupConfigError } from '../config/startup-config-error';
 import { clientWebCorsMiddleware } from './client-web-cors';
-import { ZALO_CORS_PREFIXES, ZALO_MINIAPP_ALLOWED_ORIGINS_ENV, zaloAllowedOrigins } from './zalo-cors';
+import { isZaloOrderSubpath, onlyZaloOrderRoutes, ZALO_CORS_PREFIXES, ZALO_MINIAPP_ALLOWED_ORIGINS_ENV, zaloAllowedOrigins } from './zalo-cors';
 
 describe('zaloAllowedOrigins', () => {
   it('is off when the variable is missing or blank', () => {
@@ -38,5 +38,33 @@ describe('ZALO_CORS_PREFIXES', () => {
     middleware({ method: 'GET', headers: { origin: 'https://h5.example.vn' } }, response, () => void (nexts += 1));
     expect(sent['access-control-allow-origin']).toBe('https://h5.example.vn');
     expect(nexts).toBe(2);
+  });
+});
+
+describe('Zalo order routes', () => {
+  const ID = '11111111-1111-4111-8111-111111111111';
+
+  it('opens exactly preview, create, list, read, cancel and the fee answer', () => {
+    for (const subpath of ['', '/', '/preview', `/${ID}`, `/${ID}/cancel`, `/${ID}/delivery/fee`, '?scope=history&limit=20']) {
+      expect([subpath, isZaloOrderSubpath(subpath)]).toEqual([subpath, true]);
+    }
+  });
+
+  it('keeps edit, reorder, cart, address change, cancel after pickup and lookups closed', () => {
+    for (const subpath of [`/${ID}/edit`, `/${ID}/reorder`, `/${ID}/edit-menu`, `/${ID}/address-change-request`, `/${ID}/cancel-after-pickup`, '/lookup', '/preview/x', '/not-a-uuid', `/${ID}/cancel/x`]) {
+      expect([subpath, isZaloOrderSubpath(subpath)]).toEqual([subpath, false]);
+    }
+  });
+
+  it('passes closed routes on without calling the CORS middleware', () => {
+    let called = 0;
+    let nexts = 0;
+    const wrapped = onlyZaloOrderRoutes((_request: { url?: string }, _response: unknown, next: () => void) => {
+      called += 1;
+      next();
+    });
+    wrapped({ url: '/preview' }, {}, () => void (nexts += 1));
+    wrapped({ url: `/${ID}/edit` }, {}, () => void (nexts += 1));
+    expect([called, nexts]).toEqual([1, 2]);
   });
 });
