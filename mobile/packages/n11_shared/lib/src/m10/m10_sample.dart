@@ -48,6 +48,7 @@ class _Order {
   final String clientRef;
   final DateTime createdAt;
   String status = 'PENDING_CONFIRMATION';
+  String? source;
   int version = 1;
   bool edited = false;
   int customerEdits = 0;
@@ -83,6 +84,8 @@ class SampleOrderStore {
   int _next = 1;
 
   String codeOf(String id) => _find(id).code;
+
+  void markSource(String id, String? source) => _find(id).source = source;
 
   int get orderCount => _orders.length;
 
@@ -169,6 +172,7 @@ class SampleOrderStore {
     final bool running = o.status == 'PREPARING';
     return <String, Object?>{
       'order_id': o.id,
+      if (o.source != null) 'source': o.source,
       'code': o.code,
       'status': o.status,
       'display_status': _display(o),
@@ -566,6 +570,7 @@ class SampleCustomerOrders extends CustomerOrderSource {
 
 OrderSummary _summary(SampleOrderStore store, _Order o, {required bool shop}) => OrderSummary.fromJson(<String, Object?>{
       'order_id': o.id,
+      if (o.source != null) 'source': o.source,
       'code': o.code,
       'status': o.status,
       'display_status': store._display(o),

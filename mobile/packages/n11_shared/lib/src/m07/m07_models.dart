@@ -397,6 +397,7 @@ class DeliveryView {
     this.route,
     this.legacyReferenceOnly = false,
     this.commissionVnd,
+    this.orderSource,
   });
 
   factory DeliveryView.fromJson(Object? raw) {
@@ -408,6 +409,7 @@ class DeliveryView {
       deliveryId: _str(m['delivery_id']),
       code: _str(m['display_code'] ?? m['code']),
       source: _str(m['source']),
+      orderSource: _strOrNull(m['order_source']),
       orderId: _strOrNull(m['order_id']),
       previousDeliveryId: _strOrNull(m['previous_delivery_id']),
       state: deliveryStateOf(_str(m['state'])),
@@ -443,6 +445,8 @@ class DeliveryView {
   final String code;
 
   final String source;
+  final String? orderSource;
+  bool get fromZalo => orderSource == 'ZALO';
   final String? orderId;
   final String? previousDeliveryId;
   final DeliveryState state;

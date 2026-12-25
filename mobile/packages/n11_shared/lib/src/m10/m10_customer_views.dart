@@ -2355,7 +2355,7 @@ class OrderSummaryCard extends StatelessWidget {
           children: <Widget>[
             Text(
               forShop
-                  ? '${o.code} · ${o.recipientName}'
+                  ? (o.fromZalo ? '${o.code} · ${o.recipientName} · Đơn Zalo' : '${o.code} · ${o.recipientName}')
                   : '${o.code} · ${o.shopName}',
               style: N11Text.bodyStrong,
             ),

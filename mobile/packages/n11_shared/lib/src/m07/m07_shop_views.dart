@@ -565,7 +565,8 @@ class _ShopDeliveryDetailScreenState extends State<ShopDeliveryDetailScreen> wit
       MoneySummary(goods: d.goods, fee: d.fee),
       if (widget.feedbackSlot != null && (d.state == DeliveryState.completed || d.state == DeliveryState.failed || d.state == DeliveryState.cancelledByMerchant)) widget.feedbackSlot!(context, d),
       if (d.previousDeliveryId != null) const N11Card(child: Text('Đây là lần gọi lại. Lần gọi trước vẫn nằm trong lịch sử.', style: N11Text.caption)),
-      if (_chatFor(d) case final OrderChatController chat)
+      if (!d.fromZalo)
+        if (_chatFor(d) case final OrderChatController chat)
         ListenableBuilder(
           listenable: chat,
           builder: (BuildContext context, Widget? _) => OrderSection(id: 'chat', title: 'Trao đổi đơn hàng', summary: chat.summary, initiallyExpanded: true, builder: (BuildContext _) => OrderChatPanel(controller: chat)),

@@ -19,6 +19,10 @@ class N11DialerChannel(private val activity: Activity) : MethodChannel.MethodCal
                 val phone = call.argument<String>("phone") ?: ""
                 result.success(isPhone(phone) && start(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))))
             }
+            "open_zalo" -> {
+                val phone = call.argument<String>("phone") ?: ""
+                result.success(isPhone(phone) && start(Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/" + phone.substring(1)))))
+            }
             else -> result.notImplemented()
         }
     }
