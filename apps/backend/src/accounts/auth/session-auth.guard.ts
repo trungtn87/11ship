@@ -27,7 +27,7 @@ export class SessionAuthGuard implements CanActivate {
       if (principal.platform !== 'ZALO' || principal.authMethod !== 'ZALO_MINIAPP' || principal.app !== 'FOOD') {
         throw new AppError('SESSION_INVALID');
       }
-      const zaloAllowed = this.reflector?.getAllAndOverride<boolean | undefined>(ALLOW_ZALO_SESSION, [context.getHandler(), context.getClass()]) === true;
+      const zaloAllowed = this.reflector?.getAllAndOverride<boolean | undefined>(ALLOW_ZALO_SESSION, [context.getHandler()]) === true;
       if (!zaloAllowed) {
         throw new AppError('ZALO_SESSION_FORBIDDEN');
       }
