@@ -84,6 +84,18 @@ describe('Zalo shop short link', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.shop_short_links')).toBe(before);
   });
 
+  it('an owner session whose active role is not SHOP gets no link and no row is created', async () => {
+    const other = await createShopOwner(app);
+    try {
+      await app.pool.query(`UPDATE app.sessions SET active_role = 'DRIVER' WHERE session_id = $1::uuid`, [other.sessionId]);
+      const before = await countRows(app.pool, 'SELECT 1 FROM app.shop_short_links');
+      expect((await link(other.token)).status).toBeGreaterThanOrEqual(400);
+      expect(await countRows(app.pool, 'SELECT 1 FROM app.shop_short_links')).toBe(before);
+    } finally {
+      await app.pool.query('DELETE FROM app.shop_short_links WHERE shop_id = $1::uuid', [other.shopId]);
+    }
+  });
+
   it('two requests at the same time for one shop create exactly one row', async () => {
     const racer = await createShopOwner(app);
     try {
