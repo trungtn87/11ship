@@ -17,6 +17,8 @@ describe('Zalo Mini App orders', () => {
   let shop: ShopOwner;
   let pho: Dish;
   let appCustomer: Customer;
+  let zaloAccess = '';
+  let zaloPhoneToken = '';
   let zaloUserId = '';
   let zaloToken = '';
   let addedPolicy = false;
@@ -81,8 +83,10 @@ describe('Zalo Mini App orders', () => {
     await setSwitch(true);
     const phone = randomPhone();
     app.track(phone.normalized);
+    zaloAccess = `fake:zid${Date.now().toString(36)}`;
+    zaloPhoneToken = `fake:${phone.local}`;
     const login = await app.call('POST', '/zalo/auth/login', {
-      body: { access_token: `fake:zid${Date.now().toString(36)}`, phone_token: `fake:${phone.local}`, device_id: 'zalo-device-9001', consent: CONSENT, full_name: 'Khách Zalo' },
+      body: { access_token: zaloAccess, phone_token: zaloPhoneToken, device_id: 'zalo-device-9001', consent: CONSENT, full_name: 'Khách Zalo' },
     });
     expect(login.status).toBe(200);
     zaloToken = String((dataOf(login) as Json).access_token);
@@ -160,6 +164,8 @@ describe('Zalo Mini App orders', () => {
       const before = await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE customer_user_id = $1::uuid', [zaloUserId]);
       const refused = await call(zaloToken, 'GET', '/customers/me/orders');
       expect([refused.status, errorCode(refused)]).toEqual([403, 'ZALO_ORDERING_DISABLED']);
+      const me = await call(zaloToken, 'GET', '/zalo/session/me');
+      expect([me.status, errorCode(me)]).toEqual([403, 'ZALO_ORDERING_DISABLED']);
       const placeRefused = await place(appCustomer.token);
       expect(placeRefused.status).toBe(201);
       expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE customer_user_id = $1::uuid', [zaloUserId])).toBe(before);
@@ -167,5 +173,22 @@ describe('Zalo Mini App orders', () => {
       await setSwitch(true);
     }
     expect((await call(zaloToken, 'GET', '/customers/me/orders')).status).toBe(200);
+  });
+  it('a Zalo session can log out while the switch is off, and the token stays dead after the switch is back on', async () => {
+    const login = await app.call('POST', '/zalo/auth/login', {
+      body: { access_token: zaloAccess, phone_token: zaloPhoneToken, device_id: 'zalo-device-9002', consent: CONSENT },
+    });
+    expect([login.status, login.text.slice(0, 160)]).toEqual([200, login.text.slice(0, 160)]);
+    const token = String((dataOf(login) as Json).access_token);
+    await setSwitch(false);
+    try {
+      expect((await call(token, 'GET', '/zalo/session/me')).status).toBe(403);
+      const out = await call(token, 'POST', '/zalo/session/logout');
+      expect(out.status).toBe(204);
+    } finally {
+      await setSwitch(true);
+    }
+    const after = await call(token, 'GET', '/zalo/session/me');
+    expect([after.status, errorCode(after)]).toEqual([401, 'SESSION_REVOKED']);
   });
 });
