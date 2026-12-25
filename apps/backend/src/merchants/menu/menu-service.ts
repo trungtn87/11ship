@@ -1,4 +1,3 @@
-import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { businessHoursRefreshMs } from '../shop/business-hours-refresh';
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
@@ -59,7 +58,6 @@ export class MenuService {
     private readonly sales: OrderSalesReader,
     private readonly activation: ShopActivation,
     private readonly gate: ShopSetupGate,
-    private readonly entitlements: ShopEntitlements,
     private readonly flow: MenuModerationFlow,
     private readonly moderation: MenuModerationRepository,
     private readonly notifier: MenuReviewNotifier,
@@ -82,7 +80,7 @@ export class MenuService {
         categories: categories.map(toCategoryWire),
         items: items.map(toItemWire),
         limits: MENU_LIMITS,
-        visible_quota: {used:await this.menu.countVisibleItems(context,shop.shopId),limit:(await this.entitlements.policy(context)).visible_limit,expanded:await this.entitlements.expanded(context,shop.shopId)},
+        visible_quota: { used: await this.menu.countVisibleItems(context, shop.shopId), limit: null, expanded: false },
       };
     });
   }
@@ -213,7 +211,7 @@ export class MenuService {
           throw new AppError('MENU_LIMIT_REACHED');
         }
         review = undefined;
-        const created = await this.flow.create(context, shop.shopId, input, await this.flow.enabled(context), () => this.#requireVisibleRoom(context, shop.shopId));
+        const created = await this.flow.create(context, shop.shopId, input, await this.flow.enabled(context));
         const item = created.item;
         review = pendingOf(shop, created.notice);
         await this.#record(context, requestId, actor.userId, item, MENU_ITEM_CREATE_OPERATION_ID);
@@ -245,7 +243,7 @@ export class MenuService {
 
   async showItem(actor: SessionActor, itemId: string, expectedVersion: number, key: string | readonly string[] | undefined, requestId: string): Promise<MenuOutcome> {
     return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_SHOW_OPERATION_ID, {}, key, requestId, async (context, shop, current) =>
-      this.flow.show(context, shop.shopId, current, await this.flow.enabled(context), () => this.#requireVisibleRoom(context, shop.shopId)),
+      this.flow.show(context, shop.shopId, current, await this.flow.enabled(context)),
     );
   }
 
@@ -321,11 +319,6 @@ export class MenuService {
     if (fields.imageId !== null && !(await this.menu.lockOwnImageShared(context, fields.imageId, shopId))) {
       throw new AppError('INVALID_MENU_IMAGE');
     }
-  }
-
-  async #requireVisibleRoom(context:TransactionContext,shopId:string):Promise<void> {
-    const policy=await this.entitlements.policy(context,true);
-    if(!await this.entitlements.expanded(context,shopId)&&await this.menu.countVisibleItems(context,shopId)>=policy.visible_limit)throw new AppError('MENU_VISIBLE_LIMIT_REACHED');
   }
 
   async #lockWritableShop(context: TransactionContext, userId: string): Promise<ShopRow> {

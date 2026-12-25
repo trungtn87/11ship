@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'form_feedback.dart';
 import 'info_hint.dart';
 
+import '../guide/guide_controller.dart';
 import '../tokens.dart';
 
 Widget vstack(List<Widget> children, {double gap = N11Space.gap3}) {
@@ -1234,7 +1235,10 @@ class N11BottomNav extends StatelessWidget {
             children: <Widget>[
               for (int i = 0; i < items.length; i++)
                 Expanded(
-                  child: _NavTab(key: Key('tab-${items[i].id}'), item: items[i], active: i == activeIndex, onTap: () => onSelect(i)),
+                  child: GuideAnchor(
+                    id: 'tab-${items[i].id}',
+                    child: _NavTab(key: Key('tab-${items[i].id}'), item: items[i], active: i == activeIndex, onTap: () => onSelect(i)),
+                  ),
                 ),
             ],
           ),

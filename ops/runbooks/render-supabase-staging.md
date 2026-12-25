@@ -103,6 +103,8 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | admin_app_permissions | SELECT, INSERT (written once at activation) |
 | customer_profiles | SELECT, INSERT, UPDATE (M01.02: UPDATE is the version-checked profile edit and `FOR UPDATE`; no DELETE: a customer profile is never removed by the runtime) |
 | user_consents | SELECT, INSERT (M01.02: append-only; a trigger refuses UPDATE and DELETE for every role, and the runtime has neither privilege nor TRUNCATE) |
+| zalo_identities | SELECT, INSERT, DELETE (Zalo Mini App: one row per Zalo account, keyed by an HMAC digest of the Zalo id; DELETE is for account deletion; no UPDATE) |
+| shop_short_links | SELECT, INSERT (Zalo Mini App: stable short link slug per shop; no UPDATE or DELETE) |
 | client_login_limits | SELECT, INSERT, UPDATE (M01 password login quota; HMAC keys only, no DELETE) |
 | client_login_failures | SELECT, INSERT, UPDATE, DELETE (wrong-password counter per phone and per client address with progressive lock; HMAC keys only; a correct login deletes the phone row, old rows are pruned) |
 | account_delete_limits | SELECT, INSERT, UPDATE (P5-6a account deletion quota; HMAC keys only, no DELETE) |

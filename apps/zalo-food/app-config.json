@@ -1,0 +1,16 @@
+{
+  "app": {
+    "title": "11Food",
+    "headerTitle": "11Food",
+    "headerColor": "#d8ad18",
+    "textColor": "black",
+    "leftButton": "back",
+    "statusBar": "normal",
+    "actionBarHidden": false,
+    "hideAndroidBottomNavigationBar": false,
+    "hideIOSSafeAreaBottom": false
+  },
+  "listCSS": [],
+  "listSyncJS": [],
+  "listAsyncJS": []
+}

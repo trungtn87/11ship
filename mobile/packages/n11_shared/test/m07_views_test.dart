@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/src/address_change/address_change_models.dart';
+import 'package:n11_shared/src/m07/tracking_link_share.dart';
 
 Future<void> mount(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1080, 7200);
@@ -114,6 +115,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);
       expect(key('m07-list-empty'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('shop detail: the send button creates the link for this delivery and hands the full link to the share sheet; ended deliveries have no button', (WidgetTester tester) async {
+      final List<String> sent = <String>[];
+      final TrackingLinkSender saved = trackingLinkSender;
+      trackingLinkSender = (String text, String subject) async => sent.add(text);
+      addTearDown(() => trackingLinkSender = saved);
+      await mount(tester, ShopDeliveryDetailScreen(source: SampleShopSource(), deliveryId: 'd-acc'));
+      await tap(tester, key('m07-send-tracking'));
+      expect(sent, hasLength(1));
+      expect(sent.single, trackingShareText('https://11ship.app/t/sample-shop-d-acc'));
+      await unmount(tester);
+      await mount(tester, ShopDeliveryDetailScreen(source: SampleShopSource(), deliveryId: 'd-done'));
+      expect(key('m07-send-tracking'), findsNothing);
       await unmount(tester);
     });
 
@@ -752,6 +768,22 @@ void main() {
       expect(find.textContaining('https://11ship.app/track/sample-track-cd-wait'), findsOneWidget);
       await tap(tester, find.text('Thu hồi liên kết chia sẻ'));
       expect(find.text('Tạo liên kết chia sẻ cho người nhận'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('CustomerDeliveryDetailScreen: the send button hands the full tracking link to the share sheet', (WidgetTester tester) async {
+      final List<String> sent = <String>[];
+      final TrackingLinkSender saved = trackingLinkSender;
+      trackingLinkSender = (String text, String subject) async => sent.add(text);
+      addTearDown(() => trackingLinkSender = saved);
+      final SampleCustomerDeliverySource source = SampleCustomerDeliverySource();
+      await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-wait'));
+      expect(find.byKey(const ValueKey<String>('m07-c-share-link')), findsNothing);
+      await tap(tester, find.text('Tạo liên kết chia sẻ cho người nhận'));
+      await tap(tester, find.byKey(const ValueKey<String>('m07-c-share-link')));
+      expect(sent, hasLength(1));
+      expect(sent.single, trackingShareText('https://11ship.app/track/sample-track-cd-wait'));
+      expect(sent.single, contains('https://11ship.app/track/sample-track-cd-wait'));
       await unmount(tester);
     });
 

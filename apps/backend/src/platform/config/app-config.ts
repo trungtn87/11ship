@@ -501,7 +501,13 @@ export function loadConfig(env: EnvSource): ConfigResult {
     if (otpHmacKey === undefined) {
       flag('AUTH_OTP_HMAC_SECRET');
     } else {
+      const rawZaloIdSecret = env.ZALO_ID_HMAC_SECRET;
+      const zaloIdKey = rawZaloIdSecret === undefined ? undefined : parseOtpHmacSecret(rawZaloIdSecret);
+      if (rawZaloIdSecret !== undefined && zaloIdKey === undefined) {
+        flag('ZALO_ID_HMAC_SECRET');
+      }
       auth = {
+        ...(zaloIdKey === undefined ? {} : { zaloIdKey }),
         otpTtlSeconds: authOtpTtlSeconds,
         otpResendSeconds: authOtpResendSeconds,
         otpMaxAttempts: authOtpMaxAttempts,
