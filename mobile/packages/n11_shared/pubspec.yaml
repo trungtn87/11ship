@@ -17,6 +17,7 @@ dependencies:
     path: ../n11_m14_map
   qr_flutter: ^4.1.0
   shared_preferences: ^2.3.0
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

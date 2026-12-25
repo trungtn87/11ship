@@ -17,6 +17,7 @@ import '../tokens.dart';
 import '../widgets/components.dart';
 import 'm07_models.dart';
 import 'm07_source.dart';
+import 'tracking_link_share.dart';
 import 'm07_widgets.dart';
 
 class CustomerCallScreen extends StatefulWidget {
@@ -1361,6 +1362,17 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                                   style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                                 ),
                               ),
+                              if (_trackingLink != null)
+                                IconButton(
+                                  key: const ValueKey<String>('m07-c-share-link'),
+                                  icon: const Icon(Icons.send_outlined, size: 20),
+                                  tooltip: 'Gửi qua Zalo hoặc ứng dụng khác',
+                                  onPressed: () {
+                                    final String raw = _trackingLink!.trackingUrl;
+                                    final String fullUrl = raw.startsWith('http') ? raw : 'https://11ship.app${raw.startsWith("/") ? "" : "/"}$raw';
+                                    shareTrackingLink(fullUrl);
+                                  },
+                                ),
                               if (_trackingLink != null)
                                 IconButton(
                                   icon: const Icon(Icons.copy, size: 20),
