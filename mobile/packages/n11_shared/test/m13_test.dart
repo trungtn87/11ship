@@ -105,6 +105,9 @@ class _PushPort implements PushPort {
   Future<void> deleteToken() async {}
 
   @override
+  Future<void> setBadge(int count) async {}
+
+  @override
   Stream<String> get tokenRefreshes => refreshes.stream;
 
   @override

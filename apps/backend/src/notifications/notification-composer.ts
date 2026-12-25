@@ -312,6 +312,7 @@ export interface OrderChangePayload {
   readonly status: string;
   readonly version: number;
   readonly priceChanged?: boolean;
+  readonly unshipped?: boolean;
 }
 
 const order = (p: OrderChangePayload, audience: 'SHOP' | 'CUSTOMER', kind: NotificationKind, title: string, body: string, pushTtlMs: number = PUSH_TTL_MS.result): Draft => ({
@@ -360,7 +361,7 @@ export function composeOrderChange(p: OrderChangePayload): Draft[] {
     case 'placed':
       return [order(p, 'SHOP', 'ORDER_PLACED', 'Có đơn món mới', `Đơn ${code} đang chờ bạn xác nhận.`, PUSH_TTL_MS.offer)];
     case 'cancelled_by_customer':
-      return [order(p, 'SHOP', 'ORDER_CANCELLED_BY_CUSTOMER', 'Khách đã hủy đơn món', `Đơn ${code} đã được khách hủy trước khi bạn xác nhận.`)];
+      return [order(p, 'SHOP', 'ORDER_CANCELLED_BY_CUSTOMER', 'Khách đã hủy đơn món', p.unshipped === true ? `Đơn ${code}: khách đã hủy vì đơn chưa được gọi shipper quá 40 phút.` : `Đơn ${code} đã được khách hủy trước khi bạn xác nhận.`)];
     case 'cancelled_by_customer_after_pickup':
       return [order(p, 'SHOP', 'ORDER_CANCELLED_BY_CUSTOMER', 'Khách đã hủy đơn món', `Đơn ${code}: khách đã hủy khi shipper đang giao. Hàng đang ở shipper.`)];
     case 'schedule_reminder':

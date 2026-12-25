@@ -28,12 +28,14 @@ class NotificationController extends ChangeNotifier {
   final Delay _delay;
 
   void Function(List<NotificationItem> items)? onLiveItems;
+  void Function(int unread)? onUnreadChanged;
 
   List<NotificationItem> _items = const <NotificationItem>[];
   InboxLoad _state = InboxLoad.idle;
   bool _unreadOnly = false;
   bool _loadingMore = false;
   int _unread = 0;
+  int _badged = 0;
   int _latestSeq = 0;
   int? _nextBefore;
   bool _offline = false;
@@ -75,6 +77,10 @@ class NotificationController extends ChangeNotifier {
 
   void _tell() {
     if (!_disposed) {
+      if (_unread != _badged) {
+        _badged = _unread;
+        onUnreadChanged?.call(_unread);
+      }
       notifyListeners();
     }
   }

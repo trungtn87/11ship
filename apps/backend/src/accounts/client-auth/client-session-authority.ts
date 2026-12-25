@@ -15,7 +15,7 @@ export interface ClientActor {
   readonly app: ClientApp;
   readonly storedActiveRole: string | null;
   readonly expiresAtMs: number;
-  readonly platform: ClientPlatform;
+  readonly platform: ClientPlatform | 'ZALO';
   readonly limited: boolean;
 }
 
@@ -48,10 +48,16 @@ export class ClientSessionAuthority {
       limited = (await this.sessionAuth.lockAuthorizedActorShared(context, actor, options)).limited;
     }
     const view = await this.sessions.readClientView(context, actor.sessionId);
-    if (view === undefined || !isClientApp(view.app) || !isClientPlatform(view.platform)) {
+    if (view === undefined || !isClientApp(view.app)) {
       throw new AppError('SESSION_INVALID');
     }
-    assertPlatformAllowed(this.settings, view.platform);
+    const platform = view.platform === 'ZALO' ? 'ZALO' : isClientPlatform(view.platform) ? view.platform : undefined;
+    if (platform === undefined) {
+      throw new AppError('SESSION_INVALID');
+    }
+    if (platform !== 'ZALO') {
+      assertPlatformAllowed(this.settings, platform);
+    }
     await this.#requireOrdinary(context, actor.userId);
     return {
       userId: actor.userId,
@@ -59,7 +65,7 @@ export class ClientSessionAuthority {
       app: view.app,
       storedActiveRole: view.activeRole,
       expiresAtMs: view.expiresAtMs,
-      platform: view.platform,
+      platform,
       limited,
     };
   }

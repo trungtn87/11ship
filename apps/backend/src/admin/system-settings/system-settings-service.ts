@@ -34,9 +34,13 @@ import {
   SYSTEM_SETTING_OPERATION_ID,
   SYSTEM_SETTING_RESOURCE,
   SystemSettingKey,
+  ZALO_ORDERING_ENABLED,
+  ZALO_ORDERING_KEYS,
+  ZALO_ORDERING_SETTING_ACTION,
+  ZALO_ORDERING_SETTINGS_GROUP,
 } from './system-settings-constants';
 import { SettingState, SystemSettingsRepository } from './system-settings-repository';
-import { MenuModerationSettingBody, PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody } from './system-settings-validation';
+import { MenuModerationSettingBody, PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody, ZaloOrderingSettingBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -141,6 +145,28 @@ export class SystemSettingsService {
       payload: async (context) => {
         const states = await this.settings.readAll(context, MENU_MODERATION_KEYS);
         return { version: groupVersion(states), menu_moderation_enabled: states[0]?.value ?? false };
+      },
+    });
+  }
+
+  updateZaloOrdering(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: ZaloOrderingSettingBody,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+  ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: ZALO_ORDERING_SETTINGS_GROUP,
+      operationId: ZALO_ORDERING_SETTING_ACTION,
+      action: ZALO_ORDERING_SETTING_ACTION,
+      keys: ZALO_ORDERING_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: { [ZALO_ORDERING_ENABLED]: body.zaloOrderingEnabled },
+      reason: body.reason,
+      payload: async (context) => {
+        const states = await this.settings.readAll(context, ZALO_ORDERING_KEYS);
+        return { version: groupVersion(states), zalo_ordering_enabled: states[0]?.value ?? false };
       },
     });
   }

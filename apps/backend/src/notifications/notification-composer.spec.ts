@@ -86,6 +86,19 @@ describe('M08 composer', () => {
   });
 });
 
+describe('M08 composer — customer cancels an order the shop never sent a shipper for', () => {
+  const order: OrderChangePayload = { orderId: '44444444-4444-4444-8444-444444444444', code: 'DH-77', shopId: '22222222-2222-4222-8222-222222222222', customerUserId: '55555555-5555-4555-8555-555555555555', change: 'cancelled_by_customer', status: 'CANCELLED_BY_CUSTOMER', version: 5 };
+  it('does not say the order was cancelled before confirmation', () => {
+    const before = notifies(composeOrderChange(order));
+    const late = notifies(composeOrderChange({ ...order, unshipped: true }));
+    expect(before[0]?.body).toContain('trước khi bạn xác nhận');
+    expect(late).toMatchObject([{ audience: 'SHOP', kind: 'ORDER_CANCELLED_BY_CUSTOMER', targetType: 'ORDER', targetId: order.orderId }]);
+    expect(late[0]?.body).toContain('chưa được gọi shipper quá 40 phút');
+    expect(late[0]?.body).not.toContain('trước khi bạn xác nhận');
+    expect(late[0]?.dedupeKey).toBe(before[0]?.dedupeKey);
+  });
+});
+
 describe('M08 composer — order confirmed with an updated dish money (issue #260)', () => {
   const order: OrderChangePayload = { orderId: '44444444-4444-4444-8444-444444444444', code: 'DH-77', shopId: '22222222-2222-4222-8222-222222222222', customerUserId: '55555555-5555-4555-8555-555555555555', change: 'confirmed', status: 'PREPARING', version: 4 };
   it('tells the customer the value was updated only when the shop changed it, never with an amount, and opens the same order either way', () => {

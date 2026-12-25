@@ -7,11 +7,12 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
+import { DISPATCH_ESCALATION_AFTER_MS } from './order-constants';
 import { ItemRow, OrderEventRow, OrderListItem, OrderRepository, OrderRow } from './order-repository';
 import { buildOrderStory, StoryAudience, StoryOrderEvent } from './order-story';
 import { humanDeliveryReason } from '../delivery/delivery-reason-text';
 import { publicContactOf } from '../../merchants/shop-setup/shop-public-contact';
-import { customerMayCancel, customerMayCancelAfterPickup, displayStatusOf, isEnded, mayCallShipper, needsAttention } from './order-rules';
+import { customerMayCancel, customerMayCancelAfterPickup, customerMayCancelUnshipped, displayStatusOf, isEnded, mayCallShipper, needsAttention } from './order-rules';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
 import { addressChangeView } from '../address-change/address-change-views';
 import { RouteSnapshotRepository } from './route-snapshot-repository';
@@ -86,6 +87,7 @@ export class OrderViews {
   async #base(context: TransactionContext, o: OrderRow, items: readonly ItemRow[], latest: DeliveryRow | undefined, nowMs: number): Promise<JsonObject> {
     return {
       order_id: o.orderId,
+      source: o.source,
       code: o.code,
       display_code: o.displayCode ?? o.code,
       status: o.status,
@@ -117,6 +119,7 @@ export class OrderViews {
     const o = item.order;
     return {
       order_id: o.orderId,
+      source: o.source,
       code: o.code,
       display_code: o.displayCode ?? o.code,
       status: o.status,
@@ -171,7 +174,7 @@ export class OrderViews {
     view.address_change_request = addressChangeView(latestAddressChange, nowMs);
     const canRequestAddressChange = o.status === 'PREPARING' && (latest === undefined || (!['picked_up', 'delivering', 'completed', 'failed'].includes(latest.state) && latest.pickedUpAtMs === null)) && (activeAddressChange === undefined || nowMs >= activeAddressChange.expiresAtMs);
     const canCancelAddressChange = activeAddressChange !== undefined && activeAddressChange.status === 'PENDING' && nowMs < activeAddressChange.expiresAtMs;
-    view.can = { edit: o.status === 'PENDING_CONFIRMATION', cancel: customerMayCancel(o.status), cancel_after_pickup: customerMayCancelAfterPickup(o.status, latest?.state ?? null), reorder: true, request_address_change: canRequestAddressChange, cancel_address_change: canCancelAddressChange };
+    view.can = { edit: o.status === 'PENDING_CONFIRMATION', cancel: customerMayCancel(o.status) || customerMayCancelUnshipped(o.status, o.status === 'PREPARING' && (await this.orders.awaitingDispatchOver(context, o.orderId, DISPATCH_ESCALATION_AFTER_MS))), cancel_after_pickup: customerMayCancelAfterPickup(o.status, latest?.state ?? null), reorder: true, request_address_change: canRequestAddressChange, cancel_address_change: canCancelAddressChange };
     if (detail) {
       Object.assign(view, await routeFieldsOf(this.snapshots, context, o.routeSnapshotId, true, true));
       view.timeline = (await this.orders.listEvents(context, o.orderId, 200)).map((e) => eventView(e, true));
