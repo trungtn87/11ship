@@ -26,6 +26,7 @@ export const GLOBAL_PREFIX = 'v1';
 
 const PUBLIC_DELETE_PAGE = new RegExp(`^/${DELETE_ACCOUNT_PAGE_PATH}(?:/(?:app\\.js|app\\.css)?)?(?:\\?.*)?$`);
 
+const PUBLIC_ZALO_SHORT_LINK = /^\/zl\//;
 const PUBLIC_TERMS_PAGE = new RegExp(`^/${TERMS_PAGE_PATH}/?(?:\\?.*)?$`);
 const PUBLIC_PRIVACY_PAGE = new RegExp(`^/${PRIVACY_PAGE_PATH}/?(?:\\?.*)?$`);
 
@@ -116,7 +117,7 @@ export function configureApp(app: INestApplication): void {
   app.use(`/${GLOBAL_PREFIX}/notifications`, captureRawBody);
   app.use(`/${GLOBAL_PREFIX}`, captureRawBody);
   app.use((req: { url?: string }, _res: unknown, next: () => void) => {
-    if (typeof req.url === 'string' && (isPublicTrackingPath(req.url) || PUBLIC_DELETE_PAGE.test(req.url) || PUBLIC_TERMS_PAGE.test(req.url) || PUBLIC_PRIVACY_PAGE.test(req.url))) {
+    if (typeof req.url === 'string' && (isPublicTrackingPath(req.url) || PUBLIC_ZALO_SHORT_LINK.test(req.url) || PUBLIC_DELETE_PAGE.test(req.url) || PUBLIC_TERMS_PAGE.test(req.url) || PUBLIC_PRIVACY_PAGE.test(req.url))) {
       req.url = `/${GLOBAL_PREFIX}${req.url}`;
     }
     next();

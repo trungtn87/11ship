@@ -34,6 +34,7 @@ import { DriverWalletModule } from './finance/driver-wallet/driver-wallet.module
 import { ShopRevenueModule } from './finance/shop-revenue/shop-revenue.module';
 import { DriverIncomeModule } from './finance/driver-income/driver-income.module';
 import { ShopManagementModule } from './merchants/shop-management/shop-management.module';
+import { ShopShortLinkModule } from './merchants/shop-short-link/shop-short-link.module';
 import { StoppableRuntime, TestSmsModule } from './integrations/test-sms/test-sms.module';
 import { TransactionModule } from './platform/transaction/transaction.module';
 
@@ -77,7 +78,7 @@ export class AppModule {
         EinvoiceModule,
         ...(auth === undefined
           ? []
-          : [auth, OnboardingModule.register(auth), ShopSetupModule.register(auth), DiscoveryRouteModule, ShopManagementModule.register(auth), MenuModule.register(auth), CustomerProfileModule.register(auth), CustomersModule.register(auth), ShipperSelfModule.register(auth), ShopWithdrawalModule.register(auth), WalletTopupModule.register(auth), DriverWalletModule.register(auth), ShopRevenueModule.register(auth), DriverIncomeModule.register(auth), delivery as DynamicModule, OrdersModule.register(auth, delivery as DynamicModule), OrderChatModule.register(auth), FeedbackModule.register(auth), NotificationsModule.register(auth), OpsModule.register(auth), AccountRecoveryModule.register(auth), AccountDeletionModule.register(auth)]),
+          : [auth, OnboardingModule.register(auth), ShopSetupModule.register(auth), DiscoveryRouteModule, ShopManagementModule.register(auth), ShopShortLinkModule.register(auth), MenuModule.register(auth), CustomerProfileModule.register(auth), CustomersModule.register(auth), ShipperSelfModule.register(auth), ShopWithdrawalModule.register(auth), WalletTopupModule.register(auth), DriverWalletModule.register(auth), ShopRevenueModule.register(auth), DriverIncomeModule.register(auth), delivery as DynamicModule, OrdersModule.register(auth, delivery as DynamicModule), OrderChatModule.register(auth), FeedbackModule.register(auth), NotificationsModule.register(auth), OpsModule.register(auth), AccountRecoveryModule.register(auth), AccountDeletionModule.register(auth)]),
         ...(auth === undefined || options.config.adminAuth === undefined ? [] : [AdminAuthModule.register(auth, activation)]),
       ],
     };
