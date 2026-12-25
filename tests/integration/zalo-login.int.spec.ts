@@ -177,6 +177,7 @@ describe('Zalo Mini App login', () => {
       const token = String(dataOf(await login(zaloId(), phone, { full_name: 'Khách Thử' })).access_token);
       const me = await app.call('GET', '/zalo/session/me', { bearer: token });
       expect(me.status).toBe(200);
+      expect(me.headers.get('cache-control')).toBe('no-store');
       expect(dataOf(me)).toMatchObject({ phone_normalized: phone.normalized, full_name: 'Khách Thử' });
       expect((await app.call('POST', '/zalo/session/logout', { bearer: token, body: {} })).status).toBe(204);
       expect((await app.call('GET', '/zalo/session/me', { bearer: token })).status).toBe(401);
@@ -185,7 +186,10 @@ describe('Zalo Mini App login', () => {
 
     it('the Zalo session endpoints refuse a phone-app session and no session', async () => {
       const existing = await registerUser(app);
-      const phoneToken = String((await app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: existing.phone.local, password: PASSWORD, device: { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' } } })).body.data?.access_token);
+      const phoneLogin = await app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: existing.phone.local, password: PASSWORD, device: { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' } } });
+      expect(phoneLogin.status).toBe(200);
+      const phoneToken = String(phoneLogin.body.data?.access_token);
+      expect(phoneToken).not.toBe('undefined');
       const refused = await app.call('GET', '/zalo/session/me', { bearer: phoneToken });
       expect([401, 403]).toContain(refused.status);
       expect((await app.call('GET', '/zalo/session/me')).status).toBe(401);
