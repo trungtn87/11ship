@@ -1,0 +1,20 @@
+{
+  "name": "11food-zalo-mini-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "start": "zmp start -nF",
+    "build:web": "vite build",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "zmp-sdk": "^2.55.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "zmp-cli": "^4.0.8"
+  }
+}
