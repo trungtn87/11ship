@@ -493,6 +493,7 @@ export class ShopDetailView {
           ['Khu vực', shop.areaName === null ? 'Chưa có' : shop.areaActive === false ? `${shop.areaName} (đang tạm ngưng)` : shop.areaName],
           ['Zalo', shop.zalo ?? 'Chưa có'],
           ['Facebook', shop.facebook ?? 'Chưa có'],
+          ['Link Zalo Mini App', shop.zaloShortSlug === null ? 'Chưa tạo (tự tạo khi chủ quán mở thẻ Zalo trong app)' : new URL(`/zl/${shop.zaloShortSlug}`, window.location.origin).href],
           ['Tạo lúc', formatDateTime(shop.createdAt)],
           ['Cập nhật lúc', formatDateTime(shop.updatedAt)],
         ]),

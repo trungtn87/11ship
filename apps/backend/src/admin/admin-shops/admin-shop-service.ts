@@ -16,6 +16,7 @@ import { ServiceAreaRepository } from '../../merchants/shop/service-area-reposit
 import { ShopAvailabilityReader, ShopSnapshot } from '../../merchants/shop/shop-availability-reader';
 import { AVAILABILITY_TIME_ZONE } from '../../merchants/shop/shop-availability-sql';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
+import { ShopShortLinkRepository } from '../../merchants/shop/shop-short-link-repository';
 import { ShopAvailability } from '../../merchants/shop/shop-types';
 import { ShopActivation } from '../../merchants/shop-setup/shop-activation';
 import { gateOf } from '../../merchants/shop-setup/shop-setup-gate';
@@ -112,6 +113,7 @@ export class AdminShopService {
     private readonly audit: AuditWriter,
     private readonly outbox: OutboxWriter,
     private readonly activation: ShopActivation,
+    private readonly shortLinks: ShopShortLinkRepository,
     @Inject(APP_CONFIG) appConfig: AppConfig,
   ) {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
@@ -394,6 +396,7 @@ export class AdminShopService {
     }
     const gate = gateOf(snapshot, facts.hasSellableItem);
     const setup = gate.setup;
+    const shortSlug = await this.shortLinks.slugOf(context, shopId);
     const actions: string[] = [];
     if (auth.manage && snapshot.status === 'ACTIVE') {
       actions.push('DISABLE');
@@ -432,6 +435,7 @@ export class AdminShopService {
         activatedAtMs: facts.activatedAtMs,
       }),
       timezone: AVAILABILITY_TIME_ZONE,
+      zalo_short_slug: shortSlug ?? null,
       hours: snapshot.hours.map(toWire),
       menu: { visible: facts.itemsVisible, hidden: facts.itemsHidden },
       open_work: {

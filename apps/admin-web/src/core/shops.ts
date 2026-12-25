@@ -159,6 +159,7 @@ export interface ShopDetail {
   readonly addressText: string;
   readonly areaName: string | null;
   readonly areaActive: boolean | null;
+  readonly zaloShortSlug: string | null;
   readonly pickupLat: number | null;
   readonly pickupLng: number | null;
   readonly availability: Availability;

@@ -219,6 +219,7 @@ export function parseDetail(data: Record<string, unknown>): ShopDetail | undefin
     id, code, name, status, version: data.version, logoUrl, owner, contactPhone, zalo, facebook, addressText,
     areaName: area === null ? null : (nullableStr(area.name) ?? null),
     areaActive: area === null ? null : area.status === 'ACTIVE',
+    zaloShortSlug: nullableStr(data.zalo_short_slug) ?? null,
     pickupLat: lat, pickupLng: lng, availability, setup, timezone, hours,
     menuVisible: menu.visible, menuHidden: menu.hidden,
     ordersOpen: work.orders_open, ordersPendingConfirmation: work.orders_pending_confirmation, ordersPreparing: work.orders_preparing, activeDeliveries: work.active_deliveries,
