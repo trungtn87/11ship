@@ -1,4 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common';
+import { AuditModule } from '../../platform/audit/audit.module';
 import { DriverModule } from '../driver/driver.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { ShipperSettlementModule } from '../../finance/shipper-settlement/shipper-settlement.module';
@@ -23,7 +24,7 @@ export class DeliveryModule {
   static register(auth: DynamicModule): DynamicModule {
     return {
       module: DeliveryModule,
-      imports: [auth, DeliveryCoreModule.register(auth), OrdersCoreModule, M14RoutingModule, DriverModule, TransactionModule, IdempotencyModule, ShipperSettlementModule, AddressChangeModule.register(auth)],
+      imports: [auth, DeliveryCoreModule.register(auth), OrdersCoreModule, M14RoutingModule, DriverModule, TransactionModule, IdempotencyModule, AuditModule, ShipperSettlementModule, AddressChangeModule.register(auth)],
       controllers: [DeliveryShopController, DeliveryShipperController, DeliveryCustomerController, DeliveryTrackingPublicController],
       providers: [DeliveryShopService, DeliveryShipperService, DeliveryCustomerService, DeliverySweeper, DeliverySweeperRunner, { provide: ORDER_DELIVERY_PORT, useExisting: OrderDeliveryAdapter }],
       exports: [DeliverySweeper, DeliveryShopService, DeliveryCustomerService],
