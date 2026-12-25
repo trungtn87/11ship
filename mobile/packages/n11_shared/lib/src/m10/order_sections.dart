@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../m02/shop_contact.dart';
 import '../tokens.dart';
 
 class OrderSection extends StatefulWidget {
@@ -111,8 +112,6 @@ abstract class PhoneDialer {
   const PhoneDialer();
 
   Future<bool> dial(String phone);
-
-  Future<bool> openZalo(String phone) async => false;
 }
 
 class MethodChannelPhoneDialer extends PhoneDialer {
@@ -135,23 +134,11 @@ class MethodChannelPhoneDialer extends PhoneDialer {
       return false;
     }
   }
-
-  @override
-  Future<bool> openZalo(String phone) async {
-    if (!_vnIntl.hasMatch(phone)) {
-      return false;
-    }
-    try {
-      return await _c.invokeMethod<bool>('open_zalo', <String, Object?>{'phone': phone}) ?? false;
-    } on PlatformException {
-      return false;
-    } on MissingPluginException {
-      return false;
-    }
-  }
 }
 
 PhoneDialer orderPhoneDialer = const MethodChannelPhoneDialer();
+
+ContactLauncher orderZaloLauncher = const MethodChannelContactLauncher();
 
 class QuickCall extends StatelessWidget {
   const QuickCall({super.key, required this.phone, this.who = ''});
@@ -212,7 +199,13 @@ class ZaloMessageButton extends StatelessWidget {
 
   Future<void> _press(BuildContext context, String number) async {
     final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
-    if (await orderPhoneDialer.openZalo(number)) {
+    bool opened = false;
+    try {
+      opened = await orderZaloLauncher.openUrl('https://zalo.me/${number.substring(1)}');
+    } on Object {
+      opened = false;
+    }
+    if (opened) {
       return;
     }
     await Clipboard.setData(ClipboardData(text: number));

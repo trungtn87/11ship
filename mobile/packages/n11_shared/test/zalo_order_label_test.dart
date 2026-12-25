@@ -2,26 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
-
-class _Dialer extends PhoneDialer {
-  _Dialer({this.zaloOpens = true});
-
-  final bool zaloOpens;
-  final List<String> dialled = <String>[];
-  final List<String> zalo = <String>[];
-
-  @override
-  Future<bool> dial(String phone) async {
-    dialled.add(phone);
-    return true;
-  }
-
-  @override
-  Future<bool> openZalo(String phone) async {
-    zalo.add(phone);
-    return zaloOpens;
-  }
-}
+import 'package:n11_shared/testing.dart';
 
 Future<void> mount(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1080, 9000);
@@ -41,7 +22,7 @@ Future<void> unmount(WidgetTester tester) async {
 OrderRuntime runtimeOf(SampleOrderStore store) => OrderRuntime(customer: SampleCustomerOrders(store), shop: SampleShopOrders(store), cart: CartController(source: SampleCustomerOrders(store)));
 
 void main() {
-  tearDown(() => orderPhoneDialer = const MethodChannelPhoneDialer());
+  tearDown(() => orderZaloLauncher = const MethodChannelContactLauncher());
 
   group('order model', () {
     testWidgets('only the exact value ZALO counts as a Zalo order; missing or unknown source stays an app order', (WidgetTester tester) async {
@@ -77,8 +58,8 @@ void main() {
     });
 
     testWidgets('a Zalo order shows the label, hides Sửa đơn even if the server still allows it, and offers Gọi khách and Nhắn Zalo', (WidgetTester tester) async {
-      final _Dialer dialer = _Dialer();
-      orderPhoneDialer = dialer;
+      final FakeContactLauncher launcher = FakeContactLauncher();
+      orderZaloLauncher = launcher;
       final SampleOrderStore store = SampleOrderStore();
       final String id = store.seed();
       store.markSource(id, 'ZALO');
@@ -92,13 +73,13 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('zalo-message-khách')));
       await tester.tap(find.byKey(const Key('zalo-message-khách')));
       await tester.pump(const Duration(milliseconds: 30));
-      expect(dialer.zalo, hasLength(1));
-      expect(dialer.zalo.single, startsWith('+84'));
+      expect(launcher.opened, hasLength(1));
+      expect(launcher.opened.single, matches(RegExp(r'^https://zalo\.me/84\d{9}$')));
       await unmount(tester);
     });
 
     testWidgets('when Zalo cannot be opened the number is copied and a message says so', (WidgetTester tester) async {
-      orderPhoneDialer = _Dialer(zaloOpens: false);
+      orderZaloLauncher = FakeContactLauncher()..result = false;
       final List<String> copied = <String>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (MethodCall call) async {
         if (call.method == 'Clipboard.setData') {
