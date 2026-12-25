@@ -90,13 +90,13 @@ describe('Zalo Mini App orders', () => {
   });
 
   afterAll(async () => {
-    await app.pool.query("DELETE FROM app.system_settings WHERE setting_key = 'zalo_ordering_enabled'");
-    await cleanupOrders(app, { shopIds: [shop.shopId], customerIds: [appCustomer.userId, zaloUserId], drivers: [], userIds: [shop.userId, appCustomer.userId, zaloUserId] });
-    if (addedPolicy) {
-      await app.pool.query('DELETE FROM app.shipping_fee_policy_versions WHERE applied_by = $1::uuid', [shop.userId]);
+    try {
+      await app.pool.query("DELETE FROM app.system_settings WHERE setting_key = 'zalo_ordering_enabled'");
+      await cleanupOrders(app, { shopIds: [shop.shopId], customerIds: [appCustomer.userId, zaloUserId], drivers: [], userIds: [shop.userId, appCustomer.userId, zaloUserId], policyAdded: addedPolicy });
+    } finally {
+      await app.close();
+      await new Promise<void>((resolve) => router.close(() => resolve()));
     }
-    await app.close();
-    await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
   it('a Zalo session places an order that is marked ZALO; the shop sees the source; an app order stays APP', async () => {
