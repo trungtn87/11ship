@@ -70,7 +70,7 @@ describe('P6-2 route snapshots under the runtime privileges (no row lock)', () =
   it('(c) an Order that points to a snapshot which no longer exists fails with ORDER_QUOTE_CHANGED (the pair guard refuses it first), not a generic database error', async () => {
     const orders = app.running.app.get(OrderRepository);
     const order = (routeSnapshotId: string | null, distanceM = 2500): NewOrder => ({
-      orderId: randomUUID(),
+      source: 'APP', orderId: randomUUID(),
       code: newOrderCode(),
       clientRef: randomUUID(),
       customerUserId: customer.userId,

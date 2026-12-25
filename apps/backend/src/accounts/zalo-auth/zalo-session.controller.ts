@@ -1,5 +1,6 @@
 import { Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { AllowZaloSession } from '../auth/allow-zalo-session';
+import { AllowZaloWhenOff } from '../auth/allow-zalo-when-off';
 import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
@@ -27,6 +28,7 @@ export class ZaloSessionController {
   @Post('logout')
   @HttpCode(204)
   @AllowZaloSession()
+  @AllowZaloWhenOff()
   @UseGuards(SessionAuthGuard)
   async logout(@Req() request: AuthenticatedRequest): Promise<void> {
     await this.service.logout(principalOf(request));
