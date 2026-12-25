@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { FakeZaloIdentityPort } from '../../apps/backend/src/accounts/zalo-auth/fake-zalo-identity-port';
 import { ZALO_IDENTITY_PORT } from '../../apps/backend/src/accounts/zalo-auth/zalo-identity-port';
 import { m14RouteAnswer } from './support/m14-fake-route';
+import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, Customer, Dish, Json, newCustomer, newDish, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
@@ -19,6 +21,7 @@ describe('Zalo Mini App orders', () => {
   let appCustomer: Customer;
   let zaloAccess = '';
   let zaloPhoneToken = '';
+  const extraCustomers: string[] = [];
   let zaloUserId = '';
   let zaloToken = '';
   let addedPolicy = false;
@@ -63,7 +66,10 @@ describe('Zalo Mini App orders', () => {
       {
         relaxTimeouts: true,
         configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } },
-        overrides: [{ provide: ZALO_IDENTITY_PORT, useValue: new FakeZaloIdentityPort() }],
+        overrides: [
+          { provide: ZALO_IDENTITY_PORT, useValue: new FakeZaloIdentityPort() },
+          { provide: M14_ROUTING, useValue: { origin: `http://127.0.0.1:${(router.address() as AddressInfo).port}`, timeoutMs: 3000 } },
+        ],
       },
     );
     await app.pool.query('DELETE FROM app.client_login_failures');
@@ -96,7 +102,7 @@ describe('Zalo Mini App orders', () => {
   afterAll(async () => {
     try {
       await app.pool.query("DELETE FROM app.system_settings WHERE setting_key = 'zalo_ordering_enabled'");
-      await cleanupOrders(app, { shopIds: [shop.shopId], customerIds: [appCustomer.userId, zaloUserId], drivers: [], userIds: [shop.userId, appCustomer.userId, zaloUserId], policyAdded: addedPolicy });
+      await cleanupOrders(app, { shopIds: [shop.shopId], customerIds: [appCustomer.userId, zaloUserId, ...extraCustomers], drivers: [], userIds: [shop.userId, appCustomer.userId, zaloUserId, ...extraCustomers], policyAdded: addedPolicy });
     } finally {
       await app.close();
       await new Promise<void>((resolve) => router.close(() => resolve()));
@@ -131,6 +137,38 @@ describe('Zalo Mini App orders', () => {
     await app.pool.query(cartSql, [appCustomer.userId, shop.shopId, cartLines]);
     expect((await place(appCustomer.token)).status).toBe(201);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.customer_carts WHERE user_id = $1::uuid', [appCustomer.userId])).toBe(0);
+  });
+
+  it('the order views tell a Zalo order from an app order: customer flags, shop source, delivery order_source', async () => {
+    const freshPhone = randomPhone();
+    app.track(freshPhone.normalized);
+    const freshLogin = await app.call('POST', '/zalo/auth/login', {
+      body: { access_token: `fake:zid${Date.now().toString(36)}b`, phone_token: `fake:${freshPhone.local}`, device_id: 'zalo-device-9003', consent: CONSENT, full_name: 'Khách Zalo Hai' },
+    });
+    expect(freshLogin.status).toBe(200);
+    const freshToken = String((dataOf(freshLogin) as Json).access_token);
+    const freshUser = (await app.pool.query<{ user_id: string }>('SELECT user_id FROM app.users WHERE phone_normalized = $1', [freshPhone.normalized])).rows[0]?.user_id as string;
+    extraCustomers.push(freshUser);
+    const freshApp = await newCustomer(app, 'Khách App Hai');
+    extraCustomers.push(freshApp.userId);
+    const zaloPlaced = dataOf(await place(freshToken)) as Json;
+    const appPlaced = dataOf(await place(freshApp.token)) as Json;
+    const zaloRead = dataOf(await call(freshToken, 'GET', `/customers/me/orders/${String(zaloPlaced.order_id)}`)) as Json;
+    const appRead = dataOf(await call(freshApp.token, 'GET', `/customers/me/orders/${String(appPlaced.order_id)}`)) as Json;
+    expect(zaloRead.source).toBe('ZALO');
+    expect(appRead.source).toBe('APP');
+    expect(zaloRead.can).toMatchObject({ edit: false, reorder: false, request_address_change: false, cancel_address_change: false });
+    expect(appRead.can).toMatchObject({ edit: true, reorder: true });
+    for (const [placed, expected] of [[zaloPlaced, 'ZALO'], [appPlaced, 'APP']] as const) {
+      const id = String(placed.order_id);
+      const asShop = dataOf(await call(shop.token, 'GET', `/shop/me/orders/${id}`)) as Json;
+      expect(asShop.source).toBe(expected);
+      const confirmed = dataOf(await call(shop.token, 'POST', `/shop/me/orders/${id}/confirm`, { expected_version: (placed as Json).version })) as Json;
+      const called = await call(shop.token, 'POST', `/shop/me/orders/${id}/call-shipper`, { expected_version: confirmed.version });
+      expect([called.status, called.text.slice(0, 160)]).toEqual([201, called.text.slice(0, 160)]);
+      const delivery = (dataOf(called) as Json).delivery as Json;
+      expect(delivery.order_source).toBe(expected);
+    }
   });
 
   it('the client cannot choose the source: a body field is ignored or refused, never stored', async () => {

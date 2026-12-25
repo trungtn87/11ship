@@ -33,6 +33,7 @@ export interface DeliveryRow {
   readonly displayCode?: string | null;
   readonly source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
   readonly orderId: string | null;
+  readonly orderSource?: 'APP' | 'ZALO' | null;
   readonly previousDeliveryId: string | null;
   readonly shopId: string | null;
   readonly requestedBy: string;
@@ -79,6 +80,7 @@ interface RawDelivery {
   display_code?: string | null;
   source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
   order_id: string | null;
+  order_source?: 'APP' | 'ZALO' | null;
   previous_delivery_id: string | null;
   shop_id: string | null;
   requested_by: string;
@@ -126,7 +128,8 @@ export const DELIVERY_COLUMNS = `d.delivery_id::text AS delivery_id, d.code, app
   d.fee_mode, d.fee_payer, d.fee_vnd::text AS fee_vnd, d.route_distance_m, d.route_snapshot_id::text AS route_snapshot_id,
   ${ms('d.search_started_at', 'started_ms')}, ${ms('d.search_expires_at', 'expires_ms')}, ${ms('d.search_stopped_at', 'stopped_ms')},
   ${ms('d.reminded_5_at', 'r5_ms')}, ${ms('d.reminded_15_at', 'r15_ms')}, ${ms('d.picked_up_at', 'picked_ms')}, ${ms('d.ended_at', 'ended_ms')}, d.end_reason,
-  ${ms('d.created_at', 'created_ms')}, ${ms('d.updated_at', 'updated_ms')}`;
+  ${ms('d.created_at', 'created_ms')}, ${ms('d.updated_at', 'updated_ms')},
+  (SELECT o.source FROM app.orders o WHERE o.order_id = d.order_id) AS order_source`;
 
 export function toDelivery(row: RawDelivery): DeliveryRow {
   return {
@@ -135,6 +138,7 @@ export function toDelivery(row: RawDelivery): DeliveryRow {
     displayCode: row.display_code ?? null,
     source: row.source,
     orderId: row.order_id,
+    orderSource: row.order_source ?? null,
     previousDeliveryId: row.previous_delivery_id,
     shopId: row.shop_id,
     requestedBy: row.requested_by,
