@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cancelOrder, codeOf, decideFee, failureOf, itemsTotalOf, listOrders, loginRequest, OrderError, placeOrder, previewOrder, readOrder } from '../../apps/zalo-food/src/orders-api.ts';
+import { cancelOrder, codeOf, decideFee, failureOf, feeQuestionOf, itemsTotalOf, listOrders, loginRequest, OrderError, placeOrder, previewOrder, readOrder } from '../../apps/zalo-food/src/orders-api.ts';
 
 const draft = { shopId: 's1', lines: [{ itemId: 'i1', quantity: 2, unitPriceVnd: 45000 }, { itemId: 'i2', quantity: 1, unitPriceVnd: 10000 }], recipientName: ' Người nhận ', recipientPhone: ' 0912345678 ', addressText: ' 12 Phố Huế ', lat: 21.0, lng: 105.8, note: '  ít cay ' };
 const quote = { status: 'PRICED', distance_m: 1800, fee_vnd: 10000, reason: null, policy_version: 1, snapshot: 'snap' };
@@ -85,14 +85,23 @@ describe('zalo food orders api', () => {
     assert.equal(cancel.seen[0].path, '/v1/customers/me/orders/o1/cancel');
   });
 
-  it('answers a fee proposal with accept or reject and the version', async () => {
+  it('answers a fee proposal with the delivery version, id and the offered fee', async () => {
+    const question = { deliveryId: 'd1', deliveryVersion: 4, offeredVnd: 15000, currentVnd: 12000, canDecline: true, expiresAt: 'x' };
     const accept = answering(200, { data: { order_id: 'o1' } });
-    await decideFee(accept.send, 't', 'o1', 4, true, 'k');
-    assert.deepEqual(JSON.parse(accept.seen[0].body), { decision: 'ACCEPT', expected_version: 4 });
+    await decideFee(accept.send, 't', 'o1', question, true, 'k');
+    assert.deepEqual(JSON.parse(accept.seen[0].body), { decision: 'ACCEPT', expected_version: 4, expected_delivery_id: 'd1', expected_fee_vnd: 15000 });
     const reject = answering(200, { data: { order_id: 'o1' } });
-    await decideFee(reject.send, 't', 'o1', 4, false, 'k');
+    await decideFee(reject.send, 't', 'o1', question, false, 'k');
     assert.equal(JSON.parse(reject.seen[0].body).decision, 'REJECT');
     assert.equal(reject.seen[0].path, '/v1/customers/me/orders/o1/delivery/fee');
+  });
+
+  it('reads the fee question only when the delivery carries a complete one', () => {
+    const base = { order_id: 'o1' };
+    assert.equal(feeQuestionOf({ ...base, delivery: null }), undefined);
+    assert.equal(feeQuestionOf({ ...base, delivery: { delivery_id: 'd', version: 1, fee_decision: null } }), undefined);
+    assert.equal(feeQuestionOf({ ...base, delivery: { delivery_id: 'd', version: 1, fee_decision: { offered_vnd: null, current_vnd: 1, can_decline: true, expires_at: 'x' } } }), undefined);
+    assert.deepEqual(feeQuestionOf({ ...base, delivery: { delivery_id: 'd', version: 2, fee_decision: { offered_vnd: 15000, current_vnd: 12000, can_decline: false, expires_at: 'x' } } }), { deliveryId: 'd', deliveryVersion: 2, offeredVnd: 15000, currentVnd: 12000, canDecline: false, expiresAt: 'x' });
   });
 
   it('never opens a chat, edit, reorder or cart endpoint', async () => {
@@ -103,7 +112,7 @@ describe('zalo food orders api', () => {
     await listOrders(send, 't', 'processing');
     await readOrder(send, 't', 'o');
     await cancelOrder(send, 't', 'o', 1, 'k');
-    await decideFee(send, 't', 'o', 1, true, 'k');
+    await decideFee(send, 't', 'o', { deliveryId: 'd', deliveryVersion: 1, offeredVnd: 1, currentVnd: null, canDecline: true, expiresAt: 'x' }, true, 'k');
     for (const path of paths) {
       assert.doesNotMatch(path, /chat|edit|reorder|cart|address-change/);
     }

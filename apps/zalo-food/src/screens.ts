@@ -107,7 +107,7 @@ export function renderHome(screen: HTMLElement, context: ScreenContext): void {
   const search = h('input', { class: 'c-input', type: 'search', placeholder: 'Tìm quán hoặc món', 'aria-label': 'Tìm kiếm', maxlength: '100' });
   const chips = h('div', { class: 'zf-chips' });
   const ranking = h('div', {});
-  screen.append(screenBar({ title: '11Food' }), h('div', { class: 'zf-area' }, areaButton), h('div', { class: 'zf-body c-stack' }, search, chips), tabs, h('div', { class: 'zf-body' }, ranking, results));
+  screen.append(screenBar({ title: '11Food' }), h('div', { class: 'zf-area' }, button({ label: 'Đơn của tôi', kind: 'secondary', compact: true, onClick: () => context.go('#/orders') }), areaButton), h('div', { class: 'zf-body c-stack' }, search, chips), tabs, h('div', { class: 'zf-body' }, ranking, results));
   let offset = 0;
   let term = '';
   let categoryId = '';

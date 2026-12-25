@@ -56,8 +56,26 @@ export interface OrderView {
   readonly items: readonly OrderItem[];
   readonly money: { readonly items_total_vnd: number; readonly fee: { readonly payer: string; readonly fee_vnd: number | null; readonly status: string }; readonly expected_total_vnd?: number | null };
   readonly can: { readonly cancel: boolean };
-  readonly delivery: Record<string, unknown> | null;
+  readonly delivery: { readonly delivery_id?: string; readonly version?: number; readonly fee_decision?: { readonly offered_vnd: number | null; readonly current_vnd: number | null; readonly can_decline: boolean; readonly expires_at: string } | null } | null;
   readonly created_at: string;
+}
+
+export interface FeeQuestion {
+  readonly deliveryId: string;
+  readonly deliveryVersion: number;
+  readonly offeredVnd: number;
+  readonly currentVnd: number | null;
+  readonly canDecline: boolean;
+  readonly expiresAt: string;
+}
+
+export function feeQuestionOf(order: OrderView): FeeQuestion | undefined {
+  const delivery = order.delivery;
+  const question = delivery?.fee_decision;
+  if (delivery === null || delivery === undefined || question === null || question === undefined || typeof delivery.delivery_id !== 'string' || typeof delivery.version !== 'number' || typeof question.offered_vnd !== 'number') {
+    return undefined;
+  }
+  return { deliveryId: delivery.delivery_id, deliveryVersion: delivery.version, offeredVnd: question.offered_vnd, currentVnd: question.current_vnd, canDecline: question.can_decline, expiresAt: question.expires_at };
 }
 
 export interface DraftLine {
@@ -178,8 +196,8 @@ export async function cancelOrder(send: Sender, token: string, orderId: string, 
   return dataOf(await send({ method: 'POST', path: `/v1/customers/me/orders/${encodeURIComponent(orderId)}/cancel`, bearer: token, idempotencyKey: key, body: JSON.stringify({ expected_version: version }) }), [200]) as unknown as OrderView;
 }
 
-export async function decideFee(send: Sender, token: string, orderId: string, version: number, accept: boolean, key: string): Promise<OrderView> {
-  const body = { decision: accept ? 'ACCEPT' : 'REJECT', expected_version: version };
+export async function decideFee(send: Sender, token: string, orderId: string, question: FeeQuestion, accept: boolean, key: string): Promise<OrderView> {
+  const body = { decision: accept ? 'ACCEPT' : 'REJECT', expected_version: question.deliveryVersion, expected_delivery_id: question.deliveryId, expected_fee_vnd: question.offeredVnd };
   return dataOf(await send({ method: 'POST', path: `/v1/customers/me/orders/${encodeURIComponent(orderId)}/delivery/fee`, bearer: token, idempotencyKey: key, body: JSON.stringify(body) }), [200]) as unknown as OrderView;
 }
 

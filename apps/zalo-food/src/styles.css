@@ -14,7 +14,7 @@ body { margin: 0; background: var(--c-bg); font-family: 'Plus Jakarta Sans', sys
 .zf-total { display: flex; justify-content: space-between; margin: 8px 0; }
 .zf-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .zf-cartbar { position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 488px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; min-height: var(--control-h); padding: 0 16px; border: 0; border-radius: var(--r-control); background: var(--c-yellow); font: inherit; cursor: pointer; }
-.zf-area { padding: 8px 16px 0; display: flex; justify-content: flex-end; }
+.zf-area { padding: 8px 16px 0; display: flex; justify-content: flex-end; gap: 8px; }
 .zf-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .zf-tab--chip { flex: none; padding: 0 16px; }
 .zf-actions { display: flex; gap: 8px; flex-wrap: wrap; }
