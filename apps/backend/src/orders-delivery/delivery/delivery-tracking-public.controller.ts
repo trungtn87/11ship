@@ -103,6 +103,9 @@ function applySecurityHeaders(res: HttpResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
 }
 
+const APP_STORE_URL = 'https://apps.apple.com/vn/app/11food/id6836866599';
+const APP_HINT = `<p class="foot">Xem chi tiết hơn trong app 11Food: <a href="${APP_STORE_URL}" rel="noopener noreferrer">iPhone (App Store)</a> · Android sắp có</p>`;
+
 const PAGE_STYLE = `
     [hidden] { display: none !important; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -141,6 +144,7 @@ const PAGE_STYLE = `
     .notice.warn { background: #FFF1B8; color: #4A3500; }
     #map { height: 220px; width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid #C9C7BC; }
     .expired p { color: #2B2B2B; }
+    .foot a { color: inherit; text-decoration: underline; }
     .foot { text-align: center; font-size: 0.875rem; color: #4A4A4A; padding: 8px 0 24px; }
     a:focus-visible, button:focus-visible { outline: 3px solid #191919; outline-offset: 2px; }
 `;
@@ -218,6 +222,7 @@ export class DeliveryTrackingPublicController {
         ${locNotice}
         <div id="map"${loc ? '' : ' hidden'}></div>
       </section>
+      ${APP_HINT}
       <p class="foot">Cung cấp bởi 11Ship</p>
     </main>`;
 

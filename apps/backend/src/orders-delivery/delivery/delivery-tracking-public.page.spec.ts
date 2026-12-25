@@ -110,6 +110,8 @@ describe('tracking page renders at /t/ and /track/ for both token lengths', () =
     expect(html).toContain('<!DOCTYPE html>');
     expect(html).toContain('Theo dõi giao hàng');
     expect(html).toContain('Cung cấp bởi 11Ship');
+    expect(html).toContain('https://apps.apple.com/vn/app/11food/id6836866599');
+    expect(html).toContain('Android sắp có');
     expect(html).toContain('#FFC400');
     expect(html).not.toContain('#0284c7');
   });
