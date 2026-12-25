@@ -73,12 +73,12 @@ describe('shop tracking link', () => {
   });
 
   afterAll(async () => {
-    await cleanupOrders(app, { shopIds: [shop.shopId, otherShop.shopId], customerIds: customers.map((c) => c.userId), drivers: [], userIds: [shop.userId, otherShop.userId, ...customers.map((c) => c.userId)] });
-    if (addedPolicy) {
-      await app.pool.query('DELETE FROM app.shipping_fee_policy_versions WHERE applied_by = $1::uuid', [shop.userId]);
+    try {
+      await cleanupOrders(app, { shopIds: [shop.shopId, otherShop.shopId], customerIds: customers.map((c) => c.userId), drivers: [], userIds: [shop.userId, otherShop.userId, ...customers.map((c) => c.userId)], policyAdded: addedPolicy });
+    } finally {
+      await app.close();
+      await new Promise<void>((resolve) => router.close(() => resolve()));
     }
-    await app.close();
-    await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
   it('the shop creates a tracking link for its own delivery; the public page opens; a second link replaces the first; revoke ends it; each step is audited', async () => {
@@ -105,7 +105,7 @@ describe('shop tracking link', () => {
       try {
         await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
         await client.query(sql, [deliveryId]);
-      } finally {
+    } finally {
         await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
         client.release();
       }
