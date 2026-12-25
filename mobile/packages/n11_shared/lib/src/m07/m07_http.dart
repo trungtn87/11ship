@@ -136,6 +136,16 @@ class HttpShopDeliverySource extends ShopDeliverySource {
       _delivery(await _call(session, 'POST', _path(id, '/cancel'), body: <String, Object?>{'reason': reason, 'expected_version': expectedVersion}, key: key));
 
   @override
+  Future<String> trackingLink(String id, {required String key}) async {
+    final Object? data = await _call(session, 'POST', _path(id, '/tracking-link'), body: <String, Object?>{}, key: key, ok: const <int>{200, 201});
+    final Object? url = data is Map ? data['tracking_url'] : null;
+    if (url is! String || url.isEmpty) {
+      throw const M07Failure(M07FailureKind.server);
+    }
+    return url;
+  }
+
+  @override
   Future<DeliveryView> recall(String id, {required String key}) async =>
       _delivery(await _call(session, 'POST', _path(id, '/recall'), body: <String, Object?>{}, key: key, ok: const <int>{200, 201}));
 

@@ -14,6 +14,7 @@ import '../m10/order_sections.dart';
 import 'm07_models.dart';
 import 'm07_source.dart';
 import 'm07_widgets.dart';
+import 'tracking_link_share.dart';
 
 const String kCancelExplain = 'Yêu cầu giao sẽ kết thúc, shipper (nếu đã nhận) được giải phóng và hệ thống ngừng tìm. Không tự hủy đơn món.';
 const String kCancelAfterPickupExplain = 'Shipper đã lấy hàng. Hủy bây giờ thì yêu cầu giao kết thúc, và hàng vẫn ở shipper cho tới khi bạn xác nhận đã nhận lại hoặc đã xử lý.';
@@ -511,6 +512,14 @@ class _ShopDeliveryDetailScreenState extends State<ShopDeliveryDetailScreen> wit
     }
   }
 
+  Future<void> _sendTrackingLink(DeliveryView d) async {
+    String? url;
+    if (await act('track-${d.deliveryId}', (String key) async => url = await widget.source.trackingLink(d.deliveryId, key: key), onConflict: _reload) && mounted && url != null) {
+      final String raw = url!;
+      await shareTrackingLink(raw.startsWith('http') ? raw : 'https://11ship.app${raw.startsWith('/') ? '' : '/'}$raw');
+    }
+  }
+
   Future<void> _recall(DeliveryView d) async {
     DeliveryView? fresh;
     if (await act('recall-${d.deliveryId}', (String key) async => fresh = await widget.source.recall(d.deliveryId, key: key), onConflict: _reload) && mounted && fresh != null) {
@@ -587,6 +596,7 @@ class _ShopDeliveryDetailScreenState extends State<ShopDeliveryDetailScreen> wit
 
   Widget? _bottom(DeliveryView d) {
     final List<Widget> actions = <Widget>[
+      if (d.state.isActive) N11Button(key: const Key('m07-send-tracking'), label: 'Gửi link theo dõi cho khách', icon: Icons.send_outlined, loading: busy, onPressed: busy ? null : () => _sendTrackingLink(d)),
       if (d.allows('recall')) N11Button(key: const Key('m07-recall'), label: 'Gọi lại shipper', icon: Icons.refresh, loading: busy, onPressed: busy ? null : () => _recall(d)),
       if (d.allows('cancel')) DangerButton(key: const Key('m07-cancel'), label: d.allows('cancel_after_pickup') ? 'Hủy giao (shipper đã lấy hàng)' : 'Hủy yêu cầu giao', onPressed: busy ? null : () => _cancel(d)),
     ];

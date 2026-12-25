@@ -106,6 +106,9 @@ class SampleShopSource extends ShopDeliverySource {
   Future<List<FeeBand>> feeBands() async => _bands;
 
   @override
+  Future<String> trackingLink(String id, {required String key}) async => 'https://11ship.app/t/sample-shop-$id';
+
+  @override
   Future<DeliveryView> cancel(String id, {required String reason, required int expectedVersion, required String key}) async {
     final DeliveryView d = _find(id);
     if (!d.allows('cancel')) {

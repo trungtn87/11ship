@@ -13,3 +13,5 @@ TrackingLinkSender trackingLinkSender = _systemShare;
 String trackingShareText(String url) => 'Bạn có thể theo dõi đơn giao hàng tại: $url';
 
 Future<void> shareTrackingLink(String url) => trackingLinkSender(trackingShareText(url), 'Theo dõi đơn giao hàng');
+
+String absoluteTrackingUrl(String raw) => raw.startsWith('http') ? raw : 'https://11ship.app${raw.startsWith('/') ? '' : '/'}$raw';

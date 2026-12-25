@@ -118,6 +118,21 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('shop detail: the send button creates the link for this delivery and hands the full link to the share sheet; ended deliveries have no button', (WidgetTester tester) async {
+      final List<String> sent = <String>[];
+      final TrackingLinkSender saved = trackingLinkSender;
+      trackingLinkSender = (String text, String subject) async => sent.add(text);
+      addTearDown(() => trackingLinkSender = saved);
+      await mount(tester, ShopDeliveryDetailScreen(source: SampleShopSource(), deliveryId: 'd-acc'));
+      await tap(tester, key('m07-send-tracking'));
+      expect(sent, hasLength(1));
+      expect(sent.single, trackingShareText('https://11ship.app/t/sample-shop-d-acc'));
+      await unmount(tester);
+      await mount(tester, ShopDeliveryDetailScreen(source: SampleShopSource(), deliveryId: 'd-done'));
+      expect(key('m07-send-tracking'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('Q03 searching: server timer, marks, cancel needs a reason and does not touch the order', (WidgetTester tester) async {
       final SampleShopSource source = SampleShopSource();
       await mount(tester, ShopDeliveryDetailScreen(source: source, deliveryId: 'd-wait'));

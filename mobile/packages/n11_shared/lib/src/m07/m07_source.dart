@@ -139,6 +139,8 @@ abstract class ShopDeliverySource {
 
   Future<DeliveryView> recall(String id, {required String key});
 
+  Future<String> trackingLink(String id, {required String key}) async => throw const M07Failure(M07FailureKind.notReady);
+
   Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, int? expectedFeeVnd, required String key});
 
   Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, int? expectedFeeVnd, required String key});
