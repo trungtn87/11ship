@@ -1,4 +1,4 @@
-import { getRouteParams, getShareableLink, openPhone, openShareSheet } from 'zmp-sdk/apis';
+import { authorize, getAccessToken, getPhoneNumber, getRouteParams, getShareableLink, openPhone, openShareSheet } from 'zmp-sdk/apis';
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -55,4 +55,19 @@ export async function callShop(phone: string): Promise<void> {
     }
   }
   window.location.href = `tel:${phone}`;
+}
+
+export interface ZaloCredentials {
+  readonly accessToken: string;
+  readonly phoneToken: string;
+}
+
+export async function zaloCredentials(): Promise<ZaloCredentials | undefined> {
+  try {
+    await authorize({ scopes: ['scope.userPhonenumber'] });
+    const [accessToken, phone] = await Promise.all([getAccessToken(), getPhoneNumber()]);
+    return typeof accessToken === 'string' && accessToken !== '' && typeof phone.token === 'string' && phone.token !== '' ? { accessToken, phoneToken: phone.token } : undefined;
+  } catch {
+    return undefined;
+  }
 }
