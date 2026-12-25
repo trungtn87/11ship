@@ -62,7 +62,12 @@ export interface ZaloCredentials {
   readonly phoneToken: string;
 }
 
+declare const __MOCK_BUILD__: boolean;
+
 export async function zaloCredentials(): Promise<ZaloCredentials | undefined> {
+  if (__MOCK_BUILD__) {
+    return { accessToken: 'fake:mock', phoneToken: 'fake:0900000000' };
+  }
   try {
     await authorize({ scopes: ['scope.userPhonenumber'] });
     const [accessToken, phone] = await Promise.all([getAccessToken(), getPhoneNumber()]);

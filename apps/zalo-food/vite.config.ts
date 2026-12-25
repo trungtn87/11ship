@@ -17,7 +17,13 @@ export default defineConfig({
     },
   ],
   resolve: {
-    alias: process.env.ZALO_MOCK === '1' ? [] : [{ find: /^\.\/mock-data\.js$/, replacement: fileURLToPath(new URL('./src/mock-data-off.ts', import.meta.url)) }],
+    alias:
+      process.env.ZALO_MOCK === '1'
+        ? []
+        : [
+            { find: /^\.\/mock-data\.js$/, replacement: fileURLToPath(new URL('./src/mock-data-off.ts', import.meta.url)) },
+            { find: /^\.\/mock-orders\.js$/, replacement: fileURLToPath(new URL('./src/mock-orders-off.ts', import.meta.url)) },
+          ],
   },
   publicDir: '../client-shared/public',
   define: {

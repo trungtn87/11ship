@@ -1,11 +1,16 @@
 import { createTransport } from '../../client-shared/src/auth/transport.js';
 import { Answer, OrderError, Sender } from './orders-api.js';
+import { mockOrdersAnswer } from './mock-orders.js';
 
 declare const __API_BASE__: string;
+declare const __MOCK_BUILD__: boolean;
 
 const transport = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: __API_BASE__ });
 
 export const sendReal: Sender = async (request) => {
+  if (__MOCK_BUILD__ && mockOrdersAnswer !== undefined) {
+    return mockOrdersAnswer(request, Date.now());
+  }
   const result = await transport.send(request);
   if (result.kind === 'timeout') {
     throw new OrderError('timeout', undefined);

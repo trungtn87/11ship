@@ -3,7 +3,9 @@ import '../../client-shared/public/tokens.css';
 import '../../client-shared/public/design.css';
 import '../../client-shared/public/components.css';
 import { h } from '../../client-shared/src/dom.js';
-import { renderAreas, renderCart, renderHome, ScreenContext } from './screens.js';
+import { renderCart } from './checkout-screen.js';
+import { renderOrder } from './order-screen.js';
+import { renderAreas, renderHome, ScreenContext } from './screens.js';
 import { renderShop } from './shop-page.js';
 import { entryShopId } from './zalo.js';
 
@@ -51,6 +53,9 @@ function render(): void {
       break;
     case 'shop':
       renderShop(screen, context, route.id ?? '');
+      break;
+    case 'order':
+      renderOrder(screen, context, route.id ?? '');
       break;
     case 'cart':
       renderCart(screen, context);

@@ -1,8 +1,7 @@
 import { ApiError, Area, assetUrl, Category, Dish, imageUrl, listAreas, listCategories, listDishes, listRankings, listShops, PAGE_SIZE, ShopSummary } from './api.js';
-import { addressPicker } from './address.js';
-import { changeQuantity, clearCart, formatVnd, itemCount, loadCart, Store, subtotalVnd } from './cart.js';
+import { formatVnd, itemCount, loadCart, Store, subtotalVnd } from './cart.js';
 import { h } from '../../client-shared/src/dom.js';
-import { AppBarOptions, appBar, banner, button, chip, emptyState, list, listItem, skeleton, toast } from '../../client-shared/src/components.js';
+import { AppBarOptions, appBar, banner, button, chip, emptyState, list, listItem, skeleton } from '../../client-shared/src/components.js';
 
 export const embedded = /Zalo/i.test(globalThis.navigator?.userAgent ?? '');
 
@@ -204,40 +203,4 @@ function dishRow(dish: Dish, open: () => void): HTMLElement {
   const row = h('button', { type: 'button', class: 'zf-card' }, thumb(dish.image_id === null ? undefined : imageUrl(dish.image_id), dish.name), h('span', { class: 'zf-card__text' }, h('strong', {}, dish.name), h('span', { class: 'c-item__sub' }, dish.shop.name)), h('strong', {}, formatVnd(dish.price_vnd)));
   row.addEventListener('click', open);
   return row;
-}
-
-export function renderCart(screen: HTMLElement, context: ScreenContext): void {
-  const body = h('div', { class: 'c-stack zf-body' });
-  const destination = addressPicker();
-  screen.append(screenBar({ title: 'Giỏ hàng', onBack: context.back }), body);
-  const draw = (): void => {
-    const cart = loadCart(context.store);
-    if (cart === undefined) {
-      body.replaceChildren(emptyState({ icon: 'box', title: 'Giỏ hàng trống', action: { label: 'Xem quán', onClick: () => context.go('#/') } }));
-      return;
-    }
-    const rows = cart.lines.map((line) => {
-      const minus = button({ label: '−', kind: 'secondary', compact: true, onClick: () => { changeQuantity(context.store, line.itemId, -1); draw(); } });
-      const plus = button({ label: '+', kind: 'secondary', compact: true, onClick: () => { changeQuantity(context.store, line.itemId, 1); draw(); } });
-      return h('div', { class: 'zf-card zf-card--static' }, h('span', { class: 'zf-card__text' }, h('strong', {}, line.name), h('span', { class: 'c-item__sub' }, formatVnd(line.priceVnd))), minus, h('span', { class: 'zf-qty' }, String(line.quantity)), plus);
-    });
-    const field = (label: string, name: string, type = 'text'): HTMLElement => h('label', { class: 'zf-field' }, label, h('input', { class: 'c-input', name, type, autocomplete: 'off' }));
-    const submit = button({ label: 'Đặt hàng (COD)', onClick: () => {
-      const place = destination.read();
-      toast(place.text === '' && place.latitude === undefined ? 'Hãy nhập địa chỉ hoặc chọn trên bản đồ.' : place.covered === false ? 'Địa chỉ nằm ngoài khu vực phục vụ.' : 'Bản thử: chưa gửi đơn.');
-    } });
-    body.replaceChildren(
-      h('h2', { class: 'c-h2' }, cart.shopName),
-      ...rows,
-      h('p', { class: 'zf-total' }, 'Tạm tính ', h('strong', {}, formatVnd(subtotalVnd(cart)))),
-      banner({ kind: 'info', title: 'Bản chạy thử', text: 'Màn này chỉ là giao diện, đơn chưa được gửi. Phí ship do quán và tài xế xác nhận, thanh toán khi nhận hàng.' }),
-      field('Họ tên', 'name'),
-      field('Số điện thoại', 'phone', 'tel'),
-      destination.element,
-      field('Ghi chú', 'note'),
-      submit,
-      button({ label: 'Xoá giỏ hàng', kind: 'danger-outline', onClick: () => { clearCart(context.store); draw(); } }),
-    );
-  };
-  draw();
 }
