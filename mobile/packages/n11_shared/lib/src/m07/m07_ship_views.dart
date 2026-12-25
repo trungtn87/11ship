@@ -851,7 +851,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
     ];
     final List<List<double>> road = active ? (d.route?.points ?? const <List<double>>[]) : const <List<double>>[];
     final List<Widget> body = <Widget>[
-      Wrap(spacing: N11Space.gap2, runSpacing: N11Space.gap2, children: <Widget>[Text(d.code, key: const Key('m07-ship-code'), style: N11Text.title), N11Chip(chip.label, kind: chip.kind)]),
+      Wrap(spacing: N11Space.gap2, runSpacing: N11Space.gap2, children: <Widget>[if (d.fromZalo) const ZaloOrderBadge(), Text(d.code, key: const Key('m07-ship-code'), style: N11Text.title), N11Chip(chip.label, kind: chip.kind)]),
       actionBanner(),
       if (d.addressChange != null)
         AddressChangeBanner(
@@ -902,7 +902,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
               const SizedBox(height: N11Space.gap3),
               const Divider(height: 1, thickness: 1, color: N11Colors.line),
               const SizedBox(height: N11Space.gap3),
-              _partyRow(key: 'm07-recipient-card', role: 'Người nhận', name: d.recipient.name, phone: d.recipient.phone, who: 'người nhận', lines: <String>['Địa chỉ: ${d.recipient.addressText ?? '—'}', if (d.dropoffNote != null && d.dropoffNote!.isNotEmpty) 'Hướng dẫn tìm đường: ${d.dropoffNote!}']),
+              _partyRow(key: 'm07-recipient-card', role: 'Người nhận', name: d.recipient.name, phone: d.recipient.phone, who: 'người nhận', zalo: d.fromZalo, lines: <String>['Địa chỉ: ${d.recipient.addressText ?? '—'}', if (d.dropoffNote != null && d.dropoffNote!.isNotEmpty) 'Hướng dẫn tìm đường: ${d.dropoffNote!}']),
             ],
           ),
         ),
@@ -927,7 +927,8 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
         ),
       ),
       if (active || d.state == DeliveryState.completed)
-        if (_chatFor(d) case final OrderChatController chat)
+        if (!d.fromZalo)
+          if (_chatFor(d) case final OrderChatController chat)
           ListenableBuilder(
             listenable: chat,
             builder: (BuildContext context, Widget? _) => OrderSection(id: 'chat', title: 'Trao đổi đơn hàng', summary: chat.summary, initiallyExpanded: true, builder: (BuildContext _) => OrderChatPanel(controller: chat)),
@@ -948,7 +949,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
     return M07PageParts(body, bottom: active ? _bottom(d) : null);
   }
 
-  Widget _partyRow({required String key, required String role, required String name, String? phone, required String who, required List<String> lines}) {
+  Widget _partyRow({required String key, required String role, required String name, String? phone, required String who, required List<String> lines, bool zalo = false}) {
     final String? shown = phone == null ? null : (dialNumberText(phone) ?? phone);
     return KeyedSubtree(
       key: Key(key),
@@ -966,6 +967,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
               ],
             ),
           ),
+          if (zalo) ZaloMessageButton(phone: phone, who: who),
           QuickCall(phone: phone, who: who),
         ],
       ),

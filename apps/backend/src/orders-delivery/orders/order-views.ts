@@ -174,7 +174,8 @@ export class OrderViews {
     view.address_change_request = addressChangeView(latestAddressChange, nowMs);
     const canRequestAddressChange = o.status === 'PREPARING' && (latest === undefined || (!['picked_up', 'delivering', 'completed', 'failed'].includes(latest.state) && latest.pickedUpAtMs === null)) && (activeAddressChange === undefined || nowMs >= activeAddressChange.expiresAtMs);
     const canCancelAddressChange = activeAddressChange !== undefined && activeAddressChange.status === 'PENDING' && nowMs < activeAddressChange.expiresAtMs;
-    view.can = { edit: o.status === 'PENDING_CONFIRMATION', cancel: customerMayCancel(o.status) || customerMayCancelUnshipped(o.status, o.status === 'PREPARING' && (await this.orders.awaitingDispatchOver(context, o.orderId, DISPATCH_ESCALATION_AFTER_MS))), cancel_after_pickup: customerMayCancelAfterPickup(o.status, latest?.state ?? null), reorder: true, request_address_change: canRequestAddressChange, cancel_address_change: canCancelAddressChange };
+    const fromZalo = o.source === 'ZALO';
+    view.can = { edit: o.status === 'PENDING_CONFIRMATION' && !fromZalo, cancel: customerMayCancel(o.status) || customerMayCancelUnshipped(o.status, o.status === 'PREPARING' && (await this.orders.awaitingDispatchOver(context, o.orderId, DISPATCH_ESCALATION_AFTER_MS))), cancel_after_pickup: customerMayCancelAfterPickup(o.status, latest?.state ?? null), reorder: !fromZalo, request_address_change: canRequestAddressChange && !fromZalo, cancel_address_change: canCancelAddressChange && !fromZalo };
     if (detail) {
       Object.assign(view, await routeFieldsOf(this.snapshots, context, o.routeSnapshotId, true, true));
       view.timeline = (await this.orders.listEvents(context, o.orderId, 200)).map((e) => eventView(e, true));

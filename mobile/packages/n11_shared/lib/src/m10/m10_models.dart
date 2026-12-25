@@ -341,6 +341,7 @@ class DeliveryBrief {
 class OrderView {
   const OrderView({
     required this.orderId,
+    this.source,
     required this.code,
     required this.status,
     required this.display,
@@ -380,6 +381,7 @@ class OrderView {
     final Object? can = m['can'];
     return OrderView(
       orderId: _str(m['order_id']),
+      source: _strOrNull(m['source']),
       code: _str(m['display_code'] ?? m['code']),
       status: _str(m['status']),
       display: displayStatusOf(_str(m['display_status'])),
@@ -419,6 +421,8 @@ class OrderView {
   }
 
   final String orderId;
+  final String? source;
+  bool get fromZalo => source == 'ZALO';
   final String code;
   final String status;
   final DisplayStatus display;
@@ -464,12 +468,13 @@ class OrderView {
 }
 
 class OrderSummary {
-  const OrderSummary({required this.orderId, required this.code, required this.display, required this.version, required this.shopName, required this.recipientName, required this.lineCount, required this.itemsVnd, required this.scheduledFor, required this.edited, required this.needsAttention, required this.createdAt});
+  const OrderSummary({required this.orderId, this.source, required this.code, required this.display, required this.version, required this.shopName, required this.recipientName, required this.lineCount, required this.itemsVnd, required this.scheduledFor, required this.edited, required this.needsAttention, required this.createdAt});
 
   factory OrderSummary.fromJson(Object? raw) {
     final Map<String, Object?> m = _obj(raw);
     return OrderSummary(
       orderId: _str(m['order_id']),
+      source: _strOrNull(m['source']),
       code: _str(m['display_code'] ?? m['code']),
       display: displayStatusOf(_str(m['display_status'])),
       version: _int(m['version']),
@@ -485,6 +490,8 @@ class OrderSummary {
   }
 
   final String orderId;
+  final String? source;
+  bool get fromZalo => source == 'ZALO';
   final String code;
   final DisplayStatus display;
   final int version;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../m02/shop_contact.dart';
 import '../tokens.dart';
 
 class OrderSection extends StatefulWidget {
@@ -137,6 +138,8 @@ class MethodChannelPhoneDialer extends PhoneDialer {
 
 PhoneDialer orderPhoneDialer = const MethodChannelPhoneDialer();
 
+ContactLauncher orderZaloLauncher = const MethodChannelContactLauncher();
+
 class QuickCall extends StatelessWidget {
   const QuickCall({super.key, required this.phone, this.who = ''});
 
@@ -170,6 +173,61 @@ class QuickCall extends StatelessWidget {
         onPressed: () => _press(context, number),
         icon: const Icon(Icons.call, size: 18),
         label: const Text('Gọi', style: N11Text.bodyStrong),
+      ),
+    );
+  }
+}
+
+class ZaloOrderBadge extends StatelessWidget {
+  const ZaloOrderBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const Key('zalo-order-badge'),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: N11Colors.yellowSoft, borderRadius: BorderRadius.circular(8)),
+        child: const Text('Đơn Zalo', style: N11Text.caption),
+      );
+}
+
+class ZaloMessageButton extends StatelessWidget {
+  const ZaloMessageButton({super.key, required this.phone, this.who = ''});
+
+  final String? phone;
+
+  final String who;
+
+  Future<void> _press(BuildContext context, String number) async {
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+    bool opened = false;
+    try {
+      opened = await orderZaloLauncher.openUrl('https://zalo.me/${number.substring(1)}');
+    } on Object {
+      opened = false;
+    }
+    if (opened) {
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: number));
+    messenger?.showSnackBar(const SnackBar(content: Text('Không mở được Zalo. Đã sao chép số điện thoại.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? number = dialNumberOf(phone);
+    if (number == null) {
+      return const SizedBox.shrink();
+    }
+    return Semantics(
+      button: true,
+      label: who.isEmpty ? 'Nhắn Zalo' : 'Nhắn Zalo cho $who',
+      excludeSemantics: true,
+      child: TextButton.icon(
+        key: Key('zalo-message-${who.isEmpty ? 'phone' : who}'),
+        style: TextButton.styleFrom(backgroundColor: N11Colors.yellowSoft, foregroundColor: N11Colors.black, minimumSize: const Size(72, kTapMin), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        onPressed: () => _press(context, number),
+        icon: const Icon(Icons.chat_bubble_outline, size: 18),
+        label: const Text('Nhắn Zalo', style: N11Text.bodyStrong),
       ),
     );
   }

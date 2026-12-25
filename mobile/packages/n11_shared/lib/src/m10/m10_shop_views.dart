@@ -413,9 +413,9 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
   Widget? _bottom(OrderView o) {
     final List<Widget> buttons = <Widget>[
       if (o.allowed('confirm')) GuideAnchor(id: 'order-confirm', enabled: !busy, child: N11Button(key: const Key('order-confirm'), label: o.edited ? 'Xác nhận đơn đã sửa' : 'Xác nhận đơn', loading: busy, onPressed: () => unawaited(_confirm(o)))),
-      if (o.allowed('edit') || o.allowed('reject'))
+      if ((o.allowed('edit') && !o.fromZalo) || o.allowed('reject'))
         OrderActionsBar(
-          edit: o.allowed('edit') ? N11Button(key: const Key('order-edit'), label: 'Sửa đơn', icon: Icons.edit_outlined, kind: ButtonKind.secondary, onPressed: busy ? null : () => unawaited(_edit(o))) : null,
+          edit: o.allowed('edit') && !o.fromZalo ? N11Button(key: const Key('order-edit'), label: 'Sửa đơn', icon: Icons.edit_outlined, kind: ButtonKind.secondary, onPressed: busy ? null : () => unawaited(_edit(o))) : null,
           destructive: o.allowed('reject') ? DangerButton(key: const Key('order-reject'), label: 'Từ chối đơn', outlined: false, onPressed: busy ? null : () => unawaited(_reject(o))) : null,
         ),
       if (o.allowed('call_shipper')) GuideAnchor(id: 'order-call', enabled: !busy, child: N11Button(key: const Key('order-call'), label: o.deliveries.isEmpty ? 'Gọi shipper' : 'Gọi lại shipper', loading: busy, onPressed: () => unawaited(_call(o)))),
@@ -470,6 +470,7 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            if (o.fromZalo) const Padding(padding: EdgeInsets.only(bottom: 4), child: ZaloOrderBadge()),
             Row(
               children: <Widget>[
                 Expanded(child: Text(o.recipient.name, key: const Key('order-recipient'), style: N11Text.h2)),
@@ -526,11 +527,12 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
       if (d != null) _deliverySection(o, d),
       OrderSection(
         id: 'customer',
-        title: 'Khách / Người nhận',
+        title: o.fromZalo ? 'Khách Zalo / Người nhận' : 'Khách / Người nhận',
         summary: [o.recipient.name, dialNumberText(o.recipient.phone) ?? ''].where((String s) => s.isNotEmpty).join(' · '),
-        initiallyExpanded: false,
+        initiallyExpanded: o.fromZalo && live,
         trailing: live ? QuickCall(phone: o.recipient.phone, who: 'khách') : null,
         builder: (BuildContext _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          if (o.fromZalo && live) Align(alignment: Alignment.centerLeft, child: ZaloMessageButton(phone: o.recipient.phone, who: 'khách')),
           KeyValueRows(<(String, String)>[('Địa chỉ', o.recipient.addressText)]),
           if (o.note != null) Container(key: const Key('order-customer-note'), margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(N11Space.gap2), decoration: BoxDecoration(color: N11Colors.yellowFaint, borderRadius: BorderRadius.circular(kRadiusControl)), child: Text('Ghi chú của khách: ${o.note}', style: N11Text.body))
         ]),
@@ -570,7 +572,7 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
             legacyReferenceOnly: o.legacyReferenceOnly,
           ),
         ),
-      if (_chat != null)
+      if (_chat != null && !o.fromZalo)
         ListenableBuilder(
           listenable: _chat!,
           builder: (BuildContext context, Widget? _) => OrderSection(id: 'chat', title: 'Trao đổi đơn hàng', summary: _chat!.summary, initiallyExpanded: true, builder: (BuildContext _) => OrderChatPanel(controller: _chat!)),
