@@ -4,6 +4,7 @@ import '../account/account_views.dart';
 import '../account/session_controller.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
+import '../guide/guide_controller.dart';
 import 'help_articles.dart';
 import 'help_search.dart';
 
@@ -60,6 +61,31 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       title: 'Trợ giúp',
       session: null,
       children: <Widget>[
+        if (((widget.app == HelpApp.food &&
+                    (widget.role == HelpRole.customer ||
+                        widget.role == HelpRole.shopOwner ||
+                        widget.role == HelpRole.guest)) ||
+                (widget.app == HelpApp.ship &&
+                    (widget.role == HelpRole.shipper ||
+                        widget.role == HelpRole.guest))) &&
+            GuideScope.maybeOf(context) != null) ...<Widget>[
+          N11List(
+            children: <Widget>[
+              N11ListItem(
+                key: const Key('help-replay-guide'),
+                icon: Icons.smart_toy_outlined,
+                title: 'Xem lại hướng dẫn',
+                sub: widget.app == HelpApp.ship
+                    ? 'Robot chỉ cách nhận đơn và giao đơn'
+                    : widget.role == HelpRole.shopOwner
+                        ? 'Robot chỉ cách lên thực đơn và xử lý đơn'
+                        : 'Robot dẫn các bước cơ bản',
+                onTap: () => GuideScope.maybeOf(context)?.restart(),
+              ),
+            ],
+          ),
+          const SizedBox(height: N11Space.gap3),
+        ],
         N11Field(
           fieldKey: const Key('help-search'),
           label: 'Tìm trợ giúp',

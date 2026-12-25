@@ -53,6 +53,17 @@ def wait(*labels, attempts=30):
     raise AssertionError(f'Android UI did not expose: {" or ".join(labels)}')
 
 
+def tap_label(label):
+    for node in nodes():
+        text = node.get('text', '') + '\n' + node.get('content-desc', '')
+        bounds = [int(n) for n in re.findall(r'\d+', node.get('bounds', ''))]
+        if label in text and len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+            adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+            time.sleep(1)
+            return True
+    return False
+
+
 def capture(name):
     time.sleep(1)
     (OUTPUT / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
@@ -67,6 +78,14 @@ try:
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
     wait('Tìm quán hoặc món')
+    try:
+        wait('mình là robot 11Food', attempts=4)
+        capture('00-food-guide')
+        assert tap_label('Bỏ qua'), 'the robot must offer Bỏ qua'
+        time.sleep(1)
+    except AssertionError as error:
+        if 'Bỏ qua' in str(error):
+            raise
     home_content = wait('Gần bạn', 'Chưa có quán đang phục vụ')
     capture('01-food-home-v5-390x844')
     logs = adb('logcat', '-d', '-s', 'flutter:E', 'AndroidRuntime:E')

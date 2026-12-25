@@ -5,6 +5,10 @@ import 'package:flutter/services.dart';
 
 import 'brand.dart';
 import 'config.dart';
+import 'guide/guide_coach.dart';
+import 'guide/guide_controller.dart';
+import 'guide/guide_store.dart';
+import 'help/help_articles.dart';
 import 'health.dart';
 import 'account/session_controller.dart';
 import 'm08/m08_controller.dart';
@@ -79,7 +83,7 @@ class TabSpec {
   final TabBody body;
 }
 
-class N11App extends StatelessWidget {
+class N11App extends StatefulWidget {
   const N11App({
     super.key,
     required this.brand,
@@ -92,8 +96,10 @@ class N11App extends StatelessWidget {
     this.updates,
     this.session,
     this.keepBottomNavOnChildRoutes = false,
+    this.guideStore = const PreferencesGuideProgressStore(),
   });
 
+  final GuideProgressStore guideStore;
   final String? navigationIdentity;
   final AppBrand brand;
   final List<TabSpec> tabs;
@@ -111,29 +117,55 @@ class N11App extends StatelessWidget {
   final Duration pollInterval;
 
   @override
+  State<N11App> createState() => _N11AppState();
+}
+
+class _N11AppState extends State<N11App> {
+  final GuidePopupObserver _popups = GuidePopupObserver();
+
+  @override
+  void dispose() {
+    _popups.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppBrand brand = widget.brand;
+    final SessionController? session = widget.session;
+    final AppUpdateController? updates = widget.updates;
     return MaterialApp(
       title: brand.name,
       debugShowCheckedModeBanner: false,
       theme: buildN11Theme(
         pageGradient: brand.id == AppId.food ? N11V5.homeGradient : null,
       ),
-      builder: updates == null
-          ? null
-          : (BuildContext context, Widget? child) => AppUpdateGate(
-              controller: updates!,
-              child: child ?? const SizedBox.shrink(),
-            ),
+      navigatorObservers: <NavigatorObserver>[_popups],
+      builder: (BuildContext context, Widget? child) {
+        Widget body = child ?? const SizedBox.shrink();
+        if (session != null) {
+          body = FirstRunGuideHost(
+            session: session,
+            app: brand.id == AppId.food ? HelpApp.food : HelpApp.ship,
+            store: widget.guideStore,
+            popups: _popups,
+            child: body,
+          );
+        }
+        return updates == null
+            ? body
+            : AppUpdateGate(controller: updates, child: body);
+      },
       home: N11Shell(
-        navigationIdentity: navigationIdentity,
+        navigationIdentity: widget.navigationIdentity,
         brand: brand,
-        tabs: tabs,
-        config: config,
-        transport: transport,
-        pollInterval: pollInterval,
-        notifications: notifications,
+        tabs: widget.tabs,
+        config: widget.config,
+        transport: widget.transport,
+        pollInterval: widget.pollInterval,
+        notifications: widget.notifications,
         session: session,
-        keepBottomNavOnChildRoutes: keepBottomNavOnChildRoutes,
+        keepBottomNavOnChildRoutes: widget.keepBottomNavOnChildRoutes,
       ),
     );
   }
@@ -383,6 +415,35 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     if (_tabAtRoot[index] != atRoot && mounted) {
       setState(() => _tabAtRoot[index] = atRoot);
     }
+  }
+
+  void _guideGoHome() {
+    Navigator.of(context, rootNavigator: true)
+        .popUntil((Route<dynamic> route) => route.isFirst);
+    for (int i = 0; i < _navigatorKeys.length; i++) {
+      _popTabToRoot(i);
+    }
+    if (_diagnostics) {
+      _closeDiagnostics();
+    }
+    final GuideController? guide = GuideScope.maybeOf(context);
+    final int home = guide?.homeTab == null
+        ? 0
+        : widget.tabs.indexWhere((TabSpec t) => t.id == guide!.homeTab);
+    _select(home < 0 ? 0 : home);
+    if (guide?.homeTab != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          guide?.landing?.call();
+        }
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    GuideScope.maybeOf(context)?.onRestart = _guideGoHome;
   }
 
   void _openDiagnostics() => setState(() => _diagnostics = true);

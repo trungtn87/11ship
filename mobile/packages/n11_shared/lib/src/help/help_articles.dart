@@ -115,7 +115,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Mở tab Đơn hàng để xem đơn và trạng thái.',
       'Khi quán chưa xác nhận, bấm "Sửa đơn" nếu muốn đổi món hoặc thông tin giao.',
       'Để hủy khi quán chưa xác nhận, bấm "Hủy đơn" rồi bấm "Hủy đơn" trong hộp xác nhận.',
-      'Sau khi quán đã xác nhận, bạn không tự hủy được. Hãy liên hệ quán.',
+      'Sau khi quán đã xác nhận, bạn chưa tự hủy được. Nếu quán xác nhận quá 40 phút mà vẫn chưa gọi shipper, nút "Hủy đơn" sẽ hiện lại để bạn hủy. Nếu chưa tới 40 phút, hãy liên hệ quán.',
       'Khi shipper đã lấy món, chỉ người đặt đơn hủy được bằng nút "Hủy đơn (shipper đã lấy hàng)". Bạn phải nhập lý do.',
     ],
     note: 'Hủy khi shipper đã lấy món: đơn kết thúc và shipper sẽ gọi quán để trả lại món. Ứng dụng không tự hoàn tiền hay bồi thường.',
@@ -180,7 +180,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Nếu không nhận đơn được, bấm "Từ chối đơn", ghi lý do. Khách sẽ thấy lý do này.',
       'Khi món đã chuẩn bị xong, bấm "Gọi shipper" và chọn "Khách trả phí" hoặc "Quán trả phí".',
     ],
-    note: 'Gọi shipper nghĩa là món đã chuẩn bị xong, sẵn sàng để shipper đến lấy.',
+    note: 'Gọi shipper nghĩa là món đã chuẩn bị xong, sẵn sàng để shipper đến lấy. Nếu quán xác nhận quá 40 phút mà chưa gọi shipper, khách có thể tự hủy đơn.',
   ),
 
   HelpArticle(
@@ -191,10 +191,10 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     apps: _shipOnly,
     roles: _shipperOnly,
     steps: <String>[
-      'Mở tab Tài khoản, chọn "Thông tin & Hồ sơ", rồi chọn "Hồ sơ shipper".',
-      'Bấm "Nhận đơn và ngừng hoạt động".',
-      'Bật công tắc "Nhận đơn".',
+      'Mở tab Trang chủ, bấm nút tròn ở khung trạng thái (dòng chữ Offline) để bật online.',
       'Bật GPS trên điện thoại và cho phép ứng dụng dùng vị trí chính xác. Khi đang nhận đơn, vị trí của bạn được chia sẻ.',
+      'Khi dòng trạng thái đổi thành Online, đơn có thể nhận hiện ngay bên dưới. Bấm lại nút tròn để tắt online.',
+      'Nút tròn bị mờ thì mở tab Tài khoản, chọn "Thông tin & Hồ sơ", rồi chọn "Hồ sơ shipper" để xem lý do.',
     ],
     note: 'Bật được khi tài khoản đang hoạt động. Khi nền tảng áp dụng thu phí, phí dịch vụ cũng cần đủ điều kiện nhận đơn. Khi nền tảng đang miễn phí phí nền tảng, bạn chưa cần nạp tiền. Nếu không bật được, xem mục "Không nhận được đơn". Tắt công tắc không hủy các đơn đã nhận.',
   ),
@@ -222,7 +222,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     apps: _shipOnly,
     roles: _shipperOnly,
     steps: <String>[
-      'Mở "Nhận đơn và ngừng hoạt động" và xem công tắc "Nhận đơn" đã bật chưa.',
+      'Mở tab Trang chủ và xem khung trạng thái đang ghi Online hay Offline. Nếu đang Offline, bấm nút tròn để bật online.',
       'Nếu dòng trạng thái ghi "Tạm dừng nhận đơn", bật GPS, cho phép vị trí chính xác và kiểm tra kết nối mạng.',
       'Kiểm tra các mục trên màn hình, gồm "Tài khoản hợp lệ" và, khi nền tảng áp dụng thu phí, phí dịch vụ đủ điều kiện nhận đơn.',
       'Nếu vẫn không bật được, bấm "Hướng dẫn xử lý khi không thể bật online, yêu cầu hoàn hoặc đóng hoạt động" để xem từng lý do.',
