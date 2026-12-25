@@ -15,3 +15,5 @@ String trackingShareText(String url) => 'Bạn có thể theo dõi đơn giao h�
 Future<void> shareTrackingLink(String url) => trackingLinkSender(trackingShareText(url), 'Theo dõi đơn giao hàng');
 
 String absoluteTrackingUrl(String raw) => raw.startsWith('http') ? raw : 'https://11ship.app${raw.startsWith('/') ? '' : '/'}$raw';
+
+Future<void> shareText(String text, String subject) => trackingLinkSender(text, subject);

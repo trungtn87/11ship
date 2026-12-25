@@ -25,6 +25,7 @@ import '../wallet/shop_wallet_screen.dart';
 import '../wallet/wallet_http.dart';
 import 'shop_setup_controller.dart';
 import 'shop_setup_views.dart';
+import 'zalo_shop_link_card.dart';
 
 String _hhmm(DateTime when) {
   final DateTime local = when.toLocal();
@@ -193,6 +194,7 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
       if (setup.justActivated) ShopSetupReadyBanner(onClose: setup.acknowledgeActivation),
       Text(o.name, key: const Key('manage-name'), style: N11Text.title),
       Align(alignment: Alignment.centerLeft, child: N11Chip(profileChip.$1, kind: profileChip.$2)),
+      if (!incomplete && !o.isDisabled) ZaloShopLinkCard(fetch: () => ops.session.protectedCall('GET', '/v1/shop/me/zalo-link')),
       if (ops.stale)
         N11Banner(
           key: const Key('manage-stale'),
