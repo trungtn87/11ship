@@ -46,6 +46,8 @@ describe('admin web shops - parsers', () => {
     expect(parseRow(listRow())).toMatchObject({ id: ID, code: 'K01', status: 'ACTIVE', areaName: 'Cao Bằng', itemsVisible: 2, itemsTotal: 3, availability: { reason: 'ONLINE' } });
     expect(parsePage({ items: [listRow()], total: 41, areas: [{ service_area_id: AREA, name: 'Cao Bằng', status: 'INACTIVE' }] })).toMatchObject({ total: 41, areas: [{ id: AREA, active: false }] });
     expect(parseDetail(detail())).toMatchObject({ id: ID, version: 3, actions: ['disable'], ordersOpen: 3, disableBlocked: true, ordersPreparing: 2, pickupLat: 22.66, hours: [{ weekday: 1, startMinute: 0, endMinute: 1440, endDayOffset: 0 }] });
+    expect(parseDetail(detail())).toMatchObject({ zaloShortSlug: null });
+    expect(parseDetail(detail({ zalo_short_slug: 'pho-ha-noi' }))).toMatchObject({ zaloShortSlug: 'pho-ha-noi' });
     expect(parseDetail(detail({ status: 'DISABLED', allowed_actions: ['ENABLE'], enable_blockers: ['PICKUP_POINT_MISSING'] }))).toMatchObject({ actions: ['enable'], enableBlockers: ['PICKUP_POINT_MISSING'] });
     const menu = parseMenu({
       categories: [{ category_id: AREA, name: 'Món chính', status: 'INACTIVE', item_count: 1 }],

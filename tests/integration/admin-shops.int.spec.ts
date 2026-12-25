@@ -275,6 +275,10 @@ describe('admin shop management (API)', () => {
       expect([path, codeOf(await read(undefined, path))]).toEqual([path, { status: 401, code: 'ADMIN_SESSION_INVALID' }]);
     }
     expect(adminData(await read(viewer, `/shops/${id}`)).allowed_actions).toEqual([]);
+    expect(adminData(await read(viewer, `/shops/${id}`)).zalo_short_slug).toBeNull();
+    await app.pool.query("INSERT INTO app.shop_short_links (shop_id, slug) VALUES ($1::uuid, 'quan-thu-nghiem') ON CONFLICT DO NOTHING", [id]);
+    expect(adminData(await read(viewer, `/shops/${id}`)).zalo_short_slug).toBe('quan-thu-nghiem');
+    await app.pool.query('DELETE FROM app.shop_short_links WHERE shop_id = $1::uuid', [id]);
     expect(adminData(await read(lockOnly, `/shops/${id}`)).allowed_actions).toEqual([]);
     expect((await read(lockOnly, '/shops')).status).toBe(200);
     expect(adminData(await read(manager, `/shops/${id}`)).allowed_actions).toEqual(['DISABLE']);
