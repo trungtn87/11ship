@@ -224,6 +224,10 @@
     "1800662400000_einvoice-jobs": {
       "sha256": "150218a5424013d3967d9fe59c3a9001efd17b8f6907961427ba9d0defb944c4",
       "review": "2026-12-24, automatic e-invoice jobs for wallet top-ups through SePay eInvoice (money and legal area, pending Codex and Owner review). Up only ADDS the table app.einvoice_jobs with its partial index and grants SELECT, INSERT, UPDATE to ship11_app when that role exists. No existing table, column, constraint, trigger, function, row or grant changes. The previous backend keeps working after Up because it never reads the table. The new backend needs the schema only when EINVOICE_ENABLED_FROM is set, which is unset by default. Down is refused while any job row exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1800748800000_zalo-ordering-setting-key": {
+      "sha256": "56d6ccae17c389202ac7b2ce83b63d0bded03e056ec2928cea8faff91248d3ac",
+      "review": "2026-12-24, switch for ordering through the Zalo Mini App (database and security area, pending Codex review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept zalo_ordering_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any zalo_ordering_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

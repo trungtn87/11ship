@@ -5,7 +5,7 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { AppError } from '../../platform/common/app-errors';
 import { PublicRateLimiter } from '../../orders-delivery/delivery/public-rate-limiter';
-import { REMEMBER_PHONE_ENABLED } from '../system-settings/system-settings-constants';
+import { REMEMBER_PHONE_ENABLED, ZALO_ORDERING_ENABLED } from '../system-settings/system-settings-constants';
 import { SystemSettingsReader } from '../system-settings/system-settings-reader';
 import { OpsIngestService } from './ops-ingest-service';
 import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } from './ops-client-rate-limits';
@@ -71,6 +71,13 @@ export class OpsClientController {
     const update = await this.ingest.updateCheck(q.component, q.versionCode);
     const rememberPhoneEnabled = await this.settings.isEnabled(REMEMBER_PHONE_ENABLED).catch(() => false);
     return { data: { ...update, wallet_ui_enabled: this.config.walletUiEnabled ?? false, remember_phone_enabled: rememberPhoneEnabled } };
+  }
+
+  @Get('zalo/config')
+  async zaloConfig(@Req() req: OtpIpRequest) {
+    this.#refuseOverLimit(this.ingestLimiter, req);
+    const orderingEnabled = await this.settings.isEnabled(ZALO_ORDERING_ENABLED).catch(() => false);
+    return { data: { ordering_enabled: orderingEnabled } };
   }
 
   @Get('app-updates/compatibility')
