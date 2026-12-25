@@ -174,6 +174,9 @@ class FakePush implements PushPort {
   Future<void> deleteToken() async => deleted++;
 
   @override
+  Future<void> setBadge(int count) async {}
+
+  @override
   Stream<String> get tokenRefreshes => refreshes.stream;
 
   @override
@@ -199,6 +202,9 @@ class _CountingPush implements PushPort {
 
   @override
   Future<void> deleteToken() => inner.deleteToken();
+
+  @override
+  Future<void> setBadge(int count) async {}
 
   @override
   Stream<String> get tokenRefreshes => inner.tokenRefreshes;
@@ -253,7 +259,12 @@ void main() {
       t.api.routes['GET /v1/notifications?filter=all&limit=30'] = (String m, String p, Map<String, String> h, String b) async =>
           json(200, <String, Object?>{'data': pageJson(<Map<String, Object?>>[itemJson('n1', 1, targetType: 'ORDER', targetId: 'server-order-id')], unread: 1, latest: 1)});
       final NotificationController c = NotificationController(session: t.session, source: source);
+      final List<int> badges = <int>[];
+      c.onUnreadChanged = badges.add;
       await c.load();
+      expect(badges, <int>[1]);
+      await c.load();
+      expect(badges, <int>[1]);
       t.api.routes['POST /v1/notifications/n1/open'] = (String m, String p, Map<String, String> h, String b) async => apiError(403, 'DEVICE_PROOF_INVALID');
       await expectLater(c.open(c.items.single), throwsA(isA<NotificationFailure>().having((NotificationFailure f) => f.kind, 'kind', NotificationFailureKind.deviceProofRefused)));
       expect(t.session.status, SessionStatus.signedIn);

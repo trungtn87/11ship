@@ -5,6 +5,7 @@ import { ShopDiscoveryReader } from './shop-discovery-reader';
 import { ShopBusinessHoursRepository } from './shop-business-hours-repository';
 import { ShopEligibilityReader } from './shop-eligibility-reader';
 import { ShopRepository } from './shop-repository';
+import { ShopShortLinkRepository } from './shop-short-link-repository';
 
 @Module({
   providers: [
@@ -14,6 +15,7 @@ import { ShopRepository } from './shop-repository';
     ShopEligibilityReader,
     ShopAvailabilityReader,
     ShopDiscoveryReader,
+    ShopShortLinkRepository,
   ],
   exports: [
     ServiceAreaRepository,
@@ -22,6 +24,7 @@ import { ShopRepository } from './shop-repository';
     ShopEligibilityReader,
     ShopAvailabilityReader,
     ShopDiscoveryReader,
+    ShopShortLinkRepository,
   ],
 })
 export class ShopModule {}

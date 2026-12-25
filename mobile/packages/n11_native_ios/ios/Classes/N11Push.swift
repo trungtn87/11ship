@@ -39,6 +39,10 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
     }
 
     private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+        if call.method == "setBadge" {
+            setBadge(call, result)
+            return
+        }
         guard configure() else {
             switch call.method {
             case "state": result(["supported": false, "permission": "unknown"])
@@ -55,6 +59,19 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
             DispatchQueue.main.async { self.lastToken = nil }
             Messaging.messaging().deleteToken { _ in result(nil) }
         default: result(FlutterMethodNotImplemented)
+        }
+    }
+
+    private func setBadge(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+        let requested = (call.arguments as? Int) ?? 0
+        let count = max(0, min(requested, 99999))
+        DispatchQueue.main.async {
+            if #available(iOS 16.0, *) {
+                UNUserNotificationCenter.current().setBadgeCount(count) { _ in result(nil) }
+            } else {
+                UIApplication.shared.applicationIconBadgeNumber = count
+                result(nil)
+            }
         }
     }
 

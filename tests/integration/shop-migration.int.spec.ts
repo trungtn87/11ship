@@ -102,7 +102,7 @@ describe('M01-A2S — Shop onboarding migration', () => {
       '1799798400000_notification-consumed-outcome-grant',
       '1799884800000_company-profile-history',
       '1799971200000_compliance-calendar',
-      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key', '1800230400000_shop-wallet-arrears-payment', '1800316800000_shop-debt-reminder', '1800403200000_menu-moderation', '1800489600000_audit-logs-resource-action-index', '1800576000000_client-device-proof-cleanup']);
+      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key', '1800230400000_shop-wallet-arrears-payment', '1800316800000_shop-debt-reminder', '1800403200000_menu-moderation', '1800489600000_audit-logs-resource-action-index', '1800576000000_client-device-proof-cleanup', '1800662400000_einvoice-jobs', '1800748800000_zalo-ordering-setting-key', '1800835200000_zalo-session-kind', '1800921600000_zalo-identities', '1801008000000_order-source', '1801094400000_shop-short-links']);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(names.filter((name) => name.endsWith('create-shop-onboarding'))).toHaveLength(1);
     expect(Number(SHOP.split('_')[0])).toBeGreaterThan(Number((BEFORE[BEFORE.length - 1] as string).split('_')[0]));
