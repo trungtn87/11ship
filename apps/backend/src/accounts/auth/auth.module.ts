@@ -1,4 +1,8 @@
 import { ClientLoginLimiter } from '../client-auth/client-login-limiter';
+import { ZaloAuthController } from '../zalo-auth/zalo-auth.controller';
+import { ZaloAuthService } from '../zalo-auth/zalo-auth-service';
+import { zaloIdentityPortProvider } from '../zalo-auth/zalo-identity-provider';
+import { ZaloIdentityRepository } from '../zalo-auth/zalo-identity-repository';
 import { WalletModule } from '../../finance/wallet/wallet.module';
 import { ClientPasswordService } from '../client-auth/client-password-service';
 import { DynamicModule, Module } from '@nestjs/common';
@@ -75,7 +79,7 @@ export class AuthModule {
         WalletModule,
         ...(isSmsGatewayBinding(options.otpProvider) ? [SmsGatewayModule] : []),
       ],
-      controllers: [AuthController, ClientAuthController, ClientDeviceController],
+      controllers: [AuthController, ClientAuthController, ClientDeviceController, ZaloAuthController],
       providers: [
         authConfigProvider,
         isSmsGatewayBinding(options.otpProvider)
@@ -116,6 +120,9 @@ export class AuthModule {
         ClientRegistrationService,
         ClientLoginService,
         ClientLoginLimiter,
+        ZaloAuthService,
+        ZaloIdentityRepository,
+        zaloIdentityPortProvider,
         ClientSessionAuthority,
         ClientSessionService,
         ClientPasswordService,

@@ -109,6 +109,7 @@ ${EDITOR:-nano} /etc/11ship/staging.env
 
 - `DATABASE_URL`: role `ship11_app`, host `localhost`, mật khẩu từ `/root/ship11-secrets/app.pw` (hex, không cần percent-encode). Không
   query string. **Không** đặt credential `ship11_migrator` vào file này.
+- `ZALO_ID_HMAC_SECRET` (tuỳ chọn, chỉ khi bật đăng nhập Zalo): `openssl rand -base64 32`, khoá RIÊNG cho định danh Zalo, không dùng chung với OTP. Chưa đặt thì đăng nhập Zalo trả ZALO_ORDERING_DISABLED. Đã có liên kết Zalo thì KHÔNG đổi giá trị này (đổi là mọi liên kết cũ không tìm lại được).
 - `AUTH_OTP_HMAC_SECRET`, `ADMIN_RATE_LIMIT_HMAC_KEY`, `CRYPTO_KEYRING`: `openssl rand -base64 32` (đúng 32 byte). Cặp
   `ADMIN_RATE_LIMIT_KEY_ID` / `ADMIN_RATE_LIMIT_HMAC_KEY` **trùng đúng** giá trị đã dùng cho `admin-auth:init-limit-config` (đổi là
   dịch vụ bị từ chối khởi động). Sao lưu khóa mã hóa + khóa limiter ngoài VPS: mất khóa = dữ liệu mã hóa không giải được.
