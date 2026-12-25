@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../addresses/address_controller.dart';
 import '../addresses/address_models.dart';
 import '../addresses/http_address_api.dart';
@@ -99,6 +101,7 @@ AppFlows createFlows(
   final ShopController? shop = app == ClientApp.food ? ShopController(session: session, location: where, picker: picker) : null;
   final NotificationSource inbox = notificationSource ?? HttpNotificationSource(session: session);
   final NotificationController inboxController = NotificationController(session: session, source: inbox);
+  inboxController.onUnreadChanged = (int unread) => unawaited(pushPort.setBadge(unread));
   final AddressBookController? book = app == ClientApp.food ? AddressBookController(api: addressApi ?? HttpAddressApi(session: session), session: session) : null;
   final M11Source feedback = feedbackSource ?? HttpM11Source(session: session);
   final OrderRuntime? orders = app == ClientApp.food ? (orderRuntime ?? _orderRuntime(session, book, where, orderMapBuilder, orderPinPicker, feedback, picker)) : null;

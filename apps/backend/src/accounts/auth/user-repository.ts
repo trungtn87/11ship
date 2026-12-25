@@ -178,6 +178,23 @@ export class UserRepository {
     return false;
   }
 
+  async insertZaloRegistered(
+    context: TransactionContext,
+    input: { userId: string; phoneNormalized: string; passwordHash: string },
+  ): Promise<boolean> {
+    const result = await context.query(
+      `INSERT INTO app.users (
+         user_id, phone_normalized, password_hash, phone_verified_at, account_origin, status, version,
+         created_at, updated_at
+       )
+       SELECT $1::uuid, $2, $3, clock.t, 'PHONE_VERIFIED', 'ACTIVE', 1, clock.t, clock.t
+         FROM (${CLOCK_CTE}) AS clock
+       ON CONFLICT (account_scope, phone_normalized) DO NOTHING`,
+      [input.userId, input.phoneNormalized, input.passwordHash],
+    );
+    return result.rowCount === 1;
+  }
+
   async insertAdminProvisioned(
     context: TransactionContext,
     input: { userId: string; phoneNormalized: string; passwordHash: string },

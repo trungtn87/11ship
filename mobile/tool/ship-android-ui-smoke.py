@@ -40,21 +40,21 @@ def nodes():
         return []
 
 
-def find(label):
+def find(label, button=False):
     matches = []
     for node in nodes():
         text = node.get('text', '') + '\n' + node.get('content-desc', '')
         bounds = [int(n) for n in re.findall(r'\d+', node.get('bounds', ''))]
         if label in text and len(bounds) == 4:
             x1, y1, x2, y2 = bounds
-            if x2 > x1 and y2 > y1:
+            if x2 > x1 and y2 > y1 and not (button and (x2-x1)*(y2-y1) > 390*844*0.25):
                 matches.append(((x2-x1)*(y2-y1), ((x1+x2)//2, (y1+y2)//2)))
     return min(matches)[1] if matches else None
 
 
-def wait(label, scroll=False):
+def wait(label, scroll=False, button=False):
     for attempt in range(12):
-        position = find(label)
+        position = find(label, button)
         if position is not None:
             return position
         if scroll and attempt in (2, 5, 8):
@@ -64,7 +64,7 @@ def wait(label, scroll=False):
 
 
 def tap(label):
-    x, y = wait(label)
+    x, y = wait(label, button=True)
     adb('shell', 'input', 'tap', str(x), str(y))
     time.sleep(1)
 
@@ -84,6 +84,14 @@ try:
     time.sleep(1)
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
+    wait('mình là robot 11Ship')
+    capture('00-guide')
+    tap('Bỏ qua')
+    for _ in range(5):
+        if find('mình là robot 11Ship') is None:
+            break
+        time.sleep(1)
+    assert find('mình là robot 11Ship') is None, 'the robot must disappear after Bỏ qua'
     wait('Bản đồ offline Cao Bằng đã hiển thị')
     _, locate_y = wait('Bật định vị ngay')
     assert locate_y < 730, f'the locate button must be on the first screen, got y={locate_y}'

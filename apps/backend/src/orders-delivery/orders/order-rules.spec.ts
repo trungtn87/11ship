@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { customerMayCancel, customerMayCancelAfterPickup, displayStatusOf, goodsDescriptionOf, mayCallShipper, mergeCartLines, needsAttention, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
+import { customerMayCancel, customerMayCancelAfterPickup, customerMayCancelUnshipped, displayStatusOf, goodsDescriptionOf, mayCallShipper, mergeCartLines, needsAttention, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
 
 describe('M10 order rules', () => {
   it('merges the same dish with the same note and keeps different notes on their own line', () => {
@@ -60,6 +60,10 @@ describe('M10 order rules', () => {
   it('lets the customer cancel only before the shop confirms or after the goods were picked up', () => {
     expect(customerMayCancel('PENDING_CONFIRMATION')).toBe(true);
     expect(customerMayCancel('PREPARING')).toBe(false);
+    expect(customerMayCancelUnshipped('PREPARING', true)).toBe(true);
+    expect(customerMayCancelUnshipped('PREPARING', false)).toBe(false);
+    expect(customerMayCancelUnshipped('PENDING_CONFIRMATION', true)).toBe(false);
+    expect(customerMayCancelUnshipped('COMPLETED', true)).toBe(false);
     expect(customerMayCancelAfterPickup('PREPARING', 'delivering')).toBe(true);
     expect(customerMayCancelAfterPickup('PREPARING', 'accepted')).toBe(false);
     expect(customerMayCancelAfterPickup('PREPARING', null)).toBe(false);
