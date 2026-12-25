@@ -27,3 +27,12 @@ List<HelpArticle> searchHelpArticles(List<HelpArticle> articles, String query) {
       if (helpArticleMatches(article, query)) article,
   ];
 }
+
+List<HelpArticle> helpPopularFor(List<HelpArticle> visible, {required HelpApp app, required HelpRole role}) {
+  final List<String> ids = kHelpPopular[app]?[role] ?? const <String>[];
+  return <HelpArticle>[
+    for (final String id in ids)
+      for (final HelpArticle article in visible)
+        if (article.id == id) article,
+  ];
+}

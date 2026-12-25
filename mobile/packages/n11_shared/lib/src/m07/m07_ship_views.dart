@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../account/account_views.dart';
+import '../guide/guide_controller.dart';
 import '../m06/m06_models.dart';
 import '../m02/route_distance.dart';
 import '../m06/m06_views.dart' show parseAgreedFee;
@@ -617,7 +618,11 @@ class OfferCard extends StatelessWidget {
             ),
             const SizedBox(height: N11Space.gap2),
           ],
-          N11Button(key: Key('m07-accept-${offer.deliveryId}'), label: 'Nhận đơn', onPressed: busy || !canAccept ? null : onAccept),
+          GuideAnchor(
+            id: 'offer-accept',
+            enabled: !busy && canAccept,
+            child: N11Button(key: Key('m07-accept-${offer.deliveryId}'), label: 'Nhận đơn', onPressed: busy || !canAccept ? null : onAccept),
+          ),
           if (offer.eligible && !pendingFee)
             const Padding(
               key: Key('m07-prescreen-note'),
@@ -994,14 +999,14 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
     final List<Widget> actions = <Widget>[];
     if (d.state == DeliveryState.delivering || d.state == DeliveryState.pickedUp) {
       if (d.allows('complete')) {
-        actions.add(N11Button(key: const Key('m07-complete'), label: 'Giao thành công', icon: Icons.check_circle_outline, loading: busy, onPressed: busy ? null : () => _complete(d)));
+        actions.add(GuideAnchor(id: 'm07-complete', enabled: !busy, child: N11Button(key: const Key('m07-complete'), label: 'Giao thành công', icon: Icons.check_circle_outline, loading: busy, onPressed: busy ? null : () => _complete(d))));
       }
     } else {
       if (d.needsFee) {
         actions.add(N11Button(key: const Key('m07-confirm-fee'), label: 'Nhập phí đã thỏa thuận', icon: Icons.payments_outlined, onPressed: busy ? null : () => _fee(d)));
       }
       if (d.allows('pickup')) {
-        actions.add(N11Button(key: const Key('m07-pickup'), label: 'Đã nhận hàng', icon: Icons.inventory_2_outlined, loading: busy, onPressed: busy ? null : () => _pickup(d)));
+        actions.add(GuideAnchor(id: 'm07-pickup', enabled: !busy && !d.needsFee, child: N11Button(key: const Key('m07-pickup'), label: 'Đã nhận hàng', icon: Icons.inventory_2_outlined, loading: busy, onPressed: busy ? null : () => _pickup(d))));
       }
       if (d.allows('propose_fee')) {
         actions.add(N11Button(key: const Key('m07-propose-fee'), label: 'Đề xuất mức phí khác', icon: Icons.edit_outlined, kind: ButtonKind.secondary, onPressed: busy ? null : () => _propose(d)));

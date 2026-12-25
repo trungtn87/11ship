@@ -238,7 +238,9 @@ class _ShipHomeState extends State<ShipHome> {
     final ShipperDeliverySource? deliveries = widget.deliverySource;
     final Widget? offers = !signedIn || deliveries == null
         ? null
-        : HomeOffers(
+        : GuideAnchor(
+            id: 'home-offers',
+            child: HomeOffers(
             source: deliveries,
             receiving: onlineNow == true &&
                 !online.paused &&
@@ -247,7 +249,11 @@ class _ShipHomeState extends State<ShipHome> {
                 _notReceivingText(onlineNow, online.paused, online.problem),
             onGoOnline: onlineNow == false ? toggle : null,
             onOpenOrders: widget.onOpenOrders,
-          );
+          ));
+    GuideScope.maybeOf(context)?.hold(
+        shipIntroGroup,
+        signedIn &&
+            (widget.driver?.profile == null || online.hasActiveWork));
     return ShipHomeLayout(
       online: onlineNow,
       reason: widget.driver?.profile == null
@@ -290,20 +296,24 @@ class _ShipHomeState extends State<ShipHome> {
               onPressed: widget.onNotifications,
             ),
       footer: widget.session.status == SessionStatus.guest
-          ? N11Link(
-              'Đăng nhập tài khoản shipper',
-              key: const Key('guest-login'),
-              onPressed: widget.session.ready
-                  ? () => Navigator.of(context).push(
-                        n11Route(
-                          LoginScreen(
-                            session: widget.session,
-                            brand: shipBrand,
-                            reset: widget.reset,
+          ? GuideAnchor(
+              id: 'guest-login',
+              enabled: widget.session.ready,
+              child: N11Link(
+                'Đăng nhập tài khoản shipper',
+                key: const Key('guest-login'),
+                onPressed: widget.session.ready
+                    ? () => Navigator.of(context).push(
+                          n11Route(
+                            LoginScreen(
+                              session: widget.session,
+                              brand: shipBrand,
+                              reset: widget.reset,
+                            ),
                           ),
-                        ),
-                      )
-                  : null,
+                        )
+                    : null,
+              ),
             )
           : null,
       offers: offers,
@@ -878,7 +888,12 @@ class _ShipActivityPanelState extends State<ShipActivityPanel> {
                 label: online == true ? 'Tắt online' : 'Bật online',
                 button: true,
                 enabled: online != null && !widget.busy && widget.onToggle != null,
-                child: SizedBox(
+                child: GuideAnchor(
+                  id: 'online-button',
+                  enabled: online == false &&
+                      !widget.busy &&
+                      widget.onToggle != null,
+                  child: SizedBox(
                   width: kShipOnlineButtonSize,
                   height: kShipOnlineButtonSize,
                   child: FilledButton(
@@ -903,6 +918,7 @@ class _ShipActivityPanelState extends State<ShipActivityPanel> {
                             child: CircularProgressIndicator(strokeWidth: 2.5),
                           )
                         : const Icon(Icons.power_settings_new, size: 28),
+                  ),
                   ),
                 ),
               ),
