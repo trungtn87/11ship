@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ALLOW_ZALO_SESSION } from './allow-zalo-session';
+import { ALLOW_ZALO_SESSION, AllowZaloSession } from './allow-zalo-session';
 import { CLIENT_AUTH_SETTINGS, ClientAuthSettings } from '../client-auth/client-auth-policy';
 import { ClientDeviceProofService } from '../client-device/client-device-proof-service';
 import { AuthModule } from './auth.module';
@@ -105,6 +105,22 @@ describe('SessionAuthGuard and Zalo Mini App sessions (default deny)', () => {
     await expect(allowed.result).resolves.toBe(true);
     expect(allowed.proofs).toEqual([]);
     expect(allowed.request.auth).toMatchObject({ platform: 'ZALO', authMethod: 'ZALO_MINIAPP' });
+  });
+
+  it('honours the opt-in only on the handler itself, never from class metadata', async () => {
+    class Controller {
+      plain(): void {}
+      @AllowZaloSession()
+      opted(): void {}
+    }
+    Reflect.defineMetadata(ALLOW_ZALO_SESSION, true, Controller);
+    const guard = new SessionAuthGuard({ authenticate: async () => ({ ...BASE, ...zalo }) } as unknown as SessionService, undefined, undefined, new Reflector());
+    const run = (handler: () => void): Promise<boolean> => {
+      const request = { headers: { authorization: `Bearer ${'A'.repeat(43)}` } } as Record<string, unknown>;
+      return guard.canActivate({ switchToHttp: () => ({ getRequest: () => request }), getHandler: () => handler, getClass: () => Controller } as unknown as ExecutionContext);
+    };
+    await expect(run(Controller.prototype.plain)).rejects.toMatchObject({ code: 'ZALO_SESSION_FORBIDDEN' });
+    await expect(run(Controller.prototype.opted)).resolves.toBe(true);
   });
 
   it('refuses a Zalo session on every other handler, even with the native gate off', async () => {

@@ -27,6 +27,7 @@ export function authTestConfig(overrides: Partial<AuthConfig> = {}): AuthConfig 
     proofTtlSeconds: 600,
     sessionTtlSeconds: 604_800,
     otpHmacKey: new OtpHmacKey(TEST_OTP_KEY_BYTES),
+    zaloIdKey: new OtpHmacKey(Buffer.alloc(32, 9)),
     ...overrides,
   };
 }

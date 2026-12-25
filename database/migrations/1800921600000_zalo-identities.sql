@@ -10,4 +10,12 @@ CREATE TABLE app.zalo_identities (
 );
 
 -- Down Migration
+LOCK TABLE app.zalo_identities IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app.zalo_identities) THEN
+    RAISE EXCEPTION 'ZALO_IDENTITIES_NOT_EMPTY';
+  END IF;
+END;
+$$;
 DROP TABLE app.zalo_identities;

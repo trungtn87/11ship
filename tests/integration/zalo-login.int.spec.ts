@@ -168,7 +168,7 @@ describe('Zalo Mini App login', () => {
       const me = await app.call('GET', '/client-auth/me', { bearer: token });
       expect([me.status, errorCode(me)]).toEqual([403, 'ZALO_SESSION_FORBIDDEN']);
       const logout = await app.call('POST', '/client-auth/logout', { bearer: token, body: {} });
-      expect(logout.status).toBe(401);
+      expect([logout.status, errorCode(logout)]).toEqual([403, 'ZALO_SESSION_FORBIDDEN']);
       expect(await rows(`SELECT 1 FROM app.sessions s JOIN app.users u USING (user_id) WHERE u.phone_normalized = $1 AND s.revoked_at IS NULL`, [phone.normalized])).toBe(1);
     });
 
@@ -253,6 +253,19 @@ describe('Zalo Mini App login', () => {
       }
       expect(await rows('SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).toBe(1);
       expect(await rows('SELECT 1 FROM app.zalo_identities z JOIN app.users u USING (user_id) WHERE u.phone_normalized = $1', [phone.normalized])).toBe(1);
+    });
+
+    it('without its own ID key the login stays off even with the switch on and creates nothing', async () => {
+      await setSwitch(true);
+      const keyless = await startAuthApp({ zaloIdKey: undefined }, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } }, overrides: [{ provide: ZALO_IDENTITY_PORT, useValue: new FakeZaloIdentityPort() }] });
+      try {
+        const phone = randomPhone();
+        const response = await keyless.call('POST', '/zalo/auth/login', { body: { access_token: 'fake:keyless-1', phone_token: `fake:${phone.local}`, device_id: 'zalo-keyless', consent: { terms_version: TERMS, privacy_version: PRIVACY } } });
+        expect(errorCode(response)).toBe('ZALO_ORDERING_DISABLED');
+        expect((await keyless.pool.query('SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).rowCount).toBe(0);
+      } finally {
+        await keyless.close();
+      }
     });
 
     it('turning the switch off again stops new logins', async () => {
