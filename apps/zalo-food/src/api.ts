@@ -82,8 +82,9 @@ export class ApiError extends Error {
 }
 
 export const PAGE_SIZE = 20;
+export const MAX_RESPONSE_CHARS = 4_000_000;
 
-const transport = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: __API_BASE__ });
+const transport = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: __API_BASE__, maxResponseChars: MAX_RESPONSE_CHARS });
 
 async function get(path: string): Promise<unknown> {
   if (__MOCK_BUILD__) {
