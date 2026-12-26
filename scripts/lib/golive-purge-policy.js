@@ -243,7 +243,7 @@ const TRIGGER_EXCEPTIONS = Object.freeze([
   'shipping_fee_policy_drafts.shipping_fee_policy_drafts_guard',
   'shipping_fee_policy_versions.shipping_fee_policy_versions_immutable',
   'shop_bank_accounts.shop_wallet_bank_accounts_no_delete',
-  'shop_bank_rejections.shop_bank_rejections_no_change',
+  'shop_bank_rejections.shop_wallet_bank_rejections_no_change',
   'shop_entitlement_grants.shop_entitlement_grants_no_truncate',
   'shop_fee_accruals.shop_fee_accruals_append_only',
   'shop_promo_buckets.shop_promo_buckets_no_delete',
