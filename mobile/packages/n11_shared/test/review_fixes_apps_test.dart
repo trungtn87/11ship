@@ -91,4 +91,17 @@ void main() {
     expect(calls, hasLength(3));
     fetcher.dispose();
   });
+
+  test('a reload asked for after dispose, while a poll is still running, returns at once', () async {
+    final List<Completer<int>> calls = <Completer<int>>[];
+    final M07Fetcher<int> fetcher = M07Fetcher<int>(() {
+      final Completer<int> next = Completer<int>();
+      calls.add(next);
+      return next.future;
+    });
+    fetcher.dispose();
+    await fetcher.reload().timeout(const Duration(seconds: 1));
+    calls[0].complete(1);
+    await pumpEventQueue();
+  });
 }

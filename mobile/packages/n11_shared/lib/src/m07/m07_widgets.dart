@@ -102,6 +102,9 @@ class M07Fetcher<T> extends ChangeNotifier {
   Completer<void>? _queuedDone;
 
   Future<void> reload({bool quiet = false}) async {
+    if (_disposed) {
+      return;
+    }
     if (_inFlight) {
       _queued = true;
       return (_queuedDone ??= Completer<void>()).future;
