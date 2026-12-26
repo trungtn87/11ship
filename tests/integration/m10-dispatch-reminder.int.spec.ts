@@ -521,6 +521,7 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     const second = await asShop(`/shop/me/deliveries/${String(first.delivery_id)}/recall`, {}, 201);
     await asShop(`/shop/me/deliveries/${String(second.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: second.version });
     await shift(id, { confirmedAgo: 300 });
+    await ageEnded(String(first.delivery_id), 45);
     await ageEnded(String(second.delivery_id), 45);
     await sweep();
     expect(await reminders(id)).toBe(1);
