@@ -332,6 +332,7 @@ export interface OrderChangePayload {
   readonly version: number;
   readonly priceChanged?: boolean;
   readonly unshipped?: boolean;
+  readonly feeUnpriced?: boolean;
   readonly targetActor?: 'SHOP' | 'SHIPPER';
   readonly changeRequestId?: string;
 }
@@ -390,7 +391,7 @@ export function composeOrderChange(p: OrderChangePayload): Draft[] {
     case 'dispatch_reminder':
       return [order(p, 'SHOP', 'ORDER_DISPATCH_REMINDER', 'Chưa gọi shipper', `Đơn ${code} chưa được gọi shipper. Hãy bấm "Gọi shipper" cho đơn.`, PUSH_TTL_MS.reminder)];
     case 'address_change_requested':
-      return p.targetActor === 'SHIPPER' ? [] : [order(p, 'SHOP', 'ORDER_EDITED_BY_CUSTOMER', 'Khách xin đổi địa chỉ giao', `Đơn ${code}: khách xin đổi địa chỉ giao hàng. Mở đơn để duyệt hoặc từ chối trước khi yêu cầu hết hạn.`)];
+      return p.targetActor === 'SHIPPER' ? [] : [order(p, 'SHOP', 'ORDER_EDITED_BY_CUSTOMER', 'Khách xin đổi địa chỉ giao', `Đơn ${code}: khách xin đổi địa chỉ giao hàng. Mở đơn để duyệt hoặc từ chối trước khi yêu cầu hết hạn.${p.feeUnpriced === true ? ' Địa chỉ mới chưa ghim bản đồ nên cước chưa tính lại, đơn vẫn giữ cước cũ.' : ''}`)];
     case 'address_change_accepted':
       return [order(p, 'CUSTOMER', 'FEE_UPDATED', 'Địa chỉ giao đã được cập nhật', `Đơn ${code}: yêu cầu đổi địa chỉ giao hàng đã được chấp nhận.`)];
     case 'address_change_rejected':
