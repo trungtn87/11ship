@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { CUSTOMER_PROPOSED_FEE_NOTE, Agreement, AgreementAction, answerDeadline, answerIsDue, answerIsWaiting, applyAgreementAction, feeAllowsAssignment, holderLeftEffect, needsCustomerConsent, rejectedKey, Transition } from './shipping-fee-agreement';
+import { CUSTOMER_PROPOSED_FEE_NOTE, isCustomerProposedFee, Agreement, AgreementAction, answerDeadline, answerIsDue, answerIsWaiting, applyAgreementAction, feeAllowsAssignment, holderLeftEffect, needsCustomerConsent, rejectedKey, Transition } from './shipping-fee-agreement';
 
 const T0 = 1_000_000;
 const EXPIRES = T0 + 600_000;
@@ -43,6 +43,18 @@ const okOf = (t: Transition) => {
   return t;
 };
 const refusal = (t: Transition): string | undefined => (t.kind === 'refused' ? t.code : t.kind);
+
+describe('isCustomerProposedFee: the order itself must show the customer raised the fee', () => {
+  it('accepts only the reserved note together with an estimate above the quote', () => {
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 })).toBe(true);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 15000 })).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: null, feeEstimateVnd: 20000 })).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeEstimateVnd: 20000 })).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: null })).toBe(false);
+    expect(isCustomerProposedFee('Khác', { feeQuoteVnd: 15000, feeEstimateVnd: 20000 })).toBe(false);
+    expect(isCustomerProposedFee(null, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 })).toBe(false);
+  });
+});
 
 describe('M06 fee agreement: when the customer must confirm', () => {
   it('only when the customer pays an AGREED amount that is not the base fee (or there is no base fee)', () => {
