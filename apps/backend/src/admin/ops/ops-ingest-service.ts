@@ -253,7 +253,9 @@ export class OpsIngestService {
       throw new AppError('SESSION_INVALID');
     }
     return this.transactions.withTransaction(async (context) => {
-      let room = Math.max(0, CLIENT_LOGS_PER_HOUR - (await this.repo.recentEventsOfUser(context, principal.userId, Date.now() - 3_600_000)));
+      await this.repo.lockUserLogs(context, principal.userId);
+      const receivedMs = Date.now();
+      let room = Math.max(0, CLIENT_LOGS_PER_HOUR - (await this.repo.recentEventsOfUser(context, principal.userId, receivedMs - 3_600_000)));
       let accepted = 0;
       let duplicate = 0;
       for (const e of entries) {
@@ -268,7 +270,7 @@ export class OpsIngestService {
         room -= 1;
         await this.repo.insertEvent(
           context,
-          { category: 'TECHNICAL', level: 'ERROR', source: KIND_SOURCE[e.kind](app), environment: this.#environment, appVersion: e.appVersion, code: e.code, kind: e.kind, message: e.message === '' ? e.kind : e.message, requestRef: ref, deliveryCode: e.deliveryCode, userId: principal.userId, detail: e.context, occurredAtMs: e.atMs },
+          { category: 'TECHNICAL', level: 'ERROR', source: KIND_SOURCE[e.kind](app), environment: this.#environment, appVersion: e.appVersion, code: e.code, kind: e.kind, message: e.message === '' ? e.kind : e.message, requestRef: ref, deliveryCode: e.deliveryCode, userId: principal.userId, detail: e.context, occurredAtMs: e.atMs, receivedMs },
           randomUUID(),
         );
         accepted += 1;

@@ -1,4 +1,5 @@
 
+GRANT USAGE ON SCHEMA app TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.users TO ship11_app;
 GRANT SELECT, INSERT ON app.user_roles TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.phone_verifications TO ship11_app;
@@ -74,6 +75,7 @@ GRANT SELECT, INSERT ON app.company_document_decisions TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.admin_finance_grants TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.wallet_withdrawals TO ship11_app;
 GRANT SELECT, INSERT ON app.wallet_withdrawal_events TO ship11_app;
+GRANT SELECT, INSERT ON app.wallet_withdrawal_evidence_voids TO ship11_app;
 GRANT SELECT, INSERT ON app.wallet_commission_policies TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shop_wallets TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_wallet_ledger_entries TO ship11_app;
@@ -90,6 +92,7 @@ GRANT SELECT, INSERT ON app.shop_bank_rejections TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shop_wallet_withdrawals TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_wallet_withdrawal_events TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_wallet_withdrawal_payouts TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_wallet_withdrawal_payout_voids TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shipper_promo_buckets TO ship11_app;
 GRANT SELECT, INSERT ON app.driver_promo_usages TO ship11_app;
 GRANT SELECT, INSERT ON app.shipper_promo_refunds TO ship11_app;

@@ -313,6 +313,7 @@ export class OpsCollector {
           await this.engine.observe(context, r);
         }
       }
+      await this.engine.closeRetiredGateways(context, new Set(devices.map((d) => d.deviceId)));
       const summary = await this.gateways.summary(context);
       await this.engine.observe(context, evaluateOtpQueue({ nowMs, activeDevices: devices.length, oldestValidQueuedAtMs: summary.oldestValidQueuedAtMs, queued: summary.queued }, settings));
     });

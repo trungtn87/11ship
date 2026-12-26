@@ -43,6 +43,27 @@ const NewDeliveryInput input = NewDeliveryInput(
 );
 
 void main() {
+  testWidgets('the customer delivery screen reloads by itself every 10 seconds and shows what the shipper did meanwhile', (tester) async {
+    final t = await signedIn();
+    final source = HttpCustomerDeliverySource(session: t.session);
+    const path = '/v1/customers/me/deliveries';
+    int reads = 0;
+    String state = 'waiting_driver';
+    t.api.routes['GET $path/d1'] = (m, p, h, b) async {
+      reads++;
+      return json(200, {'data': {...deliveryJson(), 'source': 'CUSTOMER', 'assignment': null, 'state': state}});
+    };
+    t.api.routes['GET $path/d1/tracking-link'] = (m, p, h, b) async => json(200, {'data': {'has_active_link': false, 'share_location': false}});
+    await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'd1'));
+    final int first = reads;
+    expect(first, greaterThan(0));
+    state = 'cancelled_by_merchant';
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(reads, greaterThan(first));
+    await unmount(tester);
+  });
+
   testWidgets('customer can open and answer a fee proposal before assignment and keep a tracking link after toggling GPS', (tester) async {
     final t = await signedIn();
     final source = HttpCustomerDeliverySource(session: t.session);

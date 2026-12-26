@@ -166,7 +166,7 @@ export class SystemSettingsController {
     if (!isJsonContentType(request.headers['content-type'])) {
       throw new BadRequestException();
     }
-    await this.limiter.reserveTotpRequest(
+    await this.limiter.reserveWriteRequest(
       resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies),
     );
   }

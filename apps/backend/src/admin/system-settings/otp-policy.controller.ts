@@ -65,7 +65,7 @@ export class OtpPolicyController {
     if (!isJsonContentType(request.headers['content-type'])) {
       throw new BadRequestException();
     }
-    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
+    await this.limiter.reserveWriteRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
     const input = parseOtpPolicyBody(body);
     const outcome = await this.policy.update(readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE), csrf, input, key, { requestId: request.requestId ?? randomUUID() });
     response.status(outcome.status);

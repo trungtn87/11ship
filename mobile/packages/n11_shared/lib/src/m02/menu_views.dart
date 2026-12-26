@@ -329,10 +329,10 @@ class _DishFormScreenState extends State<DishFormScreen> with _LeaveWhenSignedOu
       if (second == 'confirm') {
         await menu.loadNewReplacingDraft();
       } else {
-        menu.keepDraftAfterConflict();
+        await menu.keepDraftAfterConflict();
       }
     } else {
-      menu.keepDraftAfterConflict();
+      await menu.keepDraftAfterConflict();
     }
     _conflictOpen = false;
   }

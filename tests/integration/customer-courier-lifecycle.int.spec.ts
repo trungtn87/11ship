@@ -709,7 +709,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(publicJson.status).toBe(200);
     expect(publicJson.headers.get('cache-control')).toContain('no-store');
     expect(publicJson.headers.get('x-robots-tag')).toContain('noindex, nofollow');
-    expect(publicJson.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(publicJson.headers.get('referrer-policy')).toBe('strict-origin');
 
     const trackData = dataOf(publicJson) as Json;
     expect(trackData.status).toBe('ACTIVE');

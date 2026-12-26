@@ -13,6 +13,7 @@ import { AdminLimitsRepository, BucketRef, BucketState } from './admin-limits-re
 import { ipLimiterIdentity } from './client-ip';
 
 export const ADMIN_LIMITER_KEY = Symbol('ADMIN_LIMITER_KEY');
+const WRITE_BUCKET_SCOPE = 'admin-write:';
 
 @Injectable()
 export class AdminLimiter {
@@ -42,8 +43,12 @@ export class AdminLimiter {
     await this.#reserve(LIMIT_KINDS.totpRequestIp, ip, TOTP_REQUEST_LIMIT);
   }
 
-  async #reserve(kind: typeof LIMIT_KINDS.loginRequestIp | typeof LIMIT_KINDS.totpRequestIp, ip: string, limit: number): Promise<void> {
-    const bucketKey = this.key.bucketKey(kind, ipLimiterIdentity(ip));
+  async reserveWriteRequest(ip: string): Promise<void> {
+    await this.#reserve(LIMIT_KINDS.totpRequestIp, ip, TOTP_REQUEST_LIMIT, WRITE_BUCKET_SCOPE);
+  }
+
+  async #reserve(kind: typeof LIMIT_KINDS.loginRequestIp | typeof LIMIT_KINDS.totpRequestIp, ip: string, limit: number, scope = ''): Promise<void> {
+    const bucketKey = this.key.bucketKey(kind, `${scope}${ipLimiterIdentity(ip)}`);
     const reservation = await this.transactions.withTransaction((context: TransactionContext) =>
       this.limits.reserveRequest(context, { bucketKey, kind, limit, windowSeconds: REQUEST_WINDOW_SECONDS }),
     );

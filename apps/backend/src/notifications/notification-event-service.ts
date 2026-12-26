@@ -43,17 +43,15 @@ import { isHighPriorityKind, isTimeBound, STALE_AUDIT_ACTION, STALE_METRIC } fro
 const CANDIDATE_LIMIT = 100;
 
 function parseDeliveryPayload(payload: Readonly<Record<string, unknown>>): DeliveryChangePayload | undefined {
-  const { delivery_id: deliveryId, code, shop_id: shopId, change, state, version, assignment_id: assignmentId, driver_id: driverId, order_id: orderId, fee_payer: feePayer, source, commission_vnd: commissionVnd } = payload;
+  const { delivery_id: deliveryId, code, shop_id: shopId, change, state, version, assignment_id: assignmentId, driver_id: driverId, order_id: orderId, fee_payer: feePayer, source, commission_vnd: commissionVnd, agreement_status: agreementStatus } = payload;
   const isAssignedCourierCancellation = (source === 'CUSTOMER' || source === 'DIRECT') && orderId === null
     && change === 'cancelled_by_customer' && isCanonicalUuid(assignmentId) && isCanonicalUuid(driverId);
-  const isCourierCreation = source === 'CUSTOMER' && change === 'created';
-  const isCourierTimeout = source === 'CUSTOMER' && change === 'cancelled_by_system';
-  const isCourierStep = source === 'CUSTOMER' && orderId === null && (change === 'accepted' || change === 'picked_up' || change === 'completed' || change === 'failed');
-  const noShopAllowed = shopId === null && (isCourierCreation || isCourierTimeout || isCourierStep || isAssignedCourierCancellation);
+  const isCourierEvent = source === 'CUSTOMER' && orderId === null && change !== 'cancelled_by_shop';
+  const noShopAllowed = shopId === null && (isCourierEvent || isAssignedCourierCancellation);
   if (!isCanonicalUuid(deliveryId) || typeof code !== 'string' || !(isCanonicalUuid(shopId) || noShopAllowed) || typeof change !== 'string' || typeof state !== 'string' || typeof version !== 'number') {
     return undefined;
   }
-  return { deliveryId, code, shopId: isCanonicalUuid(shopId) ? shopId : null, change, state, version, assignmentId: isCanonicalUuid(assignmentId) ? assignmentId : null, driverId: isCanonicalUuid(driverId) ? driverId : null, commissionVnd: typeof commissionVnd === 'number' ? commissionVnd : null, orderId: isCanonicalUuid(orderId) ? orderId : null, feePayer: feePayer === 'CUSTOMER' || feePayer === 'SHOP' ? feePayer : null, source: source === 'ORDER' || source === 'DIRECT' || source === 'CUSTOMER' ? source : null };
+  return { deliveryId, code, shopId: isCanonicalUuid(shopId) ? shopId : null, change, state, version, assignmentId: isCanonicalUuid(assignmentId) ? assignmentId : null, driverId: isCanonicalUuid(driverId) ? driverId : null, commissionVnd: typeof commissionVnd === 'number' ? commissionVnd : null, orderId: isCanonicalUuid(orderId) ? orderId : null, feePayer: feePayer === 'CUSTOMER' || feePayer === 'SHOP' ? feePayer : null, source: source === 'ORDER' || source === 'DIRECT' || source === 'CUSTOMER' ? source : null, agreementStatus: typeof agreementStatus === 'string' ? agreementStatus : null };
 }
 
 function parseOrderPayload(payload: Readonly<Record<string, unknown>>): OrderChangePayload | undefined {

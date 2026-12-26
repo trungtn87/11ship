@@ -165,6 +165,10 @@ export class ClientLoginLimiter {
     });
   }
 
+  async clearPhoneFailures(context: TransactionContext, phoneNormalized: string): Promise<void> {
+    await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized)]);
+  }
+
   async assertUnlocked(context: TransactionContext, attempt: LoginAttempt): Promise<void> {
     const phone = await this.#lockRow(context, attempt.phoneKey);
     const ip = attempt.ipKey === undefined ? undefined : await this.#lockRow(context, attempt.ipKey, 'SHARE');

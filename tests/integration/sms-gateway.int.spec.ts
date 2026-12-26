@@ -1236,8 +1236,35 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [phone.normalized])).toBe(1);
     });
 
-    it('caps a phone per rolling hour and per rolling day (with the retry time), counting every purpose; the window slides', async () => {
+    it('caps a phone per rolling hour and per rolling day (with the retry time), counting every purpose except sign-up; the window slides', async () => {
       await setOtpPolicy(url(), { phone_per_hour: 2, phone_per_day: 3, cooldown_seconds: 10 });
+      const phone = randomPhone();
+      app.track(phone.normalized);
+      const age = async (seconds: number): Promise<void> => {
+        await app.pool.query(
+          `UPDATE app.phone_verifications SET created_at = created_at - make_interval(secs => $2), expires_at = expires_at - make_interval(secs => $2), resend_not_before = resend_not_before - make_interval(secs => $2) WHERE phone_normalized = $1`,
+          [phone.normalized, seconds],
+        );
+      };
+      expect((await requestOn(app, 'admin', phone.local)).status).toBe(200);
+      await age(30);
+      expect((await requestOn(app, 'reset', phone.local)).status).toBe(200);
+      await age(30);
+      const hour = await requestOn(app, 'recover', phone.local);
+      expect([hour.status, reasonOf(hour)]).toEqual([429, 'PHONE_HOUR']);
+      const retry = (hour.body.error?.details as { retry_after_seconds: number }).retry_after_seconds;
+      expect(retry).toBeGreaterThan(3000);
+      expect(retry).toBeLessThanOrEqual(3600);
+      await age(3545);
+      expect((await requestOn(app, 'admin', phone.local)).status).toBe(200);
+      await age(3700);
+      const day = await requestOn(app, 'reset', phone.local);
+      expect([day.status, reasonOf(day)]).toEqual([429, 'PHONE_DAY']);
+      expect((day.body.error?.details as { retry_after_seconds: number }).retry_after_seconds).toBeGreaterThan(3600);
+    });
+
+    it('sign-up codes and the other purposes are counted apart, so one never uses up the other for the same phone', async () => {
+      await setOtpPolicy(url(), { phone_per_hour: 1, phone_per_day: 5, cooldown_seconds: 10 });
       const phone = randomPhone();
       app.track(phone.normalized);
       const age = async (seconds: number): Promise<void> => {
@@ -1250,17 +1277,10 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       await age(30);
       expect((await requestOn(app, 'reset', phone.local)).status).toBe(200);
       await age(30);
-      const hour = await requestOn(app, 'admin', phone.local);
-      expect([hour.status, reasonOf(hour)]).toEqual([429, 'PHONE_HOUR']);
-      const retry = (hour.body.error?.details as { retry_after_seconds: number }).retry_after_seconds;
-      expect(retry).toBeGreaterThan(3000);
-      expect(retry).toBeLessThanOrEqual(3600);
-      await age(3545);
-      expect((await requestOn(app, 'recover', phone.local)).status).toBe(200);
-      await age(3700);
-      const day = await requestOn(app, 'reset', phone.local);
-      expect([day.status, reasonOf(day)]).toEqual([429, 'PHONE_DAY']);
-      expect((day.body.error?.details as { retry_after_seconds: number }).retry_after_seconds).toBeGreaterThan(3600);
+      const secondReset = await requestOn(app, 'reset', phone.local);
+      expect([secondReset.status, reasonOf(secondReset)]).toEqual([429, 'PHONE_HOUR']);
+      const secondRegister = await requestOn(app, 'register', phone.local);
+      expect([secondRegister.status, reasonOf(secondRegister)]).toEqual([429, 'PHONE_HOUR']);
     });
 
     it('caps the client address per rolling hour across numbers, apps and flows; the counter holds an HMAC, never the address', async () => {

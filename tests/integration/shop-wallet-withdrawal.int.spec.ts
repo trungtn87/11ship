@@ -277,11 +277,12 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_bank_rejections', 'shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
+      const tables = ['shop_bank_rejections', 'shop_wallet_withdrawal_payout_voids', 'shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
       const wallets_ = `SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])`;
+      await client.query(`DELETE FROM app.shop_wallet_withdrawal_payout_voids WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_withdrawal_payouts WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_withdrawal_events WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_ledger_entries WHERE wallet_id IN (${wallets_})`, [shopIds]);
@@ -453,6 +454,46 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await admin.reconcile('t', 'c', b.withdrawal_id, { expectedVersion: b.version + 2, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED', evidence: undefined }, key(), meta());
       expect(await stateOf(b.withdrawal_id)).toEqual({ state: 'PAID', outcome: 'PAID' });
       expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '350000', arrears_vnd: '0' });
+    });
+
+    it('wrong payout evidence in reconciliation: voiding keeps the old payout and its id, the right evidence then pays it; a second run and a wrong amount change nothing', async () => {
+      const shop = await verifiedShop(500_000);
+      const a = await create(shop, 100_000);
+      await asAdmin();
+      await start(a.withdrawal_id, a.version);
+      const wrongTx = `OUT${randomUUID().slice(0, 8)}`;
+      await admin.reportReconciliation('t', 'c', a.withdrawal_id, { expectedVersion: a.version + 1, reason: 'AMOUNT_MISMATCH', evidence: evidence(0, wrongTx, 90_000) }, key(), meta());
+      const base = { expectedVersion: a.version + 2, mode: 'REPLACE_EVIDENCE' as const, reasonCode: 'WRONG_AMOUNT' };
+      await expect(admin.correctEvidence('t', 'c', a.withdrawal_id, { ...base, evidence: evidence(0, `OUT${randomUUID().slice(0, 8)}`, 95_000) }, key(), meta())).rejects.toMatchObject({ code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
+      await expect(admin.correctEvidence('t', 'c', a.withdrawal_id, { ...base, evidence: evidence(0, wrongTx, 100_000) }, key(), meta())).rejects.toMatchObject({ code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
+      expect(await stateOf(a.withdrawal_id)).toEqual({ state: 'RECONCILIATION', outcome: null });
+      expect((await pool.query('SELECT 1 FROM app.shop_wallet_withdrawal_payout_voids WHERE withdrawal_id = $1::uuid', [a.withdrawal_id])).rowCount).toBe(0);
+      await admin.correctEvidence('t', 'c', a.withdrawal_id, { ...base, evidence: evidence(0, `OUT${randomUUID().slice(0, 8)}`, 100_000) }, key(), meta());
+      expect(await stateOf(a.withdrawal_id)).toEqual({ state: 'PAID', outcome: 'PAID' });
+      expect((await pool.query('SELECT 1 FROM app.shop_wallet_withdrawal_payout_voids WHERE withdrawal_id = $1::uuid', [a.withdrawal_id])).rowCount).toBe(1);
+      expect((await pool.query('SELECT 1 FROM app.shop_wallet_withdrawal_payouts WHERE withdrawal_id = $1::uuid', [a.withdrawal_id])).rowCount).toBe(2);
+      expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '400000', arrears_vnd: '0' });
+      await expect(admin.correctEvidence('t', 'c', a.withdrawal_id, { ...base, expectedVersion: a.version + 5, evidence: evidence(0, `OUT${randomUUID().slice(0, 8)}`, 100_000) }, key(), meta())).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
+    });
+
+    it('the bank returned the money: voiding the payout cancels the withdrawal and refunds the debit once by a new ledger entry; the old id stays taken', async () => {
+      const shop = await verifiedShop(500_000);
+      const a = await create(shop, 100_000);
+      await asAdmin();
+      await start(a.withdrawal_id, a.version);
+      const sentTx = `OUT${randomUUID().slice(0, 8)}`;
+      await admin.reportReconciliation('t', 'c', a.withdrawal_id, { expectedVersion: a.version + 1, reason: 'UNKNOWN_OUTCOME', evidence: evidence(0, sentTx, 100_000) }, key(), meta());
+      expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '400000', arrears_vnd: '0' });
+      const body = { expectedVersion: a.version + 2, mode: 'MONEY_RETURNED' as const, reasonCode: 'BANK_RETURNED', evidence: undefined };
+      await admin.correctEvidence('t', 'c', a.withdrawal_id, body, key(), meta());
+      expect(await stateOf(a.withdrawal_id)).toEqual({ state: 'CANCELLED', outcome: 'CONFIRMED_NOT_SENT_FINAL' });
+      expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '500000', arrears_vnd: '0' });
+      expect((await pool.query("SELECT 1 FROM app.shop_wallet_ledger_entries WHERE withdrawal_id = $1::uuid AND entry_kind = 'WITHDRAW_REFUND'", [a.withdrawal_id])).rowCount).toBe(1);
+      await expect(admin.correctEvidence('t', 'c', a.withdrawal_id, { ...body, expectedVersion: a.version + 4 }, key(), meta())).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
+      expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '500000', arrears_vnd: '0' });
+      const b = await create(shop, 100_000);
+      await start(b.withdrawal_id, b.version);
+      await expect(admin.reportReconciliation('t', 'c', b.withdrawal_id, { expectedVersion: b.version + 1, reason: 'UNKNOWN_OUTCOME', evidence: evidence(0, sentTx, 100_000) }, key(), meta())).rejects.toMatchObject({ code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
     });
 
     it('two requests at once cannot together exceed the balance', async () => {

@@ -67,6 +67,11 @@ class ZonesPage {
   readonly #api: ZonesApi;
   readonly #status = h('p', { role: 'status', class: 'hint', id: 'zones-status' });
   #busy = false;
+  #alive = true;
+
+  dispose(): void {
+    this.#alive = false;
+  }
 
   constructor(private readonly root: HTMLElement, private readonly host: ZonesHost) {
     this.#api = new ZonesApi(fetchTransport(window.fetch.bind(window), { base: '/v1' }));
@@ -97,7 +102,7 @@ class ZonesPage {
     this.root.replaceChildren(h('section', { class: 'content content-wide' }, pageHeader('Vùng hoạt động', { onRefresh: () => void this.showList() }), this.#status));
     this.#status.textContent = 'Đang tải…';
     const result = await this.#api.list();
-    if (!this.root.isConnected) return;
+    if (!this.#alive) return;
     if (result.kind !== 'ok') {
       this.#status.textContent = errorText(result, this.host);
       return;
@@ -172,6 +177,7 @@ class ZonesPage {
       void this.#api.create(token, intent.key, body).then((result) => {
         this.#busy = false;
         submit.disabled = false;
+        if (!this.#alive) return;
         if (result.kind === 'ok') this.host.go({ name: 'zone', id: result.data.id });
         else this.#status.textContent = errorText(result, this.host);
       });
@@ -183,7 +189,7 @@ class ZonesPage {
     this.root.replaceChildren(h('section', { class: 'content content-wide' }, this.#link({ name: 'zones' }, '← Danh sách vùng', 'table-link'), this.#status));
     this.#status.textContent = 'Đang tải…';
     const result = await this.#api.detail(id);
-    if (!this.root.isConnected) return;
+    if (!this.#alive) return;
     if (result.kind !== 'ok') {
       this.#status.textContent = errorText(result, this.host);
       return;
@@ -264,7 +270,7 @@ class ZonesPage {
       void parts.send(token, intent.key, parts.reason.value.trim(), confirm.checked).then((result) => {
         this.#busy = false;
         parts.submit.disabled = false;
-        if (!this.root.isConnected) return;
+        if (!this.#alive) return;
         if (result.kind === 'ok') {
           this.#drawDetail(result.data);
           this.#status.textContent = 'Đã lưu.';
@@ -353,7 +359,8 @@ class ZonesPage {
   }
 }
 
-export function zonesPage(root: HTMLElement, host: ZonesHost, id: string | undefined): void {
+export function zonesPage(root: HTMLElement, host: ZonesHost, id: string | undefined): () => void {
   const page = new ZonesPage(root, host);
   void (id === undefined ? page.showList() : page.showDetail(id));
+  return () => page.dispose();
 }

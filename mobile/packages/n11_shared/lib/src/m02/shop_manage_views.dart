@@ -370,10 +370,10 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> with _LeaveWhenSi
       if (second == 'confirm') {
         await ops.loadNewReplacingDrafts();
       } else {
-        ops.keepDraftAfterConflict();
+        await ops.keepDraftAfterConflict();
       }
     } else {
-      ops.keepDraftAfterConflict();
+      await ops.keepDraftAfterConflict();
     }
     _conflictOpen = false;
   }
