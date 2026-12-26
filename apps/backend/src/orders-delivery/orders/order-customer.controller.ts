@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthenticatedRequest, AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { AllowZaloSession } from '../../accounts/auth/allow-zalo-session';
+import { AllowZaloWhenOff } from '../../accounts/auth/allow-zalo-when-off';
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
@@ -65,12 +66,14 @@ export class OrderCustomerController {
 
   @Get('orders')
   @AllowZaloSession()
+  @AllowZaloWhenOff()
   async list(@Query() query: unknown, @Req() request: AuthenticatedRequest) {
     return { data: await this.customer.list(this.#principal(request), parseCustomerListQuery(query)) };
   }
 
   @Get('orders/:order_id')
   @AllowZaloSession()
+  @AllowZaloWhenOff()
   async read(@Param('order_id') id: string, @Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
     return { data: await this.customer.read(this.#principal(request), parseOrderId(id)) };
@@ -91,6 +94,7 @@ export class OrderCustomerController {
 
   @Post('orders/:order_id/cancel')
   @AllowZaloSession()
+  @AllowZaloWhenOff()
   @HttpCode(200)
   async cancel(@Param('order_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
     const outcome = await this.customer.cancel(this.#principal(request), parseOrderId(id), parseCustomerCancelBody(body), key, requestIdOf(request));
@@ -106,6 +110,7 @@ export class OrderCustomerController {
 
   @Post('orders/:order_id/delivery/fee')
   @AllowZaloSession()
+  @AllowZaloWhenOff()
   @HttpCode(200)
   async decideFee(@Param('order_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
     const outcome = await this.delivery.decideFee(this.#principal(request), parseOrderId(id), parseFeeDecisionBody(body), key, requestIdOf(request));
