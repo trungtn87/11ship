@@ -104,7 +104,22 @@ export class ShopBankRepository {
         WHERE shop_id = $1::uuid RETURNING ${COLUMNS}`,
       [shopId, reason],
     );
-    return result.rows[0] === undefined ? undefined : toBank(result.rows[0]);
+    if (result.rows[0] === undefined) {
+      return undefined;
+    }
+    await context.query(
+      `INSERT INTO app.shop_bank_rejections (shop_id, bank_code, account_number) VALUES ($1::uuid, $2, $3) ON CONFLICT DO NOTHING`,
+      [shopId, result.rows[0].bank_code, result.rows[0].account_number],
+    );
+    return toBank(result.rows[0]);
+  }
+
+  async wasRejected(context: TransactionContext, shopId: string, bankCode: string, accountNumber: string): Promise<boolean> {
+    const result = await context.query(
+      `SELECT 1 FROM app.shop_bank_rejections WHERE shop_id = $1::uuid AND bank_code = $2 AND account_number = $3`,
+      [shopId, bankCode, accountNumber],
+    );
+    return result.rows.length > 0;
   }
 
   async listUnverified(context: TransactionContext, limit: number): Promise<ShopBankRow[]> {

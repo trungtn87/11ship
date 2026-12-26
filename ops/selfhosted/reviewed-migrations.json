@@ -244,6 +244,10 @@
     "1801094400000_shop-short-links": {
       "sha256": "c5ccd8b01f82f375e74352f265676687d23734fe592d454b6286150d56d3132f",
       "review": "2026-12-25, short links to shops for the Zalo Mini App (database area, pending Codex review). Up creates app.shop_short_links (shop_id primary key and foreign key to app.shops, unique slug with a lowercase letters, digits and single dashes CHECK, 3 to 60 characters); no existing table, column or row changes. The previous backend keeps working after Up because it never reads or writes the table. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the new grant. Down drops the table, so every issued short link stops working and shops get a new slug on the next request. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801267200000_shop-bank-rejection-marks": {
+      "sha256": "8f9e74fc5ce1a4c97b269aee687361467ef2702faa1c49d63b117bae227b66c8",
+      "review": "2026-12-26, remembers which bank accounts of a shop an Administrator rejected (database area: one new append-only table keyed by shop, bank and account number, one INSERT-only backfill from the rejected rows of app.shop_bank_accounts, no existing table, column or row changes). The previous backend keeps working after Up because it never reads or writes the table. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the new grant. Down drops the table, so a rejected account that is saved again could be approved by the holder-name rule. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
