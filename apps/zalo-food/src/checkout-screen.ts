@@ -4,7 +4,7 @@ import { changeQuantity, clearCart, formatVnd, loadCart, subtotalVnd } from './c
 import type { Cart } from './cart.js';
 import { feeLine, messageOf, needsLinkPassword, prepareOrder, submitOrder, totalLine } from './checkout.js';
 import { OrderError } from './orders-api.js';
-import { clearPendingRef, keepsPendingRef, pendingRefFor } from './pending-order.js';
+import { clearPendingRef, clearPendingRefIf, keepsPendingRef, pendingRefFor } from './pending-order.js';
 import type { CheckoutDeps } from './checkout.js';
 import type { Draft, Preview } from './orders-api.js';
 import { sendPlain, sendReal } from './orders-transport.js';
@@ -75,7 +75,7 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
   const confirmView = (cart: Cart, draft: Draft, preview: Preview): void => {
     const fee = feeLine(preview);
     const total = totalLine(preview);
-    const back = button({ label: 'Sửa lại', kind: 'secondary', onClick: () => { clearPendingRef(context.store); draw(); } });
+    const back = button({ label: 'Sửa lại', kind: 'secondary', onClick: () => { draw(); } });
     const place = button({ label: 'Xác nhận đặt đơn', onClick: () => {
       const pendingRef = pendingRefFor(context.store, JSON.stringify(draft), deps.auth.now(), () => globalThis.crypto.randomUUID());
       setBusy(place, true, 'Xác nhận đặt đơn', 'Đang gửi đơn…');
@@ -84,14 +84,15 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
         setBusy(place, false, 'Xác nhận đặt đơn', 'Đang gửi đơn…');
         back.disabled = false;
         if (result.kind === 'placed') {
-          clearPendingRef(context.store);
-          clearCart(context.store);
+          if (clearPendingRefIf(context.store, pendingRef)) {
+            clearCart(context.store);
+          }
           context.go(`#/order/${result.order.order_id}`);
           return;
         }
         if (result.kind === 'failed') {
           if (!keepsPendingRef(result.error.failure, result.error.code)) {
-            clearPendingRef(context.store);
+            clearPendingRefIf(context.store, pendingRef);
           }
           failedWith(result.error, () => place.click());
         } else {

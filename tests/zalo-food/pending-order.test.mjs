@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { clearPendingRef, keepsPendingRef, pendingRefFor, PENDING_MAX_AGE_MS } from '../../apps/zalo-food/src/pending-order.ts';
+import { clearPendingRef, clearPendingRefIf, contentHash, keepsPendingRef, pendingRefFor, PENDING_MAX_AGE_MS } from '../../apps/zalo-food/src/pending-order.ts';
 
 const memory = () => {
   const map = new Map();
@@ -42,8 +42,42 @@ describe('the order reference survives leaving the screen', () => {
     }
     assert.equal(keepsPendingRef('conflict', 'IDEMPOTENCY_BUSY'), true);
     assert.equal(keepsPendingRef('conflict', undefined), true);
-    assert.equal(keepsPendingRef('conflict', 'IDEMPOTENCY_KEY_REUSED'), false);
+    assert.equal(keepsPendingRef('conflict', 'IDEMPOTENCY_KEY_REUSED'), true);
+    assert.equal(keepsPendingRef('invalid', undefined), true);
     assert.equal(keepsPendingRef('conflict', 'ORDER_CART_CHANGED'), false);
     assert.equal(keepsPendingRef('rejected', 'ORDER_ADDRESS_INVALID'), false);
+  });
+});
+
+describe('storage that cannot hold the reference, a stale answer and personal data', () => {
+  it('a full storage still keeps the same reference for the same content within the session', () => {
+    const full = { getItem: () => null, setItem: () => { throw new Error('full'); }, removeItem: () => {} };
+    let n = 0;
+    const next = () => `ref-${(n += 1)}`;
+    const first = pendingRefFor(full, 'order-A', 1000, next);
+    assert.equal(pendingRefFor(full, 'order-A', 2000, next), first);
+    assert.notEqual(pendingRefFor(full, 'order-B', 3000, next), first);
+    assert.equal(n, 2);
+  });
+
+  it('a late answer of an older reference clears nothing of the newer one', () => {
+    const store = memory();
+    let n = 0;
+    const next = () => `ref-${(n += 1)}`;
+    const a = pendingRefFor(store, 'order-A', 1000, next);
+    const b = pendingRefFor(store, 'order-B', 2000, next);
+    assert.equal(clearPendingRefIf(store, a), false);
+    assert.equal(pendingRefFor(store, 'order-B', 2500, next), b);
+    assert.equal(clearPendingRefIf(store, b), true);
+    assert.notEqual(pendingRefFor(store, 'order-B', 2600, next), b);
+  });
+
+  it('the storage holds a fingerprint of the order, not the name, phone or address', () => {
+    const store = memory();
+    pendingRefFor(store, JSON.stringify({ recipientName: 'Nguyen Van A', recipientPhone: '0912345678', addressText: '12 Le Loi' }), 1000, () => 'ref-1');
+    const saved = [...[store.getItem('zalo-food-pending-order-v1')]].join('');
+    assert.doesNotMatch(saved, /Nguyen|0912345678|Le Loi/);
+    assert.equal(contentHash('a'), contentHash('a'));
+    assert.notEqual(contentHash('a'), contentHash('b'));
   });
 });

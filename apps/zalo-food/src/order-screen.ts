@@ -91,7 +91,8 @@ export function renderOrder(screen: HTMLElement, context: ScreenContext, orderId
       ...order.items.filter((item) => !item.removed).map((item) => h('p', { class: 'zf-total' }, `${item.quantity} × ${item.name}`, h('strong', {}, formatVnd(item.line_total_vnd)))),
       h('p', { class: 'zf-total' }, 'Tiền món', h('strong', {}, formatVnd(order.money.items_total_vnd))),
       h('p', { class: 'zf-total' }, order.money.fee.payer === 'SHOP' ? 'Phí ship (quán trả)' : 'Phí ship', h('strong', {}, order.money.fee.payer === 'SHOP' ? '0đ' : fee === null ? 'Quán sẽ báo' : formatVnd(fee))),
-      ...(order.money.expected_total_vnd == null ? [] : [h('p', { class: 'zf-total' }, order.money.fee.status === 'FINAL' || order.money.fee.payer === 'SHOP' ? 'Bạn trả khi nhận hàng' : 'Dự kiến bạn trả khi nhận hàng', h('strong', {}, formatVnd(order.money.expected_total_vnd)))]),
+      ...(order.money.paid_vnd === undefined || order.money.paid_vnd <= 0 ? [] : [h('p', { class: 'zf-total' }, 'Đã trả trước', h('strong', {}, formatVnd(order.money.paid_vnd)))]),
+      ...(order.money.expected_total_vnd == null ? [] : [h('p', { class: 'zf-total' }, order.money.fee.status === 'FINAL' || order.money.fee.payer === 'SHOP' ? 'Bạn trả khi nhận hàng' : 'Dự kiến bạn trả khi nhận hàng', h('strong', {}, formatVnd(Math.max(0, order.money.expected_total_vnd - (order.money.paid_vnd ?? 0)))))]),
       h('p', {}, `Giao tới: ${order.recipient.address_text}`),
       banner({ kind: 'info', title: 'Thanh toán tiền mặt (COD)', text: 'Bạn trả tiền khi nhận hàng.' }),
       ...blocks,
@@ -110,7 +111,12 @@ export function renderOrder(screen: HTMLElement, context: ScreenContext, orderId
       body.replaceChildren(skeleton());
     }
     void readOrder(deps.send, session, orderId).then(show, (error: unknown) => {
-      if (visible || body.childElementCount === 0) {
+      const signedOut = error instanceof OrderError && error.failure === 'signed-out';
+      if (visible || body.childElementCount === 0 || signedOut) {
+        if (signedOut && timer !== undefined) {
+          clearInterval(timer);
+          timer = undefined;
+        }
         fail(error, () => load(true));
       }
     });

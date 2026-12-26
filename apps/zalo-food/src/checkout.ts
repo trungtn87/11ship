@@ -56,6 +56,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   ZALO_LINK_PASSWORD_REQUIRED: 'Số điện thoại này đã có tài khoản 11Food. Hãy nhập mật khẩu của tài khoản đó để liên kết với Zalo.',
   INVALID_CREDENTIALS: 'Mật khẩu chưa đúng.',
   LOGIN_RATE_LIMITED: 'Bạn thử quá nhiều lần. Hãy chờ vài phút rồi thử lại.',
+  IDEMPOTENCY_KEY_REUSED: 'Đơn trước đó có thể đã được tạo. Hãy mở mục Đơn hàng để kiểm tra trước khi đặt lại.',
   ZALO_LINK_CONFLICT: 'Chưa liên kết được tài khoản. Hãy thử lại sau ít giây.',
   ORDER_SHOP_NOT_OPEN: 'Quán đang không nhận đơn. Bạn thử lại khi quán mở cửa nhé.',
   ORDER_CART_CHANGED: 'Món hoặc giá đã thay đổi. Hãy mở lại quán và chọn món lại.',
