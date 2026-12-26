@@ -59,7 +59,7 @@ function image(bytes: Buffer, mime: string) {
       if (type === 'IEND') return data && end + 4 === bytes.length ? undefined : invalid();
       offset = end + 4;
     }
-  } else if (bytes.readUInt16BE(bytes.length - 2) === 0xffd9) {
+  } else if (bytes.lastIndexOf(Buffer.from([0xff, 0xd9])) > 0) {
     let frame = false;
     for (let pos = 2; pos + 9 < bytes.length;) {
       if (bytes[pos] !== 255) invalid();
@@ -123,9 +123,10 @@ export async function parseFile(body: Record<string, unknown>) {
     checkText(text);
     if (ext === 'xml') xml(bytes);
     else if (ext === 'pdf') {
-      const decoded = text.replace(/#([0-9a-f]{2})/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)));
+      const structure = text.replace(/\bstream\r?\n[\s\S]*?\r?\nendstream\b/g, 'stream endstream');
+      const decoded = structure.replace(/#([0-9a-f]{2})/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)));
       if (!/^%PDF-[12]\.\d[\r\n]/.test(text) || !/startxref\s+\d+\s+%%EOF\s*$/.test(text) || !/\/Type\s*\/Catalog\b/.test(decoded) ||
-          /\/(?:JS|JavaScript|OpenAction|AA|Launch|EmbeddedFile[s]?|RichMedia|XFA|Encrypt|ObjStm|SubmitForm|GoToR)\b/i.test(decoded)) invalid();
+          /\/(?:JS|JavaScript|AA|Launch|EmbeddedFile[s]?|RichMedia|XFA|Encrypt|ObjStm|SubmitForm|GoToR)\b/i.test(decoded)) invalid();
     } else if (ext === 'docx' || ext === 'xlsx') await office(bytes, ext === 'docx');
     else image(bytes, mime);
   } catch {

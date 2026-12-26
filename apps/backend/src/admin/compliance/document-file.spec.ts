@@ -61,7 +61,13 @@ describe('administrative document validation', () => {
     const pdf = (action: string) => parseFile({ filename: 'doc.pdf', mime: 'application/pdf',
       data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog ' + action + '>> endobj\nstartxref\n12\n%%EOF').toString('base64') });
     await expect(pdf('/J#53 1 0 R')).rejects.toThrow();
-    await expect(pdf('/OpenAction')).rejects.toThrow();
+    await expect(pdf('/OpenAction << /S /JavaScript /JS (x) >>')).rejects.toThrow();
+    await expect(pdf('/OpenAction << /S /Launch >>')).rejects.toThrow();
+    expect((await pdf('/OpenAction [3 0 R /Fit]')).sha256).toHaveLength(64);
+    const withStream = (body: string) => parseFile({ filename: 'doc.pdf', mime: 'application/pdf',
+      data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog>> endobj\n2 0 obj <</Length 9>>\nstream\n' + body + '\nendstream endobj\nstartxref\n12\n%%EOF', 'latin1').toString('base64') });
+    expect((await withStream('abc/JS /AA /ObjStm /Encrypt xyz')).sha256).toHaveLength(64);
+    await expect(parseFile({ filename: 'doc.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog /JS 3 0 R>> endobj\n2 0 obj <</Length 3>>\nstream\nabc\nendstream endobj\nstartxref\n12\n%%EOF', 'latin1').toString('base64') })).rejects.toThrow();
     expect((await pdf('')).sha256).toHaveLength(64);
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     expect((await parseFile({ filename: 'a.png', mime: 'image/png', data: png })).bytes.length).toBe(68);
