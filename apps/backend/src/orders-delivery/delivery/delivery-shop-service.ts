@@ -7,7 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { DriverRepository } from '../driver/driver-repository';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { requireActiveShop } from '../../merchants/shop/shop-guards';
-import { answerIsWaiting, offeredFeeVnd, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
+import { answerIsWaiting, CUSTOMER_PROPOSED_FEE_NOTE, offeredFeeVnd, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { AgreementOutcome, ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -155,7 +155,7 @@ export class DeliveryShopService {
           dropoffNote: order.deliveryNote,
           agreedFee:
             agreement !== undefined && agreement.feeMode === 'AGREED' && agreement.reasonCode !== null && agreement.proposedFeeVnd !== null
-              ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.proposedFeeVnd }
+              ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && order.feeEstimateVnd !== null ? order.feeEstimateVnd : agreement.proposedFeeVnd }
               : null,
           feeBand: sameBand?.index ?? null,
           estimatedDistanceM: order.feeEstimateDistanceM,

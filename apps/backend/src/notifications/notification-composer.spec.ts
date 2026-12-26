@@ -242,3 +242,21 @@ describe('versionScopeOf', () => {
     expect(versionScopeOf(`delivery:${d1}:accepted:3`)).not.toBe(versionScopeOf(`delivery:55555555-5555-4555-8555-555555555555:accepted:3`));
   });
 });
+
+describe('address change notices', () => {
+  const order = { orderId: '44444444-4444-4444-8444-444444444444', code: 'DH-1', shopId: '22222222-2222-4222-8222-222222222222', customerUserId: '55555555-5555-4555-8555-555555555555', change: 'address_change_requested', status: 'PREPARING', version: 4 };
+
+  it('tells the shop to decide a request that targets the shop', () => {
+    expect(notifies(composeOrderChange(order))).toMatchObject([{ audience: 'SHOP', app: 'FOOD', targetType: 'ORDER', targetId: order.orderId }]);
+    expect(notifies(composeOrderChange({ ...order, targetActor: 'SHOP' }))).toHaveLength(1);
+  });
+
+  it('does not tell the shop about a request the Shipper decides', () => {
+    expect(composeOrderChange({ ...order, targetActor: 'SHIPPER' })).toEqual([]);
+  });
+
+  it('tells the customer the outcome', () => {
+    expect(notifies(composeOrderChange({ ...order, change: 'address_change_accepted' }))).toMatchObject([{ audience: 'CUSTOMER' }]);
+    expect(notifies(composeOrderChange({ ...order, change: 'address_change_rejected' }))).toMatchObject([{ audience: 'CUSTOMER' }]);
+  });
+});

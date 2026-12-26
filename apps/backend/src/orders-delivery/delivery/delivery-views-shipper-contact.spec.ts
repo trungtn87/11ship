@@ -1,0 +1,75 @@
+import { describe, expect, it } from '@jest/globals';
+import { AssignmentRow, DeliveryRow, IncidentRow } from './delivery-repository';
+import { DeliveryViews } from './delivery-views';
+
+const NOW_MS = Date.parse('2026-12-03T03:00:00Z');
+
+function viewsFor(opts: { incident?: Partial<IncidentRow>; activeAssignmentId?: string }): DeliveryViews {
+  const unused = {} as never;
+  const deliveries = {
+    findIncident: async () => (opts.incident === undefined ? undefined : opts.incident),
+    findActiveAssignment: async () => (opts.activeAssignmentId === undefined ? undefined : { assignmentId: opts.activeAssignmentId }),
+  } as never;
+  const agreements = { readByDelivery: async () => undefined } as never;
+  return new DeliveryViews(deliveries, unused, unused, unused, agreements, unused, unused, undefined);
+}
+
+const delivery = (over: Partial<DeliveryRow> = {}): DeliveryRow =>
+  ({
+    deliveryId: 'd-1',
+    code: 'G-1',
+    displayCode: 'G-1',
+    source: 'ORDER',
+    state: 'delivering',
+    version: 3,
+    shopName: 'Quán',
+    shopPhone: '0900000001',
+    pickupAddressText: 'Điểm lấy',
+    pickupLat: 20.1,
+    pickupLng: 105.2,
+    recipientName: 'Khách',
+    recipientPhone: '0900000002',
+    dropoffAddressText: 'Điểm giao',
+    dropoffLat: 21.3,
+    dropoffLng: 106.4,
+    dropoffNote: 'Cổng xanh, gọi bảo vệ',
+    goodsValueVnd: 1,
+    paidVnd: 0,
+    codVnd: 0,
+    feePayer: 'CUSTOMER',
+    feeMode: 'STANDARD',
+    feeVnd: 15000,
+    routeSnapshotId: null,
+    searchStartedAtMs: null,
+    searchExpiresAtMs: null,
+    searchStoppedAtMs: null,
+    ...over,
+  }) as unknown as DeliveryRow;
+
+const assignment = (status: string): AssignmentRow => ({ assignmentId: 'a-1', deliveryId: 'd-1', driverId: 'drv-1', status, acceptedAtMs: 1_000, pickedUpAtMs: 2_000, destinationConfirmedAtMs: null, endedAtMs: 3_000, endReason: null, commissionVnd: 0n }) as unknown as AssignmentRow;
+
+describe('DeliveryViews.forShipper contact and drop-off note', () => {
+  it('shows the drop-off note to the Shipper who holds the delivery', async () => {
+    const view = await viewsFor({ activeAssignmentId: 'a-1' }).forShipper({} as never, delivery(), assignment('ACTIVE'), NOW_MS, false);
+    expect(view.dropoff_note).toBe('Cổng xanh, gọi bảo vệ');
+  });
+
+  it('hides the drop-off note once the assignment ended', async () => {
+    const view = await viewsFor({}).forShipper({} as never, delivery({ state: 'completed' }), assignment('COMPLETED'), NOW_MS, false);
+    expect(view.dropoff_note).toBeNull();
+  });
+
+  it('keeps the pickup contact of an ended assignment while the goods are still with the Shipper', async () => {
+    const incident = { status: 'OPEN', custody: 'SHIPPER', assignmentId: 'a-1', openedAtMs: 1_000, incidentId: 'i-1', reasonCode: 'OTHER', reasonNote: null } as Partial<IncidentRow>;
+    const view = await viewsFor({ incident }).forShipper({} as never, delivery({ state: 'cancelled_by_merchant' }), assignment('CANCELLED_BY_SHOP'), NOW_MS, false);
+    expect(view.pickup).toMatchObject({ phone: '0900000001', address_text: 'Điểm lấy', lat: 20.1, lng: 105.2 });
+    expect(view.recipient).toMatchObject({ phone: null, address_text: null });
+  });
+
+  it('hides the pickup contact again once the incident is closed or the goods are elsewhere', async () => {
+    for (const incident of [{ status: 'CLOSED', custody: 'SHIPPER', assignmentId: 'a-1', openedAtMs: 1_000, incidentId: 'i-1', reasonCode: 'OTHER', reasonNote: null }, { status: 'OPEN', custody: 'SHOP', assignmentId: 'a-1', openedAtMs: 1_000, incidentId: 'i-1', reasonCode: 'OTHER', reasonNote: null }, { status: 'OPEN', custody: 'SHIPPER', assignmentId: 'other', openedAtMs: 1_000, incidentId: 'i-1', reasonCode: 'OTHER', reasonNote: null }] as Partial<IncidentRow>[]) {
+      const view = await viewsFor({ incident }).forShipper({} as never, delivery({ state: 'cancelled_by_merchant' }), assignment('CANCELLED_BY_SHOP'), NOW_MS, false);
+      expect(view.pickup).toMatchObject({ phone: null, address_text: null, lat: null, lng: null });
+    }
+  });
+});

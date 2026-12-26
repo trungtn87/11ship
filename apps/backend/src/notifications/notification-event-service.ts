@@ -59,7 +59,7 @@ function parseOrderPayload(payload: Readonly<Record<string, unknown>>): OrderCha
   if (!isCanonicalUuid(orderId) || typeof code !== 'string' || !isCanonicalUuid(shopId) || !isCanonicalUuid(customerUserId) || typeof change !== 'string' || typeof status !== 'string' || typeof version !== 'number') {
     return undefined;
   }
-  return { orderId, code, shopId, customerUserId, change, status, version, priceChanged: payload.price_changed === true, unshipped: payload.unshipped === true };
+  return { orderId, code, shopId, customerUserId, change, status, version, priceChanged: payload.price_changed === true, unshipped: payload.unshipped === true, targetActor: payload.target_actor === 'SHIPPER' ? 'SHIPPER' : 'SHOP' };
 }
 
 function parseReviewPayload(payload: Readonly<Record<string, unknown>>): ReviewChangePayload | undefined {

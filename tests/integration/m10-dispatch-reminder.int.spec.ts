@@ -343,7 +343,7 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect((await customerCancel(id, await versionOf(id))).status).toBe(200);
   });
 
-  it('an order that already has a delivery, live, stopped or withdrawn, cannot be cancelled by the customer', async () => {
+  it('an order that already has a delivery, live, stopped or withdrawn a moment ago, cannot be cancelled by the customer', async () => {
     const live = await confirmedOrder({ confirmedAgo: 45 });
     const stopped = await confirmedOrder({ confirmedAgo: 45 });
     const withdrawn = await confirmedOrder({ confirmedAgo: 45 });
@@ -443,24 +443,56 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect((await customerCancel(id, await versionOf(id))).status).toBe(200);
   });
 
-  it('an order with a stopped search or a cancelled call is not part of this flow', async () => {
+  async function ageEnded(deliveryId: string, minutes: number): Promise<void> {
+    await ageDelivery(app, deliveryId, minutes);
+    const client = await app.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER deliveries_guard');
+      await client.query(`UPDATE app.deliveries SET ended_at = ended_at - make_interval(mins => $2::int) WHERE delivery_id = $1::uuid`, [deliveryId, minutes]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER deliveries_guard');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  it('an order with a stopped search is not part of this flow', async () => {
     const stopped = await confirmedOrder({ confirmedAgo: 1 });
-    const withdrawn = await confirmedOrder({ confirmedAgo: 1 });
     const searching = await callShipper(stopped);
     await ageDelivery(app, String(searching.delivery_id), 31);
     await app.running.app.get(DeliverySweeper).sweep();
-    const call = await callShipper(withdrawn);
-    await asShop(`/shop/me/deliveries/${String(call.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: call.version });
-    const states = await app.pool.query('SELECT state FROM app.deliveries WHERE order_id = ANY($1::uuid[]) ORDER BY state', [[stopped, withdrawn]]);
-    expect(states.rows.map((row) => row.state)).toEqual(['cancelled_by_merchant', 'search_stopped']);
+    const states = await app.pool.query('SELECT state FROM app.deliveries WHERE order_id = $1::uuid', [stopped]);
+    expect(states.rows.map((row) => row.state)).toEqual(['search_stopped']);
 
     await shift(stopped, { confirmedAgo: 45 });
-    await shift(withdrawn, { confirmedAgo: 45 });
     await sweep();
 
-    expect([await reminders(stopped), await reminders(withdrawn)]).toEqual([0, 0]);
+    expect(await reminders(stopped)).toBe(0);
     expect(await queued(stopped)).toBeUndefined();
+  });
+
+  it('a call the shop cancelled puts the order back in the flow, counting the 40 minutes from the cancel', async () => {
+    const withdrawn = await confirmedOrder({ confirmedAgo: 1 });
+    const call = await callShipper(withdrawn);
+    await asShop(`/shop/me/deliveries/${String(call.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: call.version });
+    await shift(withdrawn, { confirmedAgo: 300 });
+    await sweep();
+    expect(await reminders(withdrawn)).toBe(0);
     expect(await queued(withdrawn)).toBeUndefined();
+    expect(await canCancel(withdrawn)).toBe(false);
+
+    await ageEnded(String(call.delivery_id), 45);
+    await sweep();
+    expect(await reminders(withdrawn)).toBe(1);
+    expect(await queued(withdrawn)).toBeDefined();
+    expect(await canCancel(withdrawn)).toBe(true);
+    const cancelled = await customerCancel(withdrawn, await versionOf(withdrawn));
+    expect(cancelled.status).toBe(200);
   });
 
   it('one failing order does not stop the others, is logged once per interval and is reminded once it works again', async () => {

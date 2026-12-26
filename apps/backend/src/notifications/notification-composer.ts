@@ -332,6 +332,7 @@ export interface OrderChangePayload {
   readonly version: number;
   readonly priceChanged?: boolean;
   readonly unshipped?: boolean;
+  readonly targetActor?: 'SHOP' | 'SHIPPER';
 }
 
 const order = (p: OrderChangePayload, audience: 'SHOP' | 'CUSTOMER', kind: NotificationKind, title: string, body: string, pushTtlMs: number = PUSH_TTL_MS.result): Draft => ({
@@ -387,6 +388,12 @@ export function composeOrderChange(p: OrderChangePayload): Draft[] {
       return [order(p, 'SHOP', 'ORDER_SCHEDULE_REMINDER', 'Sắp đến giờ hẹn', `Đơn hẹn ${code} sắp đến giờ nhận món. Hãy chuẩn bị và gọi shipper.`, PUSH_TTL_MS.reminder)];
     case 'dispatch_reminder':
       return [order(p, 'SHOP', 'ORDER_DISPATCH_REMINDER', 'Chưa gọi shipper', `Đơn ${code} chưa được gọi shipper. Hãy bấm "Gọi shipper" cho đơn.`, PUSH_TTL_MS.reminder)];
+    case 'address_change_requested':
+      return p.targetActor === 'SHIPPER' ? [] : [order(p, 'SHOP', 'ORDER_EDITED_BY_CUSTOMER', 'Khách xin đổi địa chỉ giao', `Đơn ${code}: khách xin đổi địa chỉ giao hàng. Mở đơn để duyệt hoặc từ chối trước khi yêu cầu hết hạn.`)];
+    case 'address_change_accepted':
+      return [order(p, 'CUSTOMER', 'FEE_UPDATED', 'Địa chỉ giao đã được cập nhật', `Đơn ${code}: yêu cầu đổi địa chỉ giao hàng đã được chấp nhận.`)];
+    case 'address_change_rejected':
+      return [order(p, 'CUSTOMER', 'FEE_UPDATED', 'Yêu cầu đổi địa chỉ không được chấp nhận', `Đơn ${code}: yêu cầu đổi địa chỉ giao hàng chưa được chấp nhận, đơn giữ địa chỉ cũ.`)];
     case 'customer_edited':
       return [order(p, 'SHOP', 'ORDER_EDITED_BY_CUSTOMER', 'Khách cập nhật đơn hàng', `Đơn ${code}: khách vừa cập nhật nội dung đơn. Mở đơn để xem bản mới trước khi xác nhận.`)];
     case 'confirmed':
