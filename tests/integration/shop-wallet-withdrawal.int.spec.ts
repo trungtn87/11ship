@@ -277,11 +277,12 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_withdrawal_payout_voids', 'shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
       const wallets_ = `SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])`;
+      await client.query(`DELETE FROM app.shop_wallet_withdrawal_payout_voids WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_withdrawal_payouts WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_withdrawal_events WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_ledger_entries WHERE wallet_id IN (${wallets_})`, [shopIds]);
