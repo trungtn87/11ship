@@ -4,6 +4,7 @@ import { changeQuantity, clearCart, formatVnd, loadCart, subtotalVnd } from './c
 import type { Cart } from './cart.js';
 import { feeLine, messageOf, needsLinkPassword, prepareOrder, submitOrder, totalLine } from './checkout.js';
 import { OrderError } from './orders-api.js';
+import { clearPendingRef, keepsPendingRef, pendingRefFor } from './pending-order.js';
 import type { CheckoutDeps } from './checkout.js';
 import type { Draft, Preview } from './orders-api.js';
 import { sendPlain, sendReal } from './orders-transport.js';
@@ -28,7 +29,6 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
   let linkPassword: string | undefined;
   const base = checkoutDeps(context);
   const deps: CheckoutDeps = { ...base, auth: { ...base.auth, linkPassword: () => linkPassword } };
-  let pendingRef: string | undefined;
   screen.append(screenBar({ title: 'Giỏ hàng', onBack: context.back }), body);
 
   const draftOf = (cart: Cart, name: string, phone: string, note: string): Draft => {
@@ -75,20 +75,23 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
   const confirmView = (cart: Cart, draft: Draft, preview: Preview): void => {
     const fee = feeLine(preview);
     const total = totalLine(preview);
+    const back = button({ label: 'Sửa lại', kind: 'secondary', onClick: () => { clearPendingRef(context.store); draw(); } });
     const place = button({ label: 'Xác nhận đặt đơn', onClick: () => {
-      pendingRef ??= globalThis.crypto.randomUUID();
+      const pendingRef = pendingRefFor(context.store, JSON.stringify(draft), deps.auth.now(), () => globalThis.crypto.randomUUID());
       setBusy(place, true, 'Xác nhận đặt đơn', 'Đang gửi đơn…');
+      back.disabled = true;
       void submitOrder(deps, draft, preview, pendingRef).then((result) => {
         setBusy(place, false, 'Xác nhận đặt đơn', 'Đang gửi đơn…');
+        back.disabled = false;
         if (result.kind === 'placed') {
-          pendingRef = undefined;
+          clearPendingRef(context.store);
           clearCart(context.store);
           context.go(`#/order/${result.order.order_id}`);
           return;
         }
         if (result.kind === 'failed') {
-          if (result.error.failure === 'rejected' || (result.error.failure === 'conflict' && result.error.code !== undefined)) {
-            pendingRef = undefined;
+          if (!keepsPendingRef(result.error.failure, result.error.code)) {
+            clearPendingRef(context.store);
           }
           failedWith(result.error, () => place.click());
         } else {
@@ -107,7 +110,7 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
       h('p', {}, `Người nhận: ${draft.recipientName} · ${draft.recipientPhone}`),
       banner({ kind: 'info', title: 'Thanh toán tiền mặt (COD)', text: 'Bạn trả tiền khi nhận hàng. Quán sẽ xác nhận đơn, và có thể báo lại phí ship nếu khác dự kiến.' }),
       place,
-      button({ label: 'Sửa lại', kind: 'secondary', onClick: () => { pendingRef = undefined; draw(); } }),
+      back,
     );
   };
 
@@ -118,8 +121,8 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
       return;
     }
     const rows = cart.lines.map((line) => {
-      const minus = button({ label: '−', kind: 'secondary', compact: true, onClick: () => { changeQuantity(context.store, line.itemId, -1); pendingRef = undefined; draw(); } });
-      const plus = button({ label: '+', kind: 'secondary', compact: true, onClick: () => { changeQuantity(context.store, line.itemId, 1); pendingRef = undefined; draw(); } });
+      const minus = button({ label: '−', kind: 'secondary', compact: true, onClick: () => { changeQuantity(context.store, line.itemId, -1); clearPendingRef(context.store); draw(); } });
+      const plus = button({ label: '+', kind: 'secondary', compact: true, onClick: () => { changeQuantity(context.store, line.itemId, 1); clearPendingRef(context.store); draw(); } });
       return h('div', { class: 'zf-card zf-card--static' }, h('span', { class: 'zf-card__text' }, h('strong', {}, line.name), h('span', { class: 'c-item__sub' }, formatVnd(line.priceVnd))), minus, h('span', { class: 'zf-qty' }, String(line.quantity)), plus);
     });
     const input = (label: string, name: string, type = 'text'): { readonly element: HTMLElement; readonly value: () => string } => {
@@ -166,7 +169,7 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
       note.element,
       h('p', { class: 'c-item__sub' }, 'Khi đặt đơn, bạn dùng số điện thoại Zalo của mình để đăng nhập và đồng ý với Điều khoản và Chính sách quyền riêng tư của 11Food.'),
       submit,
-      button({ label: 'Xoá giỏ hàng', kind: 'danger-outline', onClick: () => { clearCart(context.store); pendingRef = undefined; draw(); } }),
+      button({ label: 'Xoá giỏ hàng', kind: 'danger-outline', onClick: () => { clearCart(context.store); clearPendingRef(context.store); draw(); } }),
     );
   };
   draw();

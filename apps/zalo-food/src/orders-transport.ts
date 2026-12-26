@@ -5,7 +5,7 @@ import { mockOrdersAnswer } from './mock-orders.js';
 declare const __API_BASE__: string;
 declare const __MOCK_BUILD__: boolean;
 
-const transport = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: __API_BASE__ });
+const transport = createTransport({ fetch: (input, init) => globalThis.fetch(input, init), baseUrl: __API_BASE__, maxResponseChars: 1_000_000 });
 
 export const sendReal: Sender = async (request) => {
   if (__MOCK_BUILD__ && mockOrdersAnswer !== undefined) {

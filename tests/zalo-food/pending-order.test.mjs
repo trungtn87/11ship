@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { clearPendingRef, keepsPendingRef, pendingRefFor, PENDING_MAX_AGE_MS } from '../../apps/zalo-food/src/pending-order.ts';
+
+const memory = () => {
+  const map = new Map();
+  return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: (key) => map.delete(key) };
+};
+
+describe('the order reference survives leaving the screen', () => {
+  it('the same order content gets the same reference after a reload, so a lost answer cannot become a second order', () => {
+    const store = memory();
+    let n = 0;
+    const first = pendingRefFor(store, 'order-A', 1000, () => `ref-${(n += 1)}`);
+    const again = pendingRefFor(store, 'order-A', 2000, () => `ref-${(n += 1)}`);
+    assert.equal(again, first);
+    assert.equal(n, 1);
+  });
+
+  it('other content, a cleared reference or an old one gets a fresh reference', () => {
+    const store = memory();
+    let n = 0;
+    const next = () => `ref-${(n += 1)}`;
+    const first = pendingRefFor(store, 'order-A', 1000, next);
+    assert.notEqual(pendingRefFor(store, 'order-B', 1500, next), first);
+    const b = pendingRefFor(store, 'order-B', 1600, next);
+    clearPendingRef(store);
+    assert.notEqual(pendingRefFor(store, 'order-B', 1700, next), b);
+    const c = pendingRefFor(store, 'order-B', 1800, next);
+    assert.notEqual(pendingRefFor(store, 'order-B', 1800 + PENDING_MAX_AGE_MS, next), c);
+  });
+
+  it('damaged or unwritable storage never blocks ordering', () => {
+    const broken = { getItem: () => '{bad', setItem: () => { throw new Error('full'); }, removeItem: () => { throw new Error('locked'); } };
+    assert.match(pendingRefFor(broken, 'x', 1, () => 'fresh'), /fresh/);
+    assert.doesNotThrow(() => clearPendingRef(broken));
+  });
+
+  it('only a definite answer drops the reference; a lost connection or a busy key keeps it', () => {
+    for (const failure of ['network', 'timeout', 'unavailable', 'signed-out']) {
+      assert.equal(keepsPendingRef(failure, undefined), true, failure);
+    }
+    assert.equal(keepsPendingRef('conflict', 'IDEMPOTENCY_BUSY'), true);
+    assert.equal(keepsPendingRef('conflict', undefined), true);
+    assert.equal(keepsPendingRef('conflict', 'IDEMPOTENCY_KEY_REUSED'), false);
+    assert.equal(keepsPendingRef('conflict', 'ORDER_CART_CHANGED'), false);
+    assert.equal(keepsPendingRef('rejected', 'ORDER_ADDRESS_INVALID'), false);
+  });
+});
