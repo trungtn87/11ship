@@ -61,10 +61,18 @@ describe('administrative document validation', () => {
     const pdf = (action: string) => parseFile({ filename: 'doc.pdf', mime: 'application/pdf',
       data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog ' + action + '>> endobj\nstartxref\n12\n%%EOF').toString('base64') });
     await expect(pdf('/J#53 1 0 R')).rejects.toThrow();
-    await expect(pdf('/OpenAction')).rejects.toThrow();
+    await expect(pdf('/OpenAction << /S /JavaScript /JS (x) >>')).rejects.toThrow();
+    await expect(pdf('/OpenAction << /S /Launch >>')).rejects.toThrow();
+    expect((await pdf('/OpenAction [3 0 R /Fit]')).sha256).toHaveLength(64);
     expect((await pdf('')).sha256).toHaveLength(64);
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     expect((await parseFile({ filename: 'a.png', mime: 'image/png', data: png })).bytes.length).toBe(68);
+    const sof = [0xff, 0xc0, 0, 17, 8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1];
+    const sos = [0xff, 0xda, 0, 12, 3, 1, 0, 2, 0x11, 3, 0x11, 0, 0x3f, 0];
+    const jpeg = (parts: number[][]) => parseFile({ filename: 'a.jpg', mime: 'image/jpeg', data: Buffer.from([0xff, 0xd8, ...parts.flat()]).toString('base64') });
+    expect((await jpeg([sof, sos, [0x12, 0x34, 0xff, 0xd9]])).bytes.length).toBeGreaterThan(30);
+    await expect(jpeg([[0xff, 0xfe, 0, 4, 0xff, 0xd9], sof, sos, [0x12, 0x34]])).rejects.toThrow();
+    await expect(jpeg([sof, sos, [0x12, 0x34]])).rejects.toThrow();
   });
 
   it('validates dates, official references and exact integer amounts', async () => {

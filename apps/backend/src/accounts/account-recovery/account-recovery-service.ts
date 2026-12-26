@@ -36,6 +36,7 @@ import {
   RESET_OTP_SCOPE_TYPE,
   RESET_OTP_VERIFICATION_MARK,
 } from './account-recovery-constants';
+import { ClientLoginLimiter } from '../client-auth/client-login-limiter';
 import { ResetOtpInput, ResetTestInput } from './account-recovery-validation';
 
 export const RESET_ACK = Object.freeze({ next: 'LOGIN' });
@@ -71,6 +72,7 @@ export class AccountRecoveryService {
     private readonly outbox: OutboxWriter,
     private readonly transactions: TransactionManager,
     private readonly verification: VerificationService,
+    private readonly loginLimiter: ClientLoginLimiter,
     private readonly proofs: ProofRepository,
     private readonly systemSettings: SystemSettingsReader,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
@@ -380,6 +382,9 @@ export class AccountRecoveryService {
       throw new TechnicalError('internal', 'Locked account could not be updated');
     }
     const revokedSessions = await this.sessions.revokeAllForUser(context, target.userId);
+    if (kind === 'USER') {
+      await this.loginLimiter.clearPhoneFailures(context, target.phoneNormalized);
+    }
     let adminSessionsRevoked = false;
     if (kind === 'ADMIN') {
       await this.adminSessions.revokeAllForUser(context, target.userId);
