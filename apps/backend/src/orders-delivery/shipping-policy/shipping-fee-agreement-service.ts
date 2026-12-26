@@ -71,6 +71,7 @@ const ACTOR_OF: Readonly<Record<AgreementAction['type'], ActorType>> = {
   EXTEND_DEADLINE: 'SYSTEM',
   EXPIRE_ANSWER: 'SYSTEM',
   HOLDER_LEFT: 'DRIVER',
+  ADDRESS_FEE: 'SYSTEM',
 };
 
 @Injectable()
@@ -261,6 +262,23 @@ export class ShippingFeeAgreementService {
       throw new TechnicalError('internal', 'Fee agreement did not release its Shipper');
     }
     return outcome.agreement;
+  }
+
+  async applyAddressFee(context: TransactionContext, deliveryId: string, amountVnd: number, nowMs: number, note: string): Promise<boolean> {
+    const found = await this.agreements.findByDelivery(context, deliveryId);
+    const current = found === undefined ? undefined : await this.agreements.lock(context, found.agreementId);
+    if (current === undefined || current.feeMode !== 'AGREED') {
+      return false;
+    }
+    const outcome = await this.act(context, {
+      agreementId: current.agreementId,
+      expectedVersion: current.version,
+      requestId: randomUUID(),
+      nowMs,
+      action: { type: 'ADDRESS_FEE', amountVnd },
+      eventNote: note,
+    });
+    return outcome.kind === 'ok';
   }
 
   read(context: TransactionContext, agreementId: string): Promise<Agreement | undefined> {

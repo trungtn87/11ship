@@ -50,6 +50,7 @@ export type AgreementAction =
   | { readonly type: 'CUSTOMER_CONFIRM'; readonly approve: boolean }
   | { readonly type: 'EXPIRE_ANSWER' }
   | { readonly type: 'HOLDER_LEFT'; readonly driverId: string }
+  | { readonly type: 'ADDRESS_FEE'; readonly amountVnd: number }
   | { readonly type: 'LOCK' }
   | { readonly type: 'ADMIN_ADJUST'; readonly amountVnd: number; readonly reason: string }
   | { readonly type: 'EXTEND_DEADLINE'; readonly newExpiresAtMs: number };
@@ -67,6 +68,7 @@ export type EventType =
   | 'COUNTER_EXPIRED'
   | 'COUNTER_WITHDRAWN'
   | 'FEE_REVERTED'
+  | 'ADDRESS_FEE_APPLIED'
   | 'EXPIRED'
   | 'LOCKED'
   | 'ADMIN_ADJUSTED'
@@ -84,7 +86,7 @@ export type RefusalCode =
 export type AgreementPatch = Partial<
   Pick<
     Agreement,
-    'status' | 'counterFeeVnd' | 'counterBy' | 'boundDriverId' | 'pendingFeeVnd' | 'pendingSource' | 'revisionFeeVnd' | 'revisionBy' | 'finalFeeVnd' | 'expiresAtMs' | 'answerExpiresAtMs' | 'lockedAtMs'
+    'status' | 'proposedFeeVnd' | 'counterFeeVnd' | 'counterBy' | 'boundDriverId' | 'pendingFeeVnd' | 'pendingSource' | 'revisionFeeVnd' | 'revisionBy' | 'finalFeeVnd' | 'expiresAtMs' | 'answerExpiresAtMs' | 'lockedAtMs'
   >
 >;
 
@@ -150,7 +152,7 @@ export function applyAgreementAction(agreement: Agreement, action: AgreementActi
       ? { kind: 'ok', patch: { status: 'PROPOSED', ...NO_COUNTER, ...NO_ANSWER_CLOCK }, eventType: 'COUNTER_EXPIRED', amountVnd: agreement.counterFeeVnd, reason: null, driverId: agreement.counterBy }
       : { kind: 'ok', patch: { status: 'PROPOSED', boundDriverId: null, ...NO_PENDING, ...NO_ANSWER_CLOCK }, eventType: 'COUNTER_EXPIRED', amountVnd: agreement.pendingFeeVnd, reason: null, driverId: agreement.boundDriverId };
   }
-  if (answerIsDue(agreement, nowMs) && action.type !== 'EXTEND_DEADLINE' && action.type !== 'HOLDER_LEFT') {
+  if (answerIsDue(agreement, nowMs) && action.type !== 'EXTEND_DEADLINE' && action.type !== 'HOLDER_LEFT' && action.type !== 'ADDRESS_FEE') {
     return { kind: 'answer_expired' };
   }
   const refuse = (code: RefusalCode): Transition => ({ kind: 'refused', code });
@@ -180,6 +182,23 @@ export function applyAgreementAction(agreement: Agreement, action: AgreementActi
       return agreement.feeMode === 'AGREED'
         ? ok({ status: 'PROPOSED', boundDriverId: null, finalFeeVnd: null, ...NO_PENDING, ...NO_COUNTER, ...dropRevision }, 'FEE_REVERTED', agreement.finalFeeVnd, action.driverId)
         : ok({ boundDriverId: null, finalFeeVnd: original, ...dropRevision }, 'FEE_REVERTED', agreement.finalFeeVnd, action.driverId);
+    }
+    case 'ADDRESS_FEE': {
+      if (agreement.feeMode !== 'AGREED') {
+        return refuse('INVALID_STATE');
+      }
+      if (!isValidAmount(action.amountVnd)) {
+        return refuse('AMOUNT_INVALID');
+      }
+      if (agreement.status === 'ACCEPTED') {
+        return agreement.finalFeeVnd === null
+          ? refuse('INVALID_STATE')
+          : ok({ proposedFeeVnd: action.amountVnd, finalFeeVnd: action.amountVnd, ...NO_REVISION, ...NO_ANSWER_CLOCK }, 'ADDRESS_FEE_APPLIED', action.amountVnd, agreement.boundDriverId);
+      }
+      if (!OPEN.includes(agreement.status)) {
+        return refuse('INVALID_STATE');
+      }
+      return ok({ status: 'PROPOSED', proposedFeeVnd: action.amountVnd, boundDriverId: null, finalFeeVnd: null, ...NO_PENDING, ...NO_COUNTER, ...NO_ANSWER_CLOCK }, 'ADDRESS_FEE_APPLIED', action.amountVnd, agreement.boundDriverId);
     }
     case 'DRIVER_ACCEPT':
       if (agreement.feeMode !== 'AGREED' || agreement.status !== 'PROPOSED' || agreement.proposedFeeVnd === null) {

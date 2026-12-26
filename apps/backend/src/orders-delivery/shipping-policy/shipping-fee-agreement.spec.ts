@@ -349,3 +349,36 @@ describe('M07 2026-10-24: another fee for a fee that is already final (revision)
     expect(feeAllowsAssignment(pending(), D2)).toBe(false);
   });
 });
+
+describe('ADDRESS_FEE: an approved address change reprices an agreed fee', () => {
+  it('asks the proposal again when nobody has finally agreed yet, whichever turn it was in', () => {
+    const fresh = okOf(run(agreed(), { type: 'ADDRESS_FEE', amountVnd: 30000 }));
+    expect(fresh.eventType).toBe('ADDRESS_FEE_APPLIED');
+    expect(fresh.patch).toMatchObject({ status: 'PROPOSED', proposedFeeVnd: 30000, boundDriverId: null, finalFeeVnd: null, pendingFeeVnd: null, counterFeeVnd: null, answerExpiresAtMs: null });
+    const countered = okOf(run(agreed({ status: 'COUNTERED', counterFeeVnd: 28000, counterBy: D1, answerExpiresAtMs: T0 + 1000 }), { type: 'ADDRESS_FEE', amountVnd: 30000 }));
+    expect(countered.patch).toMatchObject({ status: 'PROPOSED', counterFeeVnd: null, counterBy: null, answerExpiresAtMs: null });
+    const waiting = okOf(run(agreed({ status: 'AWAITING_CUSTOMER', payer: 'CUSTOMER', pendingFeeVnd: 25000, pendingSource: 'PROPOSAL', boundDriverId: D1 }), { type: 'ADDRESS_FEE', amountVnd: 20000 }));
+    expect(waiting.patch).toMatchObject({ status: 'PROPOSED', proposedFeeVnd: 20000, boundDriverId: null, pendingFeeVnd: null, pendingSource: null });
+  });
+
+  it('keeps the Shipper who approved the change on the new amount and drops a waiting revision', () => {
+    const accepted = agreed({ status: 'ACCEPTED', finalFeeVnd: 25000, boundDriverId: D1, revisionFeeVnd: 27000, revisionBy: D1, answerExpiresAtMs: T0 + 5000 });
+    const result = okOf(run(accepted, { type: 'ADDRESS_FEE', amountVnd: 20000 }));
+    expect(result.patch).toEqual({ proposedFeeVnd: 20000, finalFeeVnd: 20000, revisionFeeVnd: null, revisionBy: null, answerExpiresAtMs: null });
+    expect(result.driverId).toBe(D1);
+  });
+
+  it('refuses a standard fee, a locked or ended agreement and a bad amount; an expired search expires first', () => {
+    expect(refusal(run(agreed({ feeMode: 'STANDARD' }), { type: 'ADDRESS_FEE', amountVnd: 30000 }))).toBe('INVALID_STATE');
+    expect(refusal(run(agreed({ status: 'LOCKED', finalFeeVnd: 25000, boundDriverId: D1, lockedAtMs: T0 }), { type: 'ADDRESS_FEE', amountVnd: 30000 }))).toBe('INVALID_STATE');
+    expect(refusal(run(agreed({ status: 'DECLINED' }), { type: 'ADDRESS_FEE', amountVnd: 30000 }))).toBe('INVALID_STATE');
+    expect(refusal(run(agreed(), { type: 'ADDRESS_FEE', amountVnd: -1 }))).toBe('AMOUNT_INVALID');
+    expect(refusal(run(agreed(), { type: 'ADDRESS_FEE', amountVnd: 20_000_000 }))).toBe('AMOUNT_INVALID');
+    expect(refusal(run(agreed(), { type: 'ADDRESS_FEE', amountVnd: 30000 }, EXPIRES + 1))).toBe('expire');
+  });
+
+  it('is not blocked by an answer that is already due', () => {
+    const due = agreed({ status: 'COUNTERED', counterFeeVnd: 28000, counterBy: D1, answerExpiresAtMs: T0 - 1 });
+    expect(okOf(run(due, { type: 'ADDRESS_FEE', amountVnd: 30000 })).patch).toMatchObject({ status: 'PROPOSED', proposedFeeVnd: 30000 });
+  });
+});
