@@ -9,4 +9,5 @@ export const awaitingDispatchSql = (waitedMsParam: string): string =>
      SELECT 1 FROM app.deliveries d WHERE d.order_id = o.order_id AND d.state <> 'cancelled_by_merchant'
        AND NOT EXISTS (SELECT 1 FROM app.deliveries n WHERE n.order_id = d.order_id AND (n.created_at, n.delivery_id) > (d.created_at, d.delivery_id))
    )
-   AND GREATEST(${DISPATCH_SINCE_SQL}, COALESCE((SELECT max(GREATEST(d.ended_at, d.updated_at)) FROM app.deliveries d WHERE d.order_id = o.order_id AND d.state = 'cancelled_by_merchant'), '-infinity'::timestamptz)) <= clock_timestamp() - (${waitedMsParam}::bigint * interval '1 millisecond')`;
+   AND GREATEST(${DISPATCH_SINCE_SQL}, COALESCE((SELECT GREATEST(d.ended_at, d.updated_at) FROM app.deliveries d WHERE d.order_id = o.order_id AND d.state = 'cancelled_by_merchant'
+       AND NOT EXISTS (SELECT 1 FROM app.deliveries n WHERE n.order_id = d.order_id AND (n.created_at, n.delivery_id) > (d.created_at, d.delivery_id))), '-infinity'::timestamptz)) <= clock_timestamp() - (${waitedMsParam}::bigint * interval '1 millisecond')`;

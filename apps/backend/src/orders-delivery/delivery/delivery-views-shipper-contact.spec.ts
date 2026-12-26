@@ -86,3 +86,27 @@ describe('withoutShipperContact', () => {
     expect(withoutShipperContact({ delivery_id: 'd-1', shipper: null, assignment: null })).toEqual({ delivery_id: 'd-1', shipper: null, assignment: null });
   });
 });
+
+describe('DeliveryViews.forCustomer shipper contact while the fee is negotiated', () => {
+  const viewsWith = (agreement: Record<string, unknown>): DeliveryViews => {
+    const unused = {} as never;
+    const deliveries = { findIncident: async () => undefined, findActiveAssignment: async () => undefined, findExecutingAssignment: async () => undefined, findAssignment: async () => undefined, listEvents: async () => [] } as never;
+    const drivers = { findById: async () => ({ userId: 'u-1', fullName: 'An', plateNumber: '30A-1' }) } as never;
+    const users = { findById: async () => ({ phoneNormalized: '0900000009' }) } as never;
+    const agreements = { readByDelivery: async () => ({ status: 'COUNTERED', counterBy: 'drv-1', boundDriverId: null, revisionBy: null, answerExpiresAtMs: null, expiresAtMs: NOW_MS + 60_000, feeMode: 'AGREED', proposedFeeVnd: 20_000, reasonCode: 'OTHER', reasonNote: null, ...agreement }) } as never;
+    return new DeliveryViews(deliveries, drivers, users, unused, agreements, unused, unused, undefined);
+  };
+  const waiting = (over: Partial<DeliveryRow> = {}): DeliveryRow => delivery({ source: 'CUSTOMER', state: 'waiting_driver', searchExpiresAtMs: NOW_MS + 60_000, endedAtMs: null, endReason: null, createdAtMs: NOW_MS - 1_000, updatedAtMs: NOW_MS - 1_000, ...over });
+
+  it('shows the contact of the Shipper who countered while the answer is open', async () => {
+    const view = await viewsWith({}).forCustomer({} as never, waiting(), NOW_MS, false);
+    expect(view.shipper).toMatchObject({ name: 'An', phone: '0900000009', plate_number: '30A-1' });
+  });
+
+  it('hides the contact once the answer window, the search or the negotiation is over', async () => {
+    for (const [agreement, over] of [[{ answerExpiresAtMs: NOW_MS - 1 }, {}], [{}, { searchExpiresAtMs: NOW_MS - 1 }], [{ status: 'EXPIRED' }, {}], [{ status: 'ACCEPTED' }, {}], [{ status: 'DECLINED' }, {}]] as const) {
+      const view = await viewsWith(agreement).forCustomer({} as never, waiting(over), NOW_MS, false);
+      expect((view.shipper as { phone?: string | null } | null)?.phone ?? null).toBeNull();
+    }
+  });
+});

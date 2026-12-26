@@ -20,6 +20,8 @@ import { failReasonText, humanDeliveryReason, incidentReasonText } from './deliv
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
 import { RouteFields, routeFieldsOf } from '../orders/route-snapshot-view';
 
+const NEGOTIATING_STATUSES: readonly string[] = ['PROPOSED', 'COUNTERED', 'AWAITING_CUSTOMER'];
+
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
 export function agreementView(agreement: Agreement | undefined): JsonObject | null {
@@ -298,7 +300,7 @@ export class DeliveryViews {
       if (isRunning && d.pickupLat !== null && d.dropoffLat !== null) {
         location = await this.#location(context, assignment.driverId);
       }
-    } else if (d.source === 'CUSTOMER' && BEFORE_PICKUP_STATES.includes(d.state) && (agreement?.revisionBy || agreement?.counterBy || agreement?.boundDriverId)) {
+    } else if (d.source === 'CUSTOMER' && BEFORE_PICKUP_STATES.includes(d.state) && !searchExpired(nowMs, d.searchExpiresAtMs) && agreement !== undefined && NEGOTIATING_STATUSES.includes(agreement.status) && (agreement.answerExpiresAtMs == null || nowMs < agreement.answerExpiresAtMs) && (agreement.revisionBy || agreement.counterBy || agreement.boundDriverId)) {
       const pendingDriverId = agreement.revisionBy ?? agreement.counterBy ?? agreement.boundDriverId!;
       const identity = await this.shipperOf(context, pendingDriverId);
       const hasContact = pendingDriverId === agreement.counterBy || pendingDriverId === agreement.boundDriverId;

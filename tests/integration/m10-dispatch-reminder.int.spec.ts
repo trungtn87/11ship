@@ -528,6 +528,19 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect(await canCancel(id)).toBe(true);
   });
 
+  it('only the newest call sets the wait: an older call that was stopped a moment ago does not extend it', async () => {
+    const id = await confirmedOrder({ confirmedAgo: 1 });
+    const first = await callShipper(id);
+    await ageDelivery(app, String(first.delivery_id), 31);
+    await app.running.app.get(DeliverySweeper).sweep();
+    const second = await asShop(`/shop/me/deliveries/${String(first.delivery_id)}/recall`, {}, 201);
+    await asShop(`/shop/me/deliveries/${String(second.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: second.version });
+    await shift(id, { confirmedAgo: 300 });
+    await ageEnded(String(second.delivery_id), 45);
+    await sweep();
+    expect(await reminders(id)).toBe(1);
+  });
+
   it('one failing order does not stop the others, is logged once per interval and is reminded once it works again', async () => {
     const bad = await confirmedOrder({ confirmedAgo: 30 });
     const good = await confirmedOrder({ confirmedAgo: 25 });
