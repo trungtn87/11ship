@@ -46,13 +46,14 @@ const refusal = (t: Transition): string | undefined => (t.kind === 'refused' ? t
 
 describe('isCustomerProposedFee: the order itself must show the customer raised the fee', () => {
   it('accepts only the reserved note together with an estimate above the quote', () => {
-    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 })).toBe(true);
-    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 15000 })).toBe(false);
-    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: null, feeEstimateVnd: 20000 })).toBe(false);
-    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeEstimateVnd: 20000 })).toBe(false);
-    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: null })).toBe(false);
-    expect(isCustomerProposedFee('Khác', { feeQuoteVnd: 15000, feeEstimateVnd: 20000 })).toBe(false);
-    expect(isCustomerProposedFee(null, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 })).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 20000)).toBe(true);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 15000 }, 15000)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: null, feeEstimateVnd: 20000 }, 20000)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeEstimateVnd: 20000 }, 20000)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: null }, 0)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 25000)).toBe(false);
+    expect(isCustomerProposedFee('Khác', { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 20000)).toBe(false);
+    expect(isCustomerProposedFee(null, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 20000)).toBe(false);
   });
 });
 
