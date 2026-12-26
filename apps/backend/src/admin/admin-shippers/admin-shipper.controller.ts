@@ -71,7 +71,7 @@ export class AdminTransport {
 
   async write(request: AdminRequest): Promise<string | undefined> {
     const token = this.readJsonPost(request);
-    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
+    await this.limiter.reserveWriteRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
     return token;
   }
 }
