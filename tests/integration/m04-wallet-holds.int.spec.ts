@@ -15,6 +15,7 @@ import { insertCommissionSource, M07_INVARIANT_TRIGGERS } from './support/delive
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 import { WALLET_HOLD_DOWN_SQL, WALLET_HOLD_UP_SQL } from './support/wallet-hold-migration-sql';
+import { CORRECTION_DOWN_SQL, CORRECTION_UP_SQL } from './support/correction-migration-sql';
 import { WITHDRAWAL_DOWN_SQL, WITHDRAWAL_UP_SQL } from './support/withdrawal-migration-sql';
 
 describe('M04-A2.1 - Shipper hold core (schema, invariant, gate, down latch)', () => {
@@ -209,12 +210,14 @@ describe('M04-A2.1 - Shipper hold core (schema, invariant, gate, down latch)', (
     try {
       await client.query('BEGIN');
       const before = await snapshot(client);
+      await client.query(CORRECTION_DOWN_SQL);
       await client.query(WITHDRAWAL_DOWN_SQL);
       await client.query(WALLET_HOLD_DOWN_SQL);
       expect((await client.query("SELECT 1 FROM information_schema.tables WHERE table_schema = 'app' AND table_name = 'wallet_holds'")).rowCount).toBe(0);
       expect(await snapshot(client)).toEqual(before);
       await client.query(WALLET_HOLD_UP_SQL);
       await client.query(WITHDRAWAL_UP_SQL);
+      await client.query(CORRECTION_UP_SQL);
       expect(await snapshot(client)).toEqual(before);
       expect((await client.query('SELECT 1 FROM app.wallet_holds')).rowCount).toBe(0);
       expect((await client.query("SELECT 1 FROM pg_trigger WHERE tgname IN ('wallet_holds_a_source_gate', 'wallet_holds_guard', 'wallet_holds_no_delete', 'wallet_holds_invariants') AND NOT tgisinternal")).rowCount).toBe(4);
@@ -432,11 +435,13 @@ describe('M04-A2.1 - Shipper hold core (schema, invariant, gate, down latch)', (
       await client.query('DELETE FROM app.wallet_holds');
       await client.query('DELETE FROM app.driver_wallets');
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query(CORRECTION_DOWN_SQL);
       await client.query(WITHDRAWAL_DOWN_SQL);
       await client.query(WALLET_HOLD_DOWN_SQL);
       expect((await client.query("SELECT 1 FROM information_schema.tables WHERE table_schema = 'app' AND table_name = 'wallet_holds'")).rowCount).toBe(0);
       await client.query(WALLET_HOLD_UP_SQL);
       await client.query(WITHDRAWAL_UP_SQL);
+      await client.query(CORRECTION_UP_SQL);
       expect((await client.query("SELECT 1 FROM information_schema.tables WHERE table_schema = 'app' AND table_name = 'wallet_holds'")).rowCount).toBe(1);
     } finally {
       await client.query('ROLLBACK').catch(() => undefined);
