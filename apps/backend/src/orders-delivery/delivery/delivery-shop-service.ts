@@ -155,7 +155,7 @@ export class DeliveryShopService {
           dropoffNote: order.deliveryNote,
           agreedFee:
             agreement !== undefined && agreement.feeMode === 'AGREED' && agreement.reasonCode !== null && agreement.proposedFeeVnd !== null
-              ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.proposedFeeVnd, customerProposed: isCustomerProposedFee(agreement.reasonNote, order) }
+              ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.proposedFeeVnd, customerProposed: isCustomerProposedFee(agreement.reasonNote, order, agreement.proposedFeeVnd) }
               : null,
           feeBand: sameBand?.index ?? null,
           estimatedDistanceM: order.feeEstimateDistanceM,

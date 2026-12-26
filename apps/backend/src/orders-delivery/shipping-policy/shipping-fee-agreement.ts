@@ -8,8 +8,8 @@ export const AGREEMENT_REASONS: readonly AgreementReason[] = ['URGENT', 'BULKY',
 export const REASON_NOTE_MAX = 200;
 export const CUSTOMER_PROPOSED_FEE_NOTE = 'Khách tự nguyện đề xuất phí giao khi đặt đơn';
 
-export function isCustomerProposedFee(reasonNote: string | null, order: { readonly feeQuoteVnd?: number | null; readonly feeEstimateVnd: number | null }): boolean {
-  return reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && order.feeQuoteVnd != null && order.feeEstimateVnd !== null && order.feeEstimateVnd > order.feeQuoteVnd;
+export function isCustomerProposedFee(reasonNote: string | null, order: { readonly feeQuoteVnd?: number | null; readonly feeEstimateVnd: number | null }, agreedFeeVnd: number): boolean {
+  return reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && order.feeQuoteVnd != null && order.feeEstimateVnd !== null && order.feeEstimateVnd > order.feeQuoteVnd && order.feeEstimateVnd === agreedFeeVnd;
 }
 
 export interface Agreement {
