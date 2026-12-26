@@ -31,6 +31,7 @@ export interface DeliveryChangePayload {
   readonly orderId?: string | null;
   readonly feePayer?: 'CUSTOMER' | 'SHOP' | null;
   readonly source?: 'ORDER' | 'DIRECT' | 'CUSTOMER' | null;
+  readonly agreementStatus?: string | null;
 }
 
 const customerDecidesFee = (p: DeliveryChangePayload): boolean => p.source === 'ORDER' && p.feePayer === 'CUSTOMER' && p.orderId !== undefined && p.orderId !== null;
@@ -74,6 +75,22 @@ function composeForRequester(p: DeliveryChangePayload): Draft[] {
       return notify('DELIVERY_COMPLETED', 'Giao hàng thành công', `Yêu cầu ${p.code} đã giao thành công.`);
     case 'failed':
       return notify('DELIVERY_FAILED', 'Giao hàng không thành công', `Yêu cầu ${p.code} giao không thành công. Mở ứng dụng để xem.`);
+    case 'fee_countered':
+      return notify('FEE_COUNTERED', 'Shipper đề xuất phí khác', `Yêu cầu ${p.code}: shipper muốn lấy phí giao khác. Mở ứng dụng để đồng ý hoặc từ chối.`);
+    case 'released_by_shipper':
+    case 'released_by_admin':
+      return p.state === 'search_stopped'
+        ? notify('SEARCH_STOPPED', 'Chưa có shipper nhận yêu cầu', `Yêu cầu ${p.code}: tìm shipper đã dừng. Bạn có thể gọi lại.`)
+        : notify('DELIVERY_RELEASED', 'Shipper không còn nhận yêu cầu', `Yêu cầu ${p.code}: shipper đã bỏ nhận. Hệ thống đang tìm shipper khác.`);
+    case 'search_stopped':
+      return notify('SEARCH_STOPPED', 'Chưa có shipper nhận yêu cầu', `Yêu cầu ${p.code}: tìm shipper đã dừng. Bạn có thể gọi lại.`);
+    case 'pickup_timeout_warning':
+      return notify('PICKUP_TIMEOUT_WARNING', 'Shipper chưa lấy hàng', `Yêu cầu ${p.code}: shipper chưa lấy hàng trong thời hạn cảnh báo.`);
+    case 'fee_counter_rejected_released':
+    case 'fee_answer_expired_released':
+      return p.state === 'search_stopped'
+        ? notify('SEARCH_STOPPED', 'Chưa có shipper nhận yêu cầu', `Yêu cầu ${p.code}: tìm shipper đã dừng. Bạn có thể gọi lại.`)
+        : notify('FEE_UPDATED', 'Đang tìm shipper khác', `Yêu cầu ${p.code}: shipper không còn nhận. Hệ thống đang tìm shipper khác.`);
     default:
       return [];
   }
@@ -99,6 +116,8 @@ function composeForCustomer(p: DeliveryChangePayload): Draft[] {
       return [notify('ORDER_DELIVERING', 'Đơn của bạn đang được giao', `Đơn ${p.code}: shipper đã lấy món và đang giao.`)];
     case 'fee_countered':
       return customerDecidesFee(p) ? [notify('FEE_COUNTERED', 'Shipper đề xuất phí khác', `Đơn ${p.code}: shipper muốn lấy phí giao khác. Bạn là người trả phí, mở ứng dụng để đồng ý hoặc từ chối.`)] : [];
+    case 'fee_agreed':
+      return customerDecidesFee(p) && p.agreementStatus === 'AWAITING_CUSTOMER' ? [notify('FEE_COUNTERED', 'Cần bạn xác nhận phí giao', `Đơn ${p.code}: shipper đồng ý nhận đơn với phí quán đề xuất. Bạn là người trả phí, mở ứng dụng để xác nhận.`)] : [];
     case 'fee_counter_accepted':
     case 'fee_counter_rejected':
     case 'fee_answer_expired':

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { Agreement, AgreementAction, answerDeadline, answerIsDue, answerIsWaiting, applyAgreementAction, feeAllowsAssignment, holderLeftEffect, needsCustomerConsent, rejectedKey, Transition } from './shipping-fee-agreement';
+import { CUSTOMER_PROPOSED_FEE_NOTE, Agreement, AgreementAction, answerDeadline, answerIsDue, answerIsWaiting, applyAgreementAction, feeAllowsAssignment, holderLeftEffect, needsCustomerConsent, rejectedKey, Transition } from './shipping-fee-agreement';
 
 const T0 = 1_000_000;
 const EXPIRES = T0 + 600_000;
@@ -77,6 +77,15 @@ describe('M06 fee agreement: proposal, Shipper answers', () => {
   it('customer pays and the proposal equals the base fee: final at once (nothing changed for the customer)', () => {
     const t = okOf(run(agreed({ payer: 'CUSTOMER', proposedFeeVnd: 15000 }), { type: 'DRIVER_ACCEPT', driverId: D1 }));
     expect(t.patch).toMatchObject({ status: 'ACCEPTED', finalFeeVnd: 15000 });
+  });
+
+  it('a fee the customer proposed themself is final when the Shipper agrees, a counter still needs the customer', () => {
+    const own = agreed({ payer: 'CUSTOMER', proposedFeeVnd: 20000, reasonNote: CUSTOMER_PROPOSED_FEE_NOTE });
+    expect(okOf(run(own, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'ACCEPTED', finalFeeVnd: 20000, boundDriverId: D1 });
+    const shopOffer = agreed({ payer: 'CUSTOMER', proposedFeeVnd: 20000, reasonNote: 'Hàng cồng kềnh' });
+    expect(okOf(run(shopOffer, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'AWAITING_CUSTOMER' });
+    const counter = okOf(run({ ...own, status: 'COUNTERED', counterFeeVnd: 30000, counterBy: D1 }, { type: 'SHOP_ACCEPT_COUNTER' }));
+    expect(counter.patch).toMatchObject({ status: 'AWAITING_CUSTOMER' });
   });
 
   it('a Shipper who skips changes nothing on the agreement (the search simply goes on)', () => {

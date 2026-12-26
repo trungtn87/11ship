@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { versionScopeOf } from './notification-repository';
 import { composeDeliveryChange, composeOrderChange, composeTopupCopy, DeliveryChangePayload, Draft, formatVnd, OrderChangePayload, reminderCopy, TOPUP_COPY } from './notification-composer';
 
 const base: DeliveryChangePayload = { deliveryId: '11111111-1111-4111-8111-111111111111', code: 'DG-1024', shopId: '22222222-2222-4222-8222-222222222222', change: 'accepted', state: 'accepted', version: 3, assignmentId: null, driverId: '33333333-3333-4333-8333-333333333333' };
@@ -208,5 +209,36 @@ describe('system cancellation of an assigned delivery: the hold sentence', () =>
 
   it('keeps the rest of the message identical with or without the sentence', () => {
     expect(bodyFor({ commissionVnd: 1000 })).toBe(`${bodyFor({ commissionVnd: 0 })} ${sentence}.`);
+  });
+});
+
+describe('fee agreement and courier notices that used to be dropped', () => {
+  const orderCall: DeliveryChangePayload = { ...base, orderId: '44444444-4444-4444-8444-444444444444', feePayer: 'CUSTOMER', source: 'ORDER', change: 'fee_agreed', state: 'waiting_driver', agreementStatus: 'AWAITING_CUSTOMER' };
+  const courier: DeliveryChangePayload = { ...base, shopId: null, orderId: null, feePayer: 'CUSTOMER', source: 'CUSTOMER', state: 'waiting_driver' };
+
+  it('tells the paying customer when the shipper agreed to a fee that waits for the customer', () => {
+    expect(notifies(composeDeliveryChange(orderCall))).toMatchObject([{ audience: 'CUSTOMER', app: 'FOOD', kind: 'FEE_COUNTERED', targetType: 'ORDER', targetId: orderCall.orderId }]);
+  });
+
+  it('stays quiet when the agreement did not wait for the customer or the shop pays', () => {
+    expect(notifies(composeDeliveryChange({ ...orderCall, agreementStatus: 'ACCEPTED' }))).toEqual([]);
+    expect(notifies(composeDeliveryChange({ ...orderCall, feePayer: 'SHOP' }))).toEqual([]);
+  });
+
+  it.each(['fee_countered', 'released_by_shipper', 'released_by_admin', 'search_stopped', 'pickup_timeout_warning', 'fee_counter_rejected_released', 'fee_answer_expired_released'])('tells the customer who booked a courier themself about %s', (change) => {
+    const out = notifies(composeDeliveryChange({ ...courier, change }));
+    expect(out.some((d) => d.audience === 'CUSTOMER' && d.targetType === 'DELIVERY' && d.targetId === courier.deliveryId)).toBe(true);
+  });
+});
+
+describe('versionScopeOf', () => {
+  const d1 = '11111111-1111-4111-8111-111111111111';
+  const o1 = '44444444-4444-4444-8444-444444444444';
+  it('keeps notices of one delivery together and apart from the order and other deliveries', () => {
+    expect(versionScopeOf(`delivery:${d1}:accepted:3`)).toBe(versionScopeOf(`order-delivery:${o1}:${d1}:picked_up:5`));
+    expect(versionScopeOf(`review-reminder:${d1}`)).toBe(versionScopeOf(`delivery:${d1}:completed:4`));
+    expect(versionScopeOf(`order:${o1}:completed:4`)).toBe(versionScopeOf(`review-reminder:order:${o1}`));
+    expect(versionScopeOf(`order:${o1}:completed:4`)).not.toBe(versionScopeOf(`order-delivery:${o1}:${d1}:picked_up:5`));
+    expect(versionScopeOf(`delivery:${d1}:accepted:3`)).not.toBe(versionScopeOf(`delivery:55555555-5555-4555-8555-555555555555:accepted:3`));
   });
 });

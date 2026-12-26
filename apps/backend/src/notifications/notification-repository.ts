@@ -209,6 +209,23 @@ export interface PushDetailRow {
   readonly tokenEnded: boolean;
 }
 
+const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const DELIVERY_SCOPED_KEY = new RegExp(`^(?:delivery:|review-reminder:|order-delivery:${UUID_PART}:)(${UUID_PART})(?::|$)`);
+
+export function versionScopeOf(dedupeKey: string): string {
+  const delivery = DELIVERY_SCOPED_KEY.exec(dedupeKey);
+  if (delivery !== null) {
+    return `delivery:${delivery[1] as string}`;
+  }
+  if (dedupeKey.startsWith('order:') || dedupeKey.startsWith('review-reminder:order:')) {
+    return 'order';
+  }
+  if (dedupeKey.startsWith('reminder:')) {
+    return 'reminder';
+  }
+  return `other:${dedupeKey}`;
+}
+
 @Injectable()
 export class NotificationRepository {
 
@@ -455,11 +472,12 @@ export class NotificationRepository {
     if (n.targetId === null || n.kind === 'ORDER_CHAT_MESSAGE' || n.kind === 'SHOP_DEBT_REMINDER') {
       return false;
     }
-    const result = await context.query(
-      `SELECT 1 FROM app.notifications WHERE recipient_user_id = $1::uuid AND app = $2 AND target_type = $3 AND target_id = $4::uuid AND target_version > $5::bigint AND notification_id <> $6::uuid LIMIT 1`,
+    const result = await context.query<{ dedupe_key: string }>(
+      `SELECT dedupe_key FROM app.notifications WHERE recipient_user_id = $1::uuid AND app = $2 AND target_type = $3 AND target_id = $4::uuid AND target_version > $5::bigint AND notification_id <> $6::uuid`,
       [n.recipientUserId, n.app, n.targetType, n.targetId, n.targetVersion, n.notificationId],
     );
-    return (result.rowCount ?? 0) > 0;
+    const scope = versionScopeOf(n.dedupeKey);
+    return result.rows.some((row) => versionScopeOf(row.dedupe_key) === scope);
   }
 
   async insertPush(
