@@ -234,6 +234,9 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     ...over,
     ...(id === '' ? {} : {}),
   });
+  const correct = (who: string, id: string, body: Record<string, unknown>, version = 3, key?: string): Promise<AdminResponse> =>
+    send(as(who), `/finance/withdrawals/${id}/correct-evidence`, { expected_version: version, ...body }, key);
+  const voidsOf = (id: string): Promise<number> => countRows(client.pool, 'SELECT 1 FROM app.wallet_withdrawal_evidence_voids WHERE withdrawal_id = $1::uuid', [id]);
   const start = (who: string, id: string, version = 1, key?: string): Promise<AdminResponse> => send(as(who), `/finance/withdrawals/${id}/start-processing`, { expected_version: version }, key);
   const paid = (who: string, id: string, body: Record<string, unknown>, version = 2, key?: string): Promise<AdminResponse> =>
     send(as(who), `/finance/withdrawals/${id}/mark-paid`, { expected_version: version, destination_checked: true, ...body }, key);
@@ -687,6 +690,69 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await holdOf(b)).toEqual({ status: 'ACTIVE', amount: '50000' });
     expect(await wallet(s)).toEqual({ balance: '200000', held: '50000' });
     expect(await debits(s.walletId)).toBe(0);
+  });
+
+  it('10c. wrong evidence in reconciliation: voiding keeps the old record and its transaction id, then the right evidence settles the transfer; refusals and a second run change nothing', async () => {
+    const s = await newShipper(200_000);
+    const id = await request(s, 50_000);
+    expect((await start('processor', id)).status).toBe(200);
+    const wrong = evidence(id, {}, 45_000);
+    expect(adminData(await report('processor', id, 'AMOUNT_MISMATCH', 2, wrong))).toMatchObject({ state: 'RECONCILIATION', version: 3 });
+    const body = (over: Record<string, unknown>): Record<string, unknown> => ({ mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence: evidence(id, {}, 50_000), destination_checked: true, ...over });
+    expect(code(await correct('processor', id, body({})))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
+    expect(code(await correct('reconciler', id, body({ evidence: undefined })))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    expect(code(await correct('reconciler', id, body({ evidence: evidence(id, {}, 49_000) })))).toEqual({ status: 409, code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
+    expect(code(await correct('reconciler', id, body({ evidence: evidence(id, { canonical_transaction_id: wrong.canonical_transaction_id }, 50_000) })))).toEqual({ status: 409, code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
+    expect(code(await correct('reconciler', id, body({}), 2))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(code(await correct('reconciler', id, body({ destination_checked: false })))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    const half = await client.pool.connect();
+    try {
+      await half.query('BEGIN');
+      await half.query("INSERT INTO app.wallet_withdrawal_evidence_voids (void_id, withdrawal_id, bank_record_id, reason_code, voided_by_user_id, voided_at) SELECT gen_random_uuid(), withdrawal_id, bank_record_id, 'OTHER', (SELECT user_id FROM app.users LIMIT 1), clock_timestamp() FROM app.wallet_withdrawals WHERE withdrawal_id = $1::uuid", [id]);
+      await expect(half.query('COMMIT')).rejects.toThrow(/VOID_INCOMPLETE/);
+    } finally {
+      await half.query('ROLLBACK').catch(() => undefined);
+      half.release();
+    }
+    expect(await voidsOf(id)).toBe(0);
+    expect(await stateOf(id)).toEqual({ state: 'RECONCILIATION', version: '3' });
+    expect(await debits(s.walletId)).toBe(0);
+    const key = randomUUID();
+    const right = body({});
+    const fixed = await correct('reconciler', id, right, 3, key);
+    expect(fixed.status).toBe(200);
+    expect(adminData(fixed)).toMatchObject({ state: 'PAID', outcome: 'PAID' });
+    expect((await correct('reconciler', id, right, 3, key)).status).toBe(200);
+    expect(code(await correct('reconciler', id, body({}), 6))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
+    expect(await voidsOf(id)).toBe(1);
+    expect(await debits(s.walletId)).toBe(1);
+    expect(await wallet(s)).toEqual({ balance: '150000', held: '0' });
+    expect(await countRows(client.pool, 'SELECT 1 FROM app.wallet_bank_transactions WHERE withdrawal_id = $1::uuid AND direction = \'OUT\'', [id])).toBe(2);
+    const events = (await client.pool.query<{ kind: string }>('SELECT kind FROM app.wallet_withdrawal_events WHERE withdrawal_id = $1::uuid ORDER BY created_at, event_id', [id])).rows.map((row) => row.kind);
+    expect(events).toEqual(['CREATED', 'PROCESSING_STARTED', 'RECONCILIATION_REPORTED', 'EVIDENCE_VOIDED', 'RECONCILED_PAID']);
+  });
+
+  it('10d. the bank returned the money: voiding the record concludes the transfer as not sent, the hold is released, no debit, the old transaction id stays occupied', async () => {
+    const s = await newShipper(200_000);
+    const id = await request(s, 50_000);
+    expect((await start('processor', id)).status).toBe(200);
+    const sent = evidence(id, {}, 50_000);
+    expect(adminData(await report('processor', id, 'UNKNOWN_OUTCOME', 2, sent))).toMatchObject({ state: 'RECONCILIATION', version: 3 });
+    expect(code(await reconcile('reconciler', id, { outcome: 'CONFIRMED_NOT_SENT_FINAL', reason_code: 'BANK_CONFIRMED_NOT_SENT', bank_confirmed_not_sent: true }))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
+    expect(code(await correct('reconciler', id, { mode: 'MONEY_RETURNED', reason_code: 'BANK_RETURNED' }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    expect(code(await correct('reconciler', id, { mode: 'MONEY_RETURNED', reason_code: 'BANK_RETURNED', bank_confirmed_returned: true, evidence: sent }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    expect(await voidsOf(id)).toBe(0);
+    const done = await correct('reconciler', id, { mode: 'MONEY_RETURNED', reason_code: 'BANK_RETURNED', bank_confirmed_returned: true });
+    expect(done.status).toBe(200);
+    expect(adminData(done)).toMatchObject({ state: 'CANCELLED', outcome: 'CONFIRMED_NOT_SENT_FINAL' });
+    expect(await holdOf(id)).toEqual({ status: 'RELEASED', amount: '50000' });
+    expect(await wallet(s)).toEqual({ balance: '200000', held: '0' });
+    expect(await debits(s.walletId)).toBe(0);
+    expect(await voidsOf(id)).toBe(1);
+    const other = await request(s, 50_000);
+    expect((await start('processor', other)).status).toBe(200);
+    expect(code(await report('processor', other, 'UNKNOWN_OUTCOME', 2, sent))).toEqual({ status: 409, code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
+    expect(code(await correct('reconciler', id, { mode: 'MONEY_RETURNED', reason_code: 'BANK_RETURNED', bank_confirmed_returned: true }, 5))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
   });
 
   it('10b. a mistyped transfer amount is not recorded unless the report says the amount differs, so the request can still be settled', async () => {

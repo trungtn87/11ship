@@ -212,12 +212,13 @@ async function purgeWalletsOfPhone(pool: Pool, normalizedPhone: string): Promise
     await client.query('BEGIN');
     const topupTables = ['wallet_ledger_entries', 'wallet_topups', 'wallet_bank_transactions', 'wallet_topup_requests'];
     const ownedWallets = `SELECT wallet_id FROM app.driver_wallets WHERE driver_id IN (${owned})`;
-    const withdrawalTables = ['wallet_withdrawal_events', 'wallet_withdrawals', 'wallet_ledger_entries', 'wallet_bank_transactions'];
+    const withdrawalTables = ['wallet_withdrawal_events', 'wallet_withdrawals', 'wallet_ledger_entries', 'wallet_bank_transactions', 'wallet_withdrawal_evidence_voids'];
     for (const table of withdrawalTables) {
       await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
     }
     await client.query('ALTER TABLE app.wallet_holds DISABLE TRIGGER wallet_holds_no_delete');
     const ownedWithdrawals = `SELECT withdrawal_id FROM app.wallet_withdrawals WHERE wallet_id IN (${ownedWallets})`;
+    await client.query(`DELETE FROM app.wallet_withdrawal_evidence_voids WHERE withdrawal_id IN (${ownedWithdrawals})`, [normalizedPhone]);
     await client.query(`DELETE FROM app.wallet_ledger_entries WHERE withdrawal_id IN (${ownedWithdrawals})`, [normalizedPhone]);
     await client.query(`DELETE FROM app.wallet_withdrawal_events WHERE withdrawal_id IN (${ownedWithdrawals})`, [normalizedPhone]);
     await client.query(`DELETE FROM app.wallet_bank_transactions WHERE withdrawal_id IN (${ownedWithdrawals})`, [normalizedPhone]);

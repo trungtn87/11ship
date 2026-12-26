@@ -247,6 +247,7 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
   double? _latitude;
   double? _longitude;
   String _initialPhone = '';
+  DeliveryAddress? _base;
 
   AddressBookController get c => widget.controller;
   DeliveryAddress? get e => widget.editing;
@@ -301,9 +302,12 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
       return;
     }
     final NavigatorState navigator = Navigator.of(context);
+    if (c.conflict && e != null) {
+      _base = c.byId(e!.id) ?? _base;
+    }
     final bool ok = await c.save(
       AddressInput(label: _label, displayName: _displayName.text, recipientName: _name.text, phone: _phone.text.replaceAll(' ', ''), addressText: _address.text, note: _note.text, pickupDefault: _pickupDefault, deliveryDefault: _deliveryDefault, latitude: _latitude, longitude: _longitude),
-      editing: e,
+      editing: _base ?? e,
     );
     if (ok && mounted) {
       navigator.pop();

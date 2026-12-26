@@ -206,7 +206,7 @@ export class OpsEngine {
     }
     const eff = await this.settings.load(context);
     const open = await this.incidents.findOpenByFingerprint(context, r.checkKey);
-    if (open !== undefined && r.recoveredAtMs === null) {
+    if (open !== undefined && open.status !== 'RECOVERED' && r.recoveredAtMs === null) {
       const merged = (await this.incidents.update(context, open.incidentId, {
         lastSeenAtMs: 'NOW',
         occurrencesDelta: Math.max(1, r.failures),
@@ -321,6 +321,21 @@ export class OpsEngine {
       { closed_while_failing: whileFailing },
     );
     return next;
+  }
+
+  async closeRetiredGateways(context: TransactionContext, activeDeviceIds: ReadonlySet<string>): Promise<number> {
+    let closed = 0;
+    for (const incident of await this.incidents.listLiveGatewayChecks(context)) {
+      const match = /^gateway\.([^.]+)\./.exec(incident.checkKey);
+      if (match === null || activeDeviceIds.has(match[1] as string)) {
+        continue;
+      }
+      const next = (await this.incidents.update(context, incident.incidentId, { status: 'CLOSED', closedAt: 'NOW', closedBy: null, closedWhileFailing: false })) as IncidentRow;
+      await this.incidents.supersedePending(context, incident.incidentId, ['OPEN', 'ESCALATION', 'REMINDER', 'SNOOZE_END', 'RECOVERY'], '00000000-0000-0000-0000-000000000000');
+      await this.#log(context, next, 'INFO', 'CLOSED', 'Thiết bị gateway đã bị thu hồi nên tự đóng', undefined);
+      closed += 1;
+    }
+    return closed;
   }
 
   async markViewed(context: TransactionContext, incidentId: string, userId: string): Promise<void> {

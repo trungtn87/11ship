@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, IncomingMessage, request as httpRequest, ServerResponse } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -298,5 +298,26 @@ describe('installAdminWebHosting: serving', () => {
         rmSync(outside, { recursive: true, force: true });
       }
     });
+  });
+});
+
+describe('administration web hosting: every page the browser app can open survives a reload', () => {
+  const routesSource = readFileSync(join(__dirname, '../../../../admin-web/src/core/routes.js'), 'utf8');
+  const declared = [...routesSource.matchAll(/(?:path === |case )'(\/[a-z0-9/-]+)'/g)].map((match) => match[1] as string);
+
+  it('finds the routes the app declares', () => {
+    expect(declared.length).toBeGreaterThan(30);
+  });
+
+  it('resolves each declared route and a trailing slash to the app shell', () => {
+    const missing = declared.filter((path) => publicAdminAsset(path) !== 'index.html' || publicAdminAsset(`${path}/`) !== 'index.html');
+    expect(missing).toEqual([]);
+  });
+
+  it('resolves the password reset page and detail pages that carry an id', () => {
+    expect(publicAdminAsset('/reset')).toBe('index.html');
+    expect(publicAdminAsset(`/accounts/users/${UUID}`)).toBe('index.html');
+    expect(publicAdminAsset(`/finance/shop-withdrawals/${UUID}`)).toBe('index.html');
+    expect(publicAdminAsset('/accounts/users/not-a-uuid')).toBeUndefined();
   });
 });

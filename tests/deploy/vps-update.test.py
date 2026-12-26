@@ -227,13 +227,20 @@ class DeployTests(unittest.TestCase):
         new_sql = {p.stem for p in (repo / 'database/migrations').glob('*.sql') if p.stem > baseline}
         self.assertEqual(new_sql - approvals.keys(), set(), 'Add a compatibility review and exact hash for every new migration before deploy')
 
+    def test_every_restart_clears_a_failed_start_limit_first(self):
+        with patch.object(d, 'run') as run, patch.object(d, 'health', side_effect=[RuntimeError('503'), None]):
+            with self.assertRaises(RuntimeError):
+                d.switch(self.new, self.old)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands, [['systemctl', 'reset-failed', d.SERVICE], ['systemctl', 'restart', d.SERVICE]] * 2)
+
     def test_failed_health_restores_previous_code_and_checks_it(self):
         with patch.object(d, 'run') as run, patch.object(d, 'health', side_effect=[RuntimeError('503'), None]) as health:
             with self.assertRaisesRegex(RuntimeError, 'previous code restored'):
                 d.switch(self.new, self.old)
             self.assertEqual((self.root / 'current').resolve(), self.old)
             self.assertEqual(health.call_args_list[1].args, (self.old,))
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_count, 4)
 
     def test_no_pending_keeps_config_keys_shared_files_reconciles_grants_and_never_migrates_or_seeds(self):
         shared = self.root / 'shared'

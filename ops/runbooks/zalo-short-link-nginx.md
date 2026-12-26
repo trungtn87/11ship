@@ -11,6 +11,13 @@ grep -q '^ZALO_MINIAPP_ID=' /etc/11ship/staging.env || echo 'ZALO_MINIAPP_ID=<d�
 systemctl restart 11ship-staging
 ```
 
+Link theo dõi gửi cho khách (`/t/...`) và link Zalo của quán lấy tên miền gốc từ `APP_URL`. Phải đặt `APP_URL=https://11local.vn`; thiếu biến này, máy chủ không đoán tên miền và app ghép sai địa chỉ.
+
+```bash
+grep -q '^APP_URL=' /etc/11ship/staging.env || echo 'APP_URL=https://11local.vn' >> /etc/11ship/staging.env
+systemctl restart 11ship-staging
+```
+
 ## 2. Snippet nginx
 
 ```bash

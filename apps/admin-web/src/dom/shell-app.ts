@@ -502,7 +502,7 @@ export class ShellApp implements ShellHost {
         return;
       case 'zones':
       case 'zone':
-        zonesPage(content, { role: this.#role ?? 'ADMIN', csrf: this.sessionCsrf, onSessionLost: () => this.onSessionLost(), go: (target) => this.go(target) }, route.name === 'zone' ? route.id : undefined);
+        this.#unsubscribe = zonesPage(content, { role: this.#role ?? 'ADMIN', csrf: this.sessionCsrf, onSessionLost: () => this.onSessionLost(), go: (target) => this.go(target) }, route.name === 'zone' ? route.id : undefined);
         return;
       case 'shipping-policy':
         this.#shippingPolicy(content);

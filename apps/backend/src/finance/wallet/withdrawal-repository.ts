@@ -17,7 +17,8 @@ export type WithdrawalEventKind =
   | 'RECONCILIATION_REPORTED'
   | 'RECONCILIATION_UNKNOWN'
   | 'RECONCILED_PAID'
-  | 'RECONCILED_NOT_SENT';
+  | 'RECONCILED_NOT_SENT'
+  | 'EVIDENCE_VOIDED';
 
 export interface WithdrawalRow {
   readonly withdrawalId: string;
@@ -284,6 +285,20 @@ export class WithdrawalRepository {
       `UPDATE app.wallet_withdrawals w SET bank_record_id = COALESCE(w.bank_record_id, $3::uuid), updated_at = ${CLOCK}, version = w.version + 1
         WHERE w.withdrawal_id = $1::uuid AND w.state = 'RECONCILIATION' AND w.version = $2::bigint RETURNING w.*`,
       [withdrawalId, expectedVersion, bankRecordId],
+    );
+  }
+
+  async voidEvidence(context: TransactionContext, input: { voidId: string; withdrawalId: string; bankRecordId: string; reasonCode: string; actorUserId: string; expectedVersion: number }): Promise<WithdrawalRow | undefined> {
+    await context.query(
+      `INSERT INTO app.wallet_withdrawal_evidence_voids (void_id, withdrawal_id, bank_record_id, reason_code, voided_by_user_id, voided_at)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, ${CLOCK})`,
+      [input.voidId, input.withdrawalId, input.bankRecordId, input.reasonCode, input.actorUserId],
+    );
+    return this.#update(
+      context,
+      `UPDATE app.wallet_withdrawals w SET bank_record_id = NULL, updated_at = ${CLOCK}, version = w.version + 1
+        WHERE w.withdrawal_id = $1::uuid AND w.state = 'RECONCILIATION' AND w.version = $2::bigint AND w.bank_record_id = $3::uuid RETURNING w.*`,
+      [input.withdrawalId, input.expectedVersion, input.bankRecordId],
     );
   }
 

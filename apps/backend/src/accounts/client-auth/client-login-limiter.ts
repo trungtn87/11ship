@@ -76,6 +76,11 @@ export class ClientLoginLimiter {
     await this.#count(['11ship.client-registration.ip.v1', clientIp], REGISTRATION_IP_WINDOW_SECONDS);
   }
 
+  async reserveZaloLogin(clientIp: string | undefined): Promise<void> {
+    if (clientIp === undefined) return;
+    await this.#count(['11ship.zalo-login.ip.v1', clientIp], 60);
+  }
+
   async #count(subject: readonly string[], windowSeconds: number): Promise<void> {
     const bucket = this.config.otpHmacKey.hmacSha256Hex(JSON.stringify(subject));
     const allowed = await this.transactions.withTransaction(async (context) => {
@@ -158,6 +163,10 @@ export class ClientLoginLimiter {
       );
       return held;
     });
+  }
+
+  async clearPhoneFailures(context: TransactionContext, phoneNormalized: string): Promise<void> {
+    await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized)]);
   }
 
   async assertUnlocked(context: TransactionContext, attempt: LoginAttempt): Promise<void> {

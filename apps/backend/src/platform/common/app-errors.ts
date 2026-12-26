@@ -54,6 +54,7 @@ export const APP_ERROR_DEFINITIONS = {
   ZALO_ORDERING_DISABLED: { status: 403, message: 'Ordering through Zalo is not available' },
   ZALO_NOT_CONFIGURED: { status: 503, message: 'Zalo sign-in is not configured' },
   ZALO_TOKEN_INVALID: { status: 401, message: 'The Zalo tokens are not valid' },
+  ZALO_UNAVAILABLE: { status: 503, message: 'Zalo could not be reached; try again shortly' },
   ZALO_LINK_PASSWORD_REQUIRED: { status: 409, message: 'This phone number already has an account; its password is needed to link Zalo' },
   ZALO_LINK_CONFLICT: { status: 409, message: 'The Zalo account could not be linked; try again' },
   ZALO_SESSION_FORBIDDEN: { status: 403, message: 'This Zalo session cannot use this operation' },

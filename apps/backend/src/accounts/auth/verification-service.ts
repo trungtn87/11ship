@@ -7,7 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
-import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, OTP_REGISTER_SUBNET_HMAC_DOMAIN, RECOVER_ACCOUNT_PURPOSE, REGISTER_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN, SHOP_BANK_PURPOSE } from './auth-constants';
+import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, OTP_QUOTA_PURPOSES, OTP_REGISTER_SUBNET_HMAC_DOMAIN, RECOVER_ACCOUNT_PURPOSE, REGISTER_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN, SHOP_BANK_PURPOSE } from './auth-constants';
 import { AUTH_CONFIG } from './auth-config.provider';
 import { computeOtpDigest, digestsEqual, generateOtp } from './otp';
 import { registerSubnetOf } from './otp-client-ip';
@@ -49,6 +49,10 @@ type VerifyOutcome =
   | { readonly kind: 'locked'; readonly justLocked: boolean }
   | { readonly kind: 'expired' }
   | { readonly kind: 'rejected'; readonly code: 'OTP_INVALID' | 'OTP_ALREADY_USED' };
+
+function quotaPurposesOf(purpose: string): readonly string[] {
+  return purpose === REGISTER_PURPOSE ? [REGISTER_PURPOSE] : OTP_QUOTA_PURPOSES.filter((p) => p !== REGISTER_PURPOSE);
+}
 
 @Injectable()
 export class VerificationService {
@@ -93,7 +97,7 @@ export class VerificationService {
         await assertReady();
       }
       await this.verifications.lockLane(context, otpPhoneLockKey(phoneNormalized));
-      const reserved = await this.#reserveQuota(context, phoneNormalized, ipHmac, subnetHmac);
+      const reserved = await this.#reserveQuota(context, phoneNormalized, ipHmac, subnetHmac, quotaPurposesOf(purpose));
       policy = reserved;
       await this.verifications.invalidateLive(context, phoneNormalized, purpose);
       await this.verifications.insertPendingDelivery(context, {
@@ -178,7 +182,7 @@ export class VerificationService {
 
     const eligible = await this.transactions.withTransaction(async (context) => {
       await this.verifications.lockLane(context, otpPhoneLockKey(phoneNormalized));
-      const policy = await this.#reserveQuota(context, phoneNormalized, ipHmac);
+      const policy = await this.#reserveQuota(context, phoneNormalized, ipHmac, undefined, quotaPurposesOf(RESET_PASSWORD_PURPOSE));
       resendSeconds = policy.values.cooldown_seconds;
       await this.verifications.invalidateLive(context, phoneNormalized, purpose);
       await this.verifications.insertPendingDelivery(context, {
@@ -214,7 +218,7 @@ export class VerificationService {
     };
   }
 
-  async #reserveQuota(context: TransactionContext, phoneNormalized: string, ipHmac: string, subnetHmac?: string): Promise<OtpPolicy> {
+  async #reserveQuota(context: TransactionContext, phoneNormalized: string, ipHmac: string, subnetHmac: string | undefined, purposes: readonly string[]): Promise<OtpPolicy> {
     const policy = await this.policies.read(context);
     const limits = policy.values;
     const cooldown = await this.verifications.cooldownRemainingSeconds(context, phoneNormalized, limits.cooldown_seconds);
@@ -225,9 +229,9 @@ export class VerificationService {
       { reason: 'PHONE_HOUR', seconds: 3600, limit: limits.phone_per_hour },
       { reason: 'PHONE_DAY', seconds: 86_400, limit: limits.phone_per_day },
     ]) {
-      const count = await this.verifications.countPhoneChallenges(context, phoneNormalized, window.seconds);
+      const count = await this.verifications.countPhoneChallenges(context, phoneNormalized, window.seconds, purposes);
       if (count >= window.limit) {
-        const retry = await this.verifications.phoneRetryAfter(context, phoneNormalized, window.seconds, count, window.limit);
+        const retry = await this.verifications.phoneRetryAfter(context, phoneNormalized, window.seconds, count, window.limit, purposes);
         throw new OtpRefusalError('OTP_RATE_LIMITED', { reason: window.reason, retry_after_seconds: retry }, retry);
       }
     }

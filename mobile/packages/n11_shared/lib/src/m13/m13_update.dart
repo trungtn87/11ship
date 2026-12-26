@@ -141,7 +141,6 @@ class AppUpdateController extends ChangeNotifier {
       }
       _lastCheckFailed = false;
     } on Object {
-      _walletUiEnabled = false;
       _rememberPhoneEnabled = false;
       _lastCheckFailed = true;
       _phase = _notice != null ? AppUpdatePhase.available : (before == AppUpdatePhase.upToDate ? AppUpdatePhase.upToDate : AppUpdatePhase.failed);

@@ -39,6 +39,7 @@ interface RequestRig {
   events: string[];
   inserted: Array<Record<string, unknown>>;
   sent: Array<{ phone: string; otp: string; inTransaction: boolean }>;
+  countedPurposes: string[][];
 }
 
 function requestRig(
@@ -61,14 +62,16 @@ function requestRig(
   const inserted: Array<Record<string, unknown>> = [];
   const sent: RequestRig['sent'] = [];
   const ipCounts: number[] = [];
+  const countedPurposes: string[][] = [];
   const verifications = {
     lockLane: async () => void events.push('lane.lock'),
     cooldownRemainingSeconds: async (_c: unknown, _phone: string, seconds: number) => {
       events.push(`cooldown:${String(seconds)}`);
       return options.cooldown;
     },
-    countPhoneChallenges: async (_c: unknown, _phone: string, window: number) => {
+    countPhoneChallenges: async (_c: unknown, _phone: string, window: number, purposes?: readonly string[]) => {
       events.push(`phone.count:${String(window)}`);
+      countedPurposes.push([...(purposes ?? [])]);
       return window === 3600 ? (options.phoneHour ?? 0) : (options.phoneDay ?? 0);
     },
     phoneRetryAfter: async () => 120,
@@ -126,7 +129,7 @@ function requestRig(
         }),
   };
   const recorder = { recordBestEffort: async () => undefined } as unknown as StandaloneAuditRecorder;
-  return { service: new VerificationService(manager, verifications, recorder, policies, CONFIG, provider, undefined, systemSettings), events, inserted, sent };
+  return { service: new VerificationService(manager, verifications, recorder, policies, CONFIG, provider, undefined, systemSettings), events, inserted, sent, countedPurposes };
 }
 
 async function failureOf(run: () => Promise<unknown>): Promise<unknown> {
@@ -229,6 +232,21 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(r.sent).toHaveLength(1);
     expect(r.events.filter((event) => event === 'ip.lock')).toHaveLength(1);
     expect(r.events.filter((event) => event === 'ip.insert')).toHaveLength(1);
+  });
+
+  it('registration requests count only against registration, so strangers cannot use up the password-reset quota of a number', async () => {
+    const reg = requestRig();
+    await reg.service.requestOtp(PHONE, 'REGISTER', IP);
+    expect(reg.countedPurposes.length).toBeGreaterThanOrEqual(2);
+    expect(reg.countedPurposes.every((purposes) => purposes.length === 1 && purposes[0] === 'REGISTER')).toBe(true);
+    const reset = requestRig({ readyLanes: [] });
+    await reset.service.requestResetOtp(PHONE, async () => true, 'RESET_PASSWORD', IP);
+    const bank = requestRig();
+    await bank.service.requestOtp(PHONE, DRIVER_BANK_PURPOSE, IP, undefined, 'a'.repeat(64));
+    for (const rig of [reset, bank]) {
+      expect(rig.countedPurposes.length).toBeGreaterThan(0);
+      expect(rig.countedPurposes.every((purposes) => !purposes.includes('REGISTER') && purposes.includes(RESET_PASSWORD_PURPOSE))).toBe(true);
+    }
   });
 
   it('asks the provider for readiness on the REGISTER lane for registration and on the ACCOUNT lane for every other purpose', async () => {

@@ -51,12 +51,24 @@ export async function submitOrder(deps: CheckoutDeps, draft: Draft, preview: Pre
 }
 
 const MESSAGES: Readonly<Record<string, string>> = {
+  ZALO_TOKEN_INVALID: 'Zalo chưa xác nhận được số điện thoại (phiên xin số đã hết hạn hoặc bạn đã từ chối quyền). Hãy bấm đặt đơn lại và cho phép Zalo chia sẻ số điện thoại.',
+  ZALO_UNAVAILABLE: 'Zalo đang bận hoặc chưa trả lời. Hãy thử lại sau ít phút.',
+  ZALO_LINK_PASSWORD_REQUIRED: 'Số điện thoại này đã có tài khoản 11Food. Hãy nhập mật khẩu của tài khoản đó để liên kết với Zalo.',
+  INVALID_CREDENTIALS: 'Mật khẩu chưa đúng.',
+  LOGIN_RATE_LIMITED: 'Bạn thử quá nhiều lần. Hãy chờ vài phút rồi thử lại.',
+  PLACE_RESPONSE_INVALID: 'Chưa nhận được xác nhận đơn. Hãy mở mục Đơn hàng để kiểm tra trước khi đặt lại.',
+  IDEMPOTENCY_KEY_REUSED: 'Đơn trước đó có thể đã được tạo. Hãy mở mục Đơn hàng để kiểm tra trước khi đặt lại.',
+  ZALO_LINK_CONFLICT: 'Chưa liên kết được tài khoản. Hãy thử lại sau ít giây.',
   ORDER_SHOP_NOT_OPEN: 'Quán đang không nhận đơn. Bạn thử lại khi quán mở cửa nhé.',
   ORDER_CART_CHANGED: 'Món hoặc giá đã thay đổi. Hãy mở lại quán và chọn món lại.',
   ORDER_ADDRESS_INVALID: 'Địa chỉ giao hàng chưa dùng được. Hãy chọn lại trên bản đồ.',
   ORDER_OPEN_LIMIT_REACHED: 'Bạn đang có quá nhiều đơn chưa xong. Hãy chờ các đơn đó hoàn tất.',
   ORDER_SCHEDULE_INVALID: 'Thời gian giao chưa hợp lệ.',
 };
+
+export function needsLinkPassword(error: OrderError): boolean {
+  return error.code === 'ZALO_LINK_PASSWORD_REQUIRED' || error.code === 'INVALID_CREDENTIALS';
+}
 
 export function messageOf(error: OrderError): string {
   if (error.code !== undefined && MESSAGES[error.code] !== undefined) {

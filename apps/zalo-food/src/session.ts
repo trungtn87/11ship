@@ -15,6 +15,7 @@ export interface LoginInput {
   readonly phoneToken: string;
   readonly deviceId: string;
   readonly fullName: string | undefined;
+  readonly linkPassword?: string | undefined;
 }
 
 export function loadSession(store: Store, nowMs: number): Session | undefined {
@@ -74,6 +75,7 @@ export function loginBody(input: LoginInput): Record<string, unknown> {
     device_id: input.deviceId,
     consent: { terms_version: OFFICIAL_TERMS_VERSION, privacy_version: OFFICIAL_PRIVACY_VERSION },
     ...(name === undefined || name === '' ? {} : { full_name: name.slice(0, 80) }),
+    ...(input.linkPassword === undefined || input.linkPassword === '' ? {} : { link_password: input.linkPassword }),
   };
 }
 
