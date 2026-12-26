@@ -518,6 +518,8 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await pool.query(`UPDATE app.customer_profiles SET full_name = 'Ai Do', version = version + 1 WHERE user_id = $1::uuid`, [shop.principal.userId]);
       const renamed = (await saveBank(shop, 'AI DO')) as { bank: { verification_state: string } };
       expect(renamed.bank.verification_state).toBe('UNVERIFIED');
+      const corrected = (await saveBank(shop, 'Ai Do')) as { bank: { verification_state: string } };
+      expect(corrected.bank.verification_state).toBe('UNVERIFIED');
       await expect(create(shop, 100_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_BANK_NOT_VERIFIED' });
     });
 
