@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { feeLine, messageOf, prepareOrder, submitOrder, totalLine } from '../../apps/zalo-food/src/checkout.ts';
+import { feeLine, messageOf, needsLinkPassword, prepareOrder, submitOrder, totalLine } from '../../apps/zalo-food/src/checkout.ts';
 import { OrderError } from '../../apps/zalo-food/src/orders-api.ts';
 
 const memory = () => {
@@ -84,5 +84,20 @@ describe('zalo food checkout', () => {
     const open = { itemsTotalVnd: 90000, fee: { ...quote, status: 'UNAVAILABLE', fee_vnd: null } };
     assert.match(feeLine(open), /báo phí ship/);
     assert.equal(totalLine(open), undefined);
+  });
+});
+
+describe('zalo food sign-in messages', () => {
+  it('says something understandable for an expired or refused phone token, a Zalo outage, and a needed password', () => {
+    assert.match(messageOf(new OrderError('signed-out', 'ZALO_TOKEN_INVALID')), /số điện thoại/);
+    assert.match(messageOf(new OrderError('unavailable', 'ZALO_UNAVAILABLE')), /Zalo đang bận/);
+    assert.match(messageOf(new OrderError('conflict', 'ZALO_LINK_PASSWORD_REQUIRED')), /mật khẩu/);
+    assert.match(messageOf(new OrderError('conflict', 'LOGIN_RATE_LIMITED')), /quá nhiều/);
+  });
+  it('asks for the password only for the link-password and wrong-password answers', () => {
+    assert.equal(needsLinkPassword(new OrderError('conflict', 'ZALO_LINK_PASSWORD_REQUIRED')), true);
+    assert.equal(needsLinkPassword(new OrderError('signed-out', 'INVALID_CREDENTIALS')), true);
+    assert.equal(needsLinkPassword(new OrderError('signed-out', 'ZALO_TOKEN_INVALID')), false);
+    assert.equal(needsLinkPassword(new OrderError('network', undefined)), false);
   });
 });

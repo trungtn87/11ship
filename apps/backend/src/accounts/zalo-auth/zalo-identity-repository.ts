@@ -20,6 +20,17 @@ export class ZaloIdentityRepository {
     await context.query(`DELETE FROM app.zalo_identities WHERE user_id = $1::uuid`, [userId]);
   }
 
+  async revokeOldestBeyond(context: TransactionContext, userId: string, keep: number): Promise<void> {
+    await context.query(
+      `UPDATE app.sessions SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
+        WHERE session_id IN (
+          SELECT session_id FROM app.sessions
+           WHERE user_id = $1::uuid AND auth_method = 'ZALO_MINIAPP' AND revoked_at IS NULL AND expires_at > clock_timestamp()
+           ORDER BY created_at DESC, session_id DESC OFFSET $2::int)`,
+      [userId, keep],
+    );
+  }
+
   async revokeDeviceSessions(context: TransactionContext, userId: string, deviceId: string): Promise<void> {
     await context.query(
       `UPDATE app.sessions SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
