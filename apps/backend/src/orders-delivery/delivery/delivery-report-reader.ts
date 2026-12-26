@@ -26,6 +26,7 @@ export interface DeliverySummary {
   readonly active: number;
   readonly direct: number;
   readonly fromOrder: number;
+  readonly customerCalled: number;
   readonly recalls: number;
   readonly goodsValueVnd: number;
   readonly completedFeeVnd: number;
@@ -101,7 +102,7 @@ export class DeliveryReportReader {
               count(*) FILTER (WHERE d.state = 'cancelled_by_merchant')::text AS cancelled, count(*) FILTER (WHERE d.state = 'search_stopped')::text AS stopped,
               count(*) FILTER (WHERE d.state = 'cancelled_by_system')::text AS cancelled_by_system,
               count(*) FILTER (WHERE d.state = ANY($3::text[]))::text AS active,
-              count(*) FILTER (WHERE d.source = 'DIRECT')::text AS direct, count(*) FILTER (WHERE d.source = 'ORDER')::text AS from_order,
+              count(*) FILTER (WHERE d.source = 'DIRECT')::text AS direct, count(*) FILTER (WHERE d.source = 'ORDER')::text AS from_order, count(*) FILTER (WHERE d.source = 'CUSTOMER')::text AS customer_called,
               count(*) FILTER (WHERE d.previous_delivery_id IS NOT NULL)::text AS recalls,
               COALESCE(sum(d.goods_value_vnd), 0)::text AS goods, COALESCE(sum(d.fee_vnd) FILTER (WHERE d.state = 'completed'), 0)::text AS fee
          FROM app.deliveries d
@@ -112,7 +113,7 @@ export class DeliveryReportReader {
     return {
       total: whole(row.total), completed: whole(row.completed), failed: whole(row.failed),
       cancelled: whole(row.cancelled), cancelledBySystem: whole(row.cancelled_by_system), stopped: whole(row.stopped), active: whole(row.active),
-      direct: whole(row.direct), fromOrder: whole(row.from_order), recalls: whole(row.recalls), goodsValueVnd: whole(row.goods), completedFeeVnd: whole(row.fee),
+      direct: whole(row.direct), fromOrder: whole(row.from_order), customerCalled: whole(row.customer_called), recalls: whole(row.recalls), goodsValueVnd: whole(row.goods), completedFeeVnd: whole(row.fee),
     };
   }
 

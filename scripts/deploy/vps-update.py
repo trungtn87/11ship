@@ -424,14 +424,19 @@ def health(release):
             time.sleep(2)
 
 
+def restart_service():
+    run(['systemctl', 'reset-failed', SERVICE])
+    run(['systemctl', 'restart', SERVICE])
+
+
 def switch(release, old):
     link('current', release)
     try:
-        run(['systemctl', 'restart', SERVICE])
+        restart_service()
         health(release)
     except BaseException:
         link('current', old)
-        run(['systemctl', 'restart', SERVICE])
+        restart_service()
         health(old)
         raise RuntimeError('new release failed; previous code restored and checked; database NOT restored') from None
 
