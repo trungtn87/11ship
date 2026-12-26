@@ -503,7 +503,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await expect(create(shop, 100_000)).resolves.toMatchObject({ state: 'PENDING' });
     });
 
-    it('a rejected account cannot withdraw; a holder equal to the owner name is VERIFIED at once', async () => {
+    it('a rejected account cannot withdraw; saving it again, with the same details or a holder equal to the owner name, goes back to review and is never approved by itself', async () => {
       const shop = await makeShop();
       await fund(shop, 300_000);
       await saveBank(shop, 'AI DO');
@@ -511,6 +511,19 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const token = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
       await admin.rejectBank('t', 'c', shop.shopId, token.version_token, 'Tên không khớp', key(), meta());
       await expect(create(shop, 100_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_BANK_NOT_VERIFIED' });
+      const again = (await saveBank(shop, 'AI DO')) as { bank: { verification_state: string } };
+      expect(again.bank.verification_state).toBe('UNVERIFIED');
+      const listed = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string }> }).items.some((i) => i.shop_id === shop.shopId);
+      expect(listed).toBe(true);
+      await pool.query(`UPDATE app.customer_profiles SET full_name = 'Ai Do', version = version + 1 WHERE user_id = $1::uuid`, [shop.principal.userId]);
+      const renamed = (await saveBank(shop, 'AI DO')) as { bank: { verification_state: string } };
+      expect(renamed.bank.verification_state).toBe('UNVERIFIED');
+      await expect(create(shop, 100_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_BANK_NOT_VERIFIED' });
+    });
+
+    it('a holder equal to the owner name is VERIFIED at once when the account was never rejected', async () => {
+      const shop = await makeShop();
+      await fund(shop, 300_000);
       const verified = (await saveBank(shop, 'nguyễn văn quán')) as { bank: { verification_state: string } };
       expect(verified.bank.verification_state).toBe('VERIFIED');
       await expect(create(shop, 100_000)).resolves.toMatchObject({ state: 'PENDING' });

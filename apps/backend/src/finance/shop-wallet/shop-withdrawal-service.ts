@@ -103,13 +103,14 @@ export class ShopWithdrawalService {
         }
         await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest, 'SHOP');
         const profile = await this.profiles.findProfile(context, actor.userId);
-        const autoVerified = profile?.fullName != null && holderMatchesName(profile.fullName, input.accountHolder);
         const current = await this.banks.find(context, shop.shopId);
+        const rejectedBefore = current?.verificationState === 'REJECTED';
         const sameDetails = current !== undefined && current.bankCode === input.bank.code && current.accountNumber === input.accountNumber && current.accountHolder === input.accountHolder;
+        const autoVerified = !rejectedBefore && !sameDetails && profile?.fullName != null && holderMatchesName(profile.fullName, input.accountHolder);
         let bank = current;
         let changed = false;
-        if (!(sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified))) {
-          if (!sameDetails) {
+        if (rejectedBefore || !(sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified))) {
+          if (!sameDetails || rejectedBefore) {
             bank = await this.banks.upsertUnverified(context, shop.shopId, { bankCode: input.bank.code, bankName: input.bank.name, accountNumber: input.accountNumber, accountHolder: input.accountHolder });
           }
           if (autoVerified) {
