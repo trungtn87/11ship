@@ -177,6 +177,7 @@ const WIPE = Object.freeze([
   'shop_wallet_topup_requests',
   'shop_wallet_topups',
   'shop_wallet_withdrawal_events',
+  'shop_wallet_withdrawal_payout_voids',
   'shop_wallet_withdrawal_payouts',
   'shop_wallet_withdrawals',
   'shop_wallets',
@@ -194,6 +195,7 @@ const WIPE = Object.freeze([
   'wallet_topup_requests',
   'wallet_topups',
   'wallet_withdrawal_events',
+  'wallet_withdrawal_evidence_voids',
   'wallet_withdrawals',
   'shop_short_links',
   'zalo_identities',
@@ -251,6 +253,7 @@ const TRIGGER_EXCEPTIONS = Object.freeze([
   'shop_wallet_topup_requests.shop_wallet_topup_requests_no_delete',
   'shop_wallet_topups.shop_wallet_topups_append_only',
   'shop_wallet_withdrawal_events.shop_wallet_withdrawal_events_append_only',
+  'shop_wallet_withdrawal_payout_voids.shop_wallet_withdrawal_payout_voids_append_only',
   'shop_wallet_withdrawal_payouts.shop_wallet_withdrawal_payouts_append_only',
   'shop_wallet_withdrawals.shop_wallet_withdrawals_no_delete',
   'shop_wallets.shop_wallets_no_delete',
@@ -263,6 +266,7 @@ const TRIGGER_EXCEPTIONS = Object.freeze([
   'wallet_topup_requests.wallet_topup_requests_no_delete',
   'wallet_topups.wallet_topups_append_only',
   'wallet_withdrawal_events.wallet_withdrawal_events_append_only',
+  'wallet_withdrawal_evidence_voids.wallet_withdrawal_evidence_voids_append_only',
   'wallet_withdrawals.wallet_withdrawals_no_delete',
 ]);
 
