@@ -165,6 +165,7 @@ class ShopOpsController extends ChangeNotifier {
   AuthFailure? _writeFailure;
   int _failureView = 0;
   bool _conflict = false;
+  int? _baseVersion;
   bool _savedNotReloaded = false;
   String? _notice;
   int _noticeSeq = 0;
@@ -253,6 +254,7 @@ class ShopOpsController extends ChangeNotifier {
     _pending = null;
     _writeFailure = null;
     _conflict = false;
+    _baseVersion = null;
     _savedNotReloaded = false;
     _notice = null;
     _fillProfile(null);
@@ -333,7 +335,9 @@ class ShopOpsController extends ChangeNotifier {
       _stale = false;
       _load = OpsLoad.ready;
       _loadFailure = null;
+      _baseVersion ??= parsed.version;
       if (!keepDrafts) {
+        _baseVersion = parsed.version;
         _fillProfile(parsed);
         _fix = null;
         _hours = copyWeek(parsed.hours);
@@ -350,7 +354,7 @@ class ShopOpsController extends ChangeNotifier {
       if (epoch != _epoch) {
         return false;
       }
-      if (_overview != null && !initial) {
+      if (_overview != null && !initial && _load != OpsLoad.loading) {
         _stale = true;
       } else {
         _loadFailure = failure;
@@ -527,7 +531,7 @@ class ShopOpsController extends ChangeNotifier {
     final double lat = _fix?.latitude ?? o.pickupLat!;
     final double lng = _fix?.longitude ?? o.pickupLng!;
     final String body = jsonEncode(<String, Object?>{
-      'expected_version': o.version,
+      'expected_version': _baseVersion ?? o.version,
       if (profile.logo != o.logo) 'logo': profile.logo?.toWire(),
       if (profile.banner != o.banner) 'banner': profile.banner?.toWire(),
       'name': profile.name.trim(),
@@ -577,7 +581,7 @@ class ShopOpsController extends ChangeNotifier {
     if (o == null || locked || readOnly || !checkSchedule(_hours).ok) {
       return false;
     }
-    final String body = jsonEncode(<String, Object?>{'expected_version': o.version, 'intervals': scheduleToWire(_hours)});
+    final String body = jsonEncode(<String, Object?>{'expected_version': _baseVersion ?? o.version, 'intervals': scheduleToWire(_hours)});
     return _begin(PendingWrite(kind: OpsWriteKind.hours, method: 'PUT', path: '/v1/shop/me/business-hours', body: body, key: newIdempotencyKey()));
   }
 
@@ -676,8 +680,17 @@ class ShopOpsController extends ChangeNotifier {
     return ok;
   }
 
-  void keepDraftAfterConflict() {
+  Future<void> keepDraftAfterConflict() async {
     _writeFailure = null;
+    final int epoch = _epoch;
+    final bool ok = await _read(initial: false);
+    if (epoch != _epoch) {
+      return;
+    }
+    if (ok) {
+      _baseVersion = _overview?.version;
+    }
+    _conflict = false;
     _notify();
   }
 

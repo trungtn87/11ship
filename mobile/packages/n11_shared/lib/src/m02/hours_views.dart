@@ -84,10 +84,10 @@ class _HoursScreenState extends State<HoursScreen> {
       if (second == 'confirm') {
         await ops.loadNewReplacingDrafts();
       } else {
-        ops.keepDraftAfterConflict();
+        await ops.keepDraftAfterConflict();
       }
     } else {
-      ops.keepDraftAfterConflict();
+      await ops.keepDraftAfterConflict();
     }
     _conflictOpen = false;
   }

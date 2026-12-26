@@ -464,8 +464,14 @@ class SessionController extends ChangeNotifier {
       throw const AuthFailure(AuthFailureKind.sessionEnded);
     }
     final int epoch = _epoch;
-    final String? token = await _readToken();
+    String? token;
+    try {
+      token = await _readToken();
+    } on DeviceBridgeException {
+      throw const AuthFailure(AuthFailureKind.deviceUnsupported);
+    }
     if (token == null) {
+      await _endSession(epoch, notice: true);
       throw const AuthFailure(AuthFailureKind.sessionEnded);
     }
     try {

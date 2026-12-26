@@ -260,6 +260,7 @@ class _DishSheet extends StatefulWidget {
 class _DishSheetState extends State<_DishSheet> {
   final TextEditingController _note = TextEditingController();
   int _qty = 1;
+  bool _adding = false;
 
   @override
   void dispose() {
@@ -326,8 +327,12 @@ class _DishSheetState extends State<_DishSheet> {
               N11Button(
                 key: const Key('sheet-add'),
                 validate: true,
+                loading: _adding,
                 label: 'Thêm vào giỏ · ${m10Money(widget.priceVnd * _qty)}',
                 onPressed: () async {
+                  if (_adding) {
+                    return;
+                  }
                   if (widget.canAdd != null && !widget.canAdd!()) {
                     m02Toast(
                       context,
@@ -336,17 +341,26 @@ class _DishSheetState extends State<_DishSheet> {
                     return;
                   }
                   final NavigatorState navigator = Navigator.of(context);
-                  await widget.cart.add(
-                    shopId: widget.shopId,
-                    shopName: widget.shopName,
-                    itemId: widget.itemId,
-                    name: widget.name,
-                    priceVnd: widget.priceVnd,
-                    note: _note.text,
-                    by: _qty,
-                    replace: widget.replace,
-                  );
-                  navigator.pop();
+                  setState(() => _adding = true);
+                  try {
+                    await widget.cart.add(
+                      shopId: widget.shopId,
+                      shopName: widget.shopName,
+                      itemId: widget.itemId,
+                      name: widget.name,
+                      priceVnd: widget.priceVnd,
+                      note: _note.text,
+                      by: _qty,
+                      replace: widget.replace,
+                    );
+                  } finally {
+                    if (mounted) {
+                      setState(() => _adding = false);
+                    }
+                  }
+                  if (mounted) {
+                    navigator.pop();
+                  }
                 },
               ),
             ],

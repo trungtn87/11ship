@@ -195,6 +195,7 @@ void main() {
     expect(find.text('Thay bản nháp bằng bản mới?'), findsOneWidget);
     await tapKey(tester, 'dlg-back');
     expect(textOf(tester, 'dish-price'), '70.000', reason: 'the draft is kept until the person confirms');
+    h.menuApi.editElsewhere('b', name: 'Ngao hấp sả');
     await tapKey(tester, 'dish-save');
     await tapKey(tester, 'dlg-load');
     await tapKey(tester, 'dlg-confirm');
@@ -208,6 +209,21 @@ void main() {
     expect(find.byKey(const Key('dish-save')), findsNothing);
     expect(find.byKey(const Key('dish-back-list')), findsOneWidget);
     expect(h.menuApi.items.any((MenuItem i) => i.id == 'b'), isFalse);
+  });
+
+  testWidgets('after Giữ bản nháp the draft is based on the new version, so saving again goes through instead of asking again', (WidgetTester tester) async {
+    final Harness h = await harness(tester, menu: seeded());
+    await openForm(tester, h, 'b');
+    await tester.enterText(find.byKey(const Key('dish-price')), '70000');
+    await tester.pump();
+    h.menuApi.editElsewhere('b', name: 'Ngao hấp sả');
+    await tapKey(tester, 'dish-save');
+    expect(find.text('Dữ liệu đã được cập nhật ở nơi khác.'), findsOneWidget);
+    await tapKey(tester, 'dlg-keep');
+    expect(find.text('Dữ liệu đã được cập nhật ở nơi khác.'), findsNothing);
+    await tapKey(tester, 'dish-save');
+    expect(find.text('Dữ liệu đã được cập nhật ở nơi khác.'), findsNothing);
+    expect(h.menuApi.items.firstWhere((MenuItem i) => i.id == 'b').priceVnd, 70000);
   });
 
   testWidgets('a re-read that fails keeps the dishes with "Chưa cập nhật" + Thử lại (not stuck on loading); the retry clears it once the network is back', (WidgetTester tester) async {

@@ -2,16 +2,20 @@ package vn.eleven.n11
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.util.UUID
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+private class CorruptTokenFile : Exception()
 
 class N11DeviceStore(private val context: Context) {
     private val lock = Any()
@@ -102,11 +106,17 @@ class N11DeviceStore(private val context: Context) {
         if (!tokenFile.exists()) return null
         try {
             val bytes = tokenFile.readBytes()
-            if (bytes.size <= IV_SIZE) throw IllegalStateException("short token file")
+            if (bytes.size <= IV_SIZE) throw CorruptTokenFile()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, tokenKey(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
             String(cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE), Charsets.UTF_8)
-        } catch (e: Exception) {
+        } catch (e: CorruptTokenFile) {
+            tokenFile.delete()
+            null
+        } catch (e: AEADBadTagException) {
+            tokenFile.delete()
+            null
+        } catch (e: KeyPermanentlyInvalidatedException) {
             tokenFile.delete()
             null
         }

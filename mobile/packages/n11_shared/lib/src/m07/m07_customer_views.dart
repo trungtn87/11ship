@@ -1162,6 +1162,7 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
         appBar: AppBar(title: const Text('Chi tiết chuyến giao')),
       body: M07Loader<DeliveryView>(
         keyPrefix: 'customer-delivery-detail',
+        refreshEvery: const Duration(seconds: 10),
         key: ValueKey<int>(_rev),
         load: () => widget.source.get(widget.deliveryId),
         builder: (BuildContext context, DeliveryView d, Future<void> Function() reload) {

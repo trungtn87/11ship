@@ -153,6 +153,16 @@ void main() {
     expect(t.controller.addresses.map((DeliveryAddress a) => a.id), <String>['a2']);
   });
 
+  test('editing an address and removing its pin sends an explicit null pin; creating one still sends none', () async {
+    final t = await signedIn();
+    await t.controller.save(const AddressInput(label: AddressLabel.home, recipientName: 'An', phone: '0912345678', addressText: '12 Lê Lợi', note: '', deliveryDefault: true, latitude: 10.5, longitude: 106.5));
+    t.server.route('PATCH', 'a1', (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{...t.server.rows[0], 'latitude': null, 'longitude': null, 'version': 2}}));
+    expect(await t.controller.save(home, editing: t.controller.byId('a1')), isTrue);
+    final Map<String, Object?> body = jsonDecode(t.api.to('PATCH', '/v1/customers/me/addresses/a1').single.body) as Map<String, Object?>;
+    expect(body, containsPair('latitude', null));
+    expect(body, containsPair('longitude', null));
+  });
+
   test('409 VERSION_CONFLICT reloads and flags the conflict; 404 reloads and flags gone', () async {
     final t = await signedIn();
     await t.controller.save(home);
