@@ -112,6 +112,14 @@ class SessionController extends ChangeNotifier {
 
   Future<String?> _readToken() => _tokenOp(() => bridge.readToken());
 
+  Future<String?> _readTokenOrNull() async {
+    try {
+      return await _readToken();
+    } on DeviceBridgeException {
+      return null;
+    }
+  }
+
   void _notify() {
     if (!_disposed) {
       notifyListeners();
@@ -641,7 +649,7 @@ class SessionController extends ChangeNotifier {
   Future<bool> loadProfile() async {
     final int epoch = _epoch;
     final int seq = _identitySeq;
-    final String? token = await _readToken();
+    final String? token = await _readTokenOrNull();
     if (token == null) {
       return false;
     }
@@ -677,7 +685,7 @@ class SessionController extends ChangeNotifier {
     }
     final int epoch = _epoch;
     final int sessionEnds = _sessionEnds;
-    final String? token = await _readToken();
+    final String? token = await _readTokenOrNull();
     if (token == null) {
       return ProfileSave.failed;
     }

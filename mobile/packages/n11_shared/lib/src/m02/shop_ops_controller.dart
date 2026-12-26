@@ -293,7 +293,7 @@ class ShopOpsController extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    if (_load == OpsLoad.loading) {
+    if (_load == OpsLoad.loading || _refreshing) {
       return;
     }
     _load = OpsLoad.loading;

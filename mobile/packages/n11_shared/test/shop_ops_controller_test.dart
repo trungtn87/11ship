@@ -181,10 +181,11 @@ void main() {
     final Future<void> refreshing = t.ops.refresh();
     await Future<void>.delayed(Duration.zero);
     await t.ops.load();
-    expect(t.ops.loadState, OpsLoad.loading);
+    expect(t.ops.loadState, isNot(OpsLoad.loading));
     slow.complete(apiError(503, 'SERVICE_UNAVAILABLE'));
     await refreshing;
-    expect(t.ops.loadState, OpsLoad.failed);
+    expect(t.ops.loadState, isNot(OpsLoad.loading));
+    expect(t.ops.stale, isTrue);
   });
 
   test('profile: invalid input sends nothing; GPS denial keeps the stored position; a fresh fix is sent; empty optional fields are null', () async {

@@ -341,6 +341,7 @@ class _DishSheetState extends State<_DishSheet> {
                     return;
                   }
                   final NavigatorState navigator = Navigator.of(context);
+                  final ModalRoute<Object?>? route = ModalRoute.of(context);
                   setState(() => _adding = true);
                   try {
                     await widget.cart.add(
@@ -358,7 +359,7 @@ class _DishSheetState extends State<_DishSheet> {
                       setState(() => _adding = false);
                     }
                   }
-                  if (mounted) {
+                  if (mounted && (route?.isCurrent ?? false)) {
                     navigator.pop();
                   }
                 },
