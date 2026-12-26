@@ -196,16 +196,20 @@ describe('Zalo Mini App orders', () => {
     expect([cancelled.status, cancelled.text.slice(0, 200)]).toEqual([200, cancelled.text.slice(0, 200)]);
   });
 
-  it('with the switch off a Zalo session is refused everywhere and no order is written; the app customer is not affected', async () => {
+  it('with the switch off a Zalo session cannot place a new order but can still see its orders; the app customer is not affected', async () => {
     await setSwitch(false);
     try {
       const before = await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE customer_user_id = $1::uuid', [zaloUserId]);
-      const refused = await call(zaloToken, 'GET', '/customers/me/orders');
-      expect([refused.status, errorCode(refused)]).toEqual([403, 'ZALO_ORDERING_DISABLED']);
+      const listed = await call(zaloToken, 'GET', '/customers/me/orders');
+      expect(listed.status).toBe(200);
+      const previewRefused = await call(zaloToken, 'POST', '/customers/me/orders/preview', { shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 2 }], recipient_name: 'Người nhận', recipient_phone: '0912345678', address: ADDRESS });
+      expect([previewRefused.status, errorCode(previewRefused)]).toEqual([403, 'ZALO_ORDERING_DISABLED']);
+      const placeRefused = await call(zaloToken, 'POST', '/customers/me/orders', { client_ref: randomUUID(), shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 2, unit_price_vnd: pho.price }] });
+      expect([placeRefused.status, errorCode(placeRefused)]).toEqual([403, 'ZALO_ORDERING_DISABLED']);
       const me = await call(zaloToken, 'GET', '/zalo/session/me');
       expect([me.status, errorCode(me)]).toEqual([403, 'ZALO_ORDERING_DISABLED']);
-      const placeRefused = await place(appCustomer.token);
-      expect(placeRefused.status).toBe(201);
+      const appPlaced = await place(appCustomer.token);
+      expect(appPlaced.status).toBe(201);
       expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE customer_user_id = $1::uuid', [zaloUserId])).toBe(before);
     } finally {
       await setSwitch(true);
