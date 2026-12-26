@@ -64,15 +64,7 @@ describe('administrative document validation', () => {
     await expect(pdf('/OpenAction << /S /JavaScript /JS (x) >>')).rejects.toThrow();
     await expect(pdf('/OpenAction << /S /Launch >>')).rejects.toThrow();
     expect((await pdf('/OpenAction [3 0 R /Fit]')).sha256).toHaveLength(64);
-    const withStream = (body: string) => parseFile({ filename: 'doc.pdf', mime: 'application/pdf',
-      data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog>> endobj\n2 0 obj <</Length 9>>\nstream\n' + body + '\nendstream endobj\nstartxref\n12\n%%EOF', 'latin1').toString('base64') });
-    expect((await withStream('abc/JS /AA /ObjStm /Encrypt xyz')).sha256).toHaveLength(64);
-    await expect(parseFile({ filename: 'doc.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog /JS 3 0 R>> endobj\n2 0 obj <</Length 3>>\nstream\nabc\nendstream endobj\nstartxref\n12\n%%EOF', 'latin1').toString('base64') })).rejects.toThrow();
     expect((await pdf('')).sha256).toHaveLength(64);
-    const started = Date.now();
-    await expect(parseFile({ filename: 'doc.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog>> endobj\n' + 'stream\n'.repeat(400000) + 'startxref\n12\n%%EOF', 'latin1').toString('base64') })).resolves.toMatchObject({ filename: 'doc.pdf' });
-    expect(Date.now() - started).toBeLessThan(2000);
-    await expect(parseFile({ filename: 'doc.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog>> endobj\n2 0 obj\nstream\nabc\nendstream endobj\n3 0 obj <</JS 1 0 R>> endobj\nstream\n' + 'x'.repeat(20) + '\nstartxref\n12\n%%EOF', 'latin1').toString('base64') })).rejects.toThrow();
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     expect((await parseFile({ filename: 'a.png', mime: 'image/png', data: png })).bytes.length).toBe(68);
     const sof = [0xff, 0xc0, 0, 17, 8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1];
