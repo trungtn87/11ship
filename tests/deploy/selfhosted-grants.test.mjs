@@ -22,6 +22,8 @@ function runbookMatrix() {
   return matrix;
 }
 
+const SCHEMA_USAGE = 'GRANT USAGE ON SCHEMA app TO ship11_app';
+
 function sqlStatements() {
   const text = read('ops/selfhosted/02-runtime-grants.sql');
   const code = text
@@ -31,7 +33,7 @@ function sqlStatements() {
   return code
     .split(';')
     .map((statement) => statement.trim())
-    .filter((statement) => statement !== '');
+    .filter((statement) => statement !== '' && statement !== SCHEMA_USAGE);
 }
 
 const COLUMN_GRANT = /^GRANT (UPDATE) \(([a-z_]+)\) ON app\.([a-z_]+) TO ship11_app$/;
@@ -60,6 +62,10 @@ describe('ops/selfhosted/02-runtime-grants.sql', () => {
     const match = /^GRANT ((?:SELECT|INSERT|UPDATE|DELETE)(?:, (?:SELECT|INSERT|UPDATE|DELETE))*) ON app\.([a-z_]+) TO ship11_app$/.exec(statement);
     parsed.set(match?.[2] ?? `UNPARSED: ${statement.slice(0, 40)}`, match === null ? [] : match[1].split(', ').sort());
   }
+
+  test('the schema usage grant survives a pg_restore --clean, so the runtime role can read tables again', () => {
+    assert.match(read('ops/selfhosted/02-runtime-grants.sql'), /^GRANT USAGE ON SCHEMA app TO ship11_app;$/m);
+  });
 
   test('every statement is one explicit per-table GRANT to ship11_app (no ALL, no PUBLIC, no default privileges, no sequence)', () => {
     assert.ok([...parsed.keys()].every((key) => !key.startsWith('UNPARSED')), `unexpected statement: ${[...parsed.keys()].find((key) => key.startsWith('UNPARSED'))}`);

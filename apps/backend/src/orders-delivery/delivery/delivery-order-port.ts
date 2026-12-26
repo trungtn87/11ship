@@ -2,7 +2,7 @@ import type { OrderRow } from '../orders/order-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 type RecallDestination = Pick<OrderRow, 'recipientName' | 'recipientPhone' | 'addressText' | 'addressLat' | 'addressLng'
-  | 'deliveryNote' | 'feeEstimateDistanceM' | 'feeEstimateVnd' | 'routeSnapshotId' | 'paidVnd' | 'itemsTotalVnd'>;
+  | 'deliveryNote' | 'feeEstimateDistanceM' | 'feeEstimateVnd' | 'feeQuoteVnd' | 'routeSnapshotId' | 'paidVnd' | 'itemsTotalVnd'>;
 
 export interface OrderDeliveryPort {
   findRecallDestination(context: TransactionContext, orderId: string, shopId: string): Promise<RecallDestination | undefined>;

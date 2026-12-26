@@ -681,6 +681,9 @@ export class DeliveryListView {
     let again = false;
     const lock = (working: boolean): void => {
       reasonInput.disabled = working || again;
+      feeInput.disabled = working || again;
+      addressInput.disabled = working || again;
+      resolution.disabled = working || again;
       back.disabled = working || again;
       confirm.disabled = working;
       confirm.setAttribute('aria-busy', String(working));
@@ -739,6 +742,9 @@ export class DeliveryListView {
       }
       setMessage(status, failureText(result));
       again = result.kind === 'unknown';
+      if (!again) {
+        intent = undefined;
+      }
       lock(false);
       confirm.textContent = again ? 'Thử lại' : ACTION_LABEL[name];
       if (result.kind === 'conflict') {

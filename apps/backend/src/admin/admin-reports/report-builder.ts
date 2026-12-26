@@ -178,6 +178,7 @@ export class ReportBuilder {
         { key: 'success_rate', label: 'Tỷ lệ giao thành công', value: percent(s.completed, finished), format: 'percent', note: `${String(s.completed)} thành công / ${String(finished)} đã giao xong (thành công + thất bại)` },
         { key: 'direct', label: 'Quán gọi trực tiếp', value: s.direct, format: 'count' },
         { key: 'from_order', label: 'Từ Order', value: s.fromOrder, format: 'count' },
+        { key: 'customer_called', label: 'Khách tự gọi shipper', value: s.customerCalled, format: 'count' },
         { key: 'recalls', label: 'Gọi lại (delivery mới, không tăng số Order)', value: s.recalls, format: 'count' },
         { key: 'goods', label: 'Tổng tiền hàng', value: s.goodsValueVnd, format: 'vnd', note: 'Tiền giữa các bên, không phải doanh thu nền tảng' },
         { key: 'fees', label: 'Tổng phí ship delivery thành công', value: s.completedFeeVnd, format: 'vnd', note: 'Tiền giữa các bên, không phải doanh thu nền tảng' },

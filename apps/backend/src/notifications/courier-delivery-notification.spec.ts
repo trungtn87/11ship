@@ -22,7 +22,7 @@ function harness() {
       insertNotification: async (_c: unknown, n: NewNotification) => (notifications.push(n), { notificationId: n.notificationId, created: true }),
       insertReminder: async () => undefined,
     } as never,
-    { deliveryRequester: async () => REQUESTER, driverUser: async () => DRIVER, agreementDriverUser: async () => undefined, shopOwner: async () => undefined } as never,
+    { deliveryRequester: async () => REQUESTER, driverUser: async () => DRIVER, agreementDriverUser: async () => undefined, deliveryOfferFacts: async () => undefined, shopOwner: async () => undefined } as never,
     {} as never,
     {} as never,
     { queue: async () => undefined } as never,
@@ -57,12 +57,20 @@ describe('notifications of a delivery a customer booked themself (no shop)', () 
   });
 
   it.each([
-    ['fee_counter_rejected', 'waiting_driver'],
-    ['fee_customer_confirmed', 'accepted'],
-    ['cancelled_by_shop', 'cancelled_by_merchant'],
-  ])('still ignores %s, which names the shop side', async (change, state) => {
+    ['fee_countered', 'waiting_driver'],
+    ['released_by_shipper', 'waiting_driver'],
+    ['search_stopped', 'search_stopped'],
+    ['fee_counter_rejected_released', 'waiting_driver'],
+  ])('tells the customer about %s', async (change, state) => {
     const { service, notifications, outcomes } = harness();
     await service.consume(event(change, state));
+    expect(outcomes).toEqual(['OK']);
+    expect(notifications.map((n) => n.recipientUserId)).toContain(REQUESTER);
+  });
+
+  it('still ignores cancelled_by_shop, which names the shop side', async () => {
+    const { service, notifications, outcomes } = harness();
+    await service.consume(event('cancelled_by_shop', 'cancelled_by_merchant'));
     expect(outcomes).toEqual(['INVALID_PAYLOAD']);
     expect(notifications).toEqual([]);
   });

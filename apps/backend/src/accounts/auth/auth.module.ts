@@ -153,6 +153,7 @@ export class AuthModule {
       ],
       exports: [
         SessionAuthGuard,
+        ClientLoginLimiter,
         SessionService,
         ClientDeviceProofService,
         CLIENT_AUTH_SETTINGS,

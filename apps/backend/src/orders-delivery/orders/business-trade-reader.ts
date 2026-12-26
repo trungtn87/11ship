@@ -11,7 +11,7 @@ export class BusinessTradeReader {
     const result = await c.query<{ day: string; completed: number; cancelled: number; active: number; other: number }>(`
       WITH RECURSIVE calls AS (
         SELECT delivery_id AS root, delivery_id, created_at AS started, state, 0 AS depth
-        FROM app.deliveries WHERE source='DIRECT' AND previous_delivery_id IS NULL
+        FROM app.deliveries WHERE source IN ('DIRECT','CUSTOMER') AND previous_delivery_id IS NULL
           AND created_at >= $1::timestamptz AND created_at < $2::timestamptz
         UNION ALL
         SELECT calls.root, next.delivery_id, calls.started, next.state, calls.depth + 1
@@ -45,7 +45,7 @@ export class BusinessTradeReader {
       SELECT o.order_id AS id,o.shop_id,o.items_total_vnd AS goods FROM app.orders o
         WHERE o.created_at>=to_timestamp($1::bigint/1000.0) AND o.created_at<to_timestamp($2::bigint/1000.0)
       UNION ALL
-      SELECT d.delivery_id,d.shop_id,d.goods_value_vnd FROM app.deliveries d WHERE d.source='DIRECT' AND d.previous_delivery_id IS NULL
+      SELECT d.delivery_id,d.shop_id,d.goods_value_vnd FROM app.deliveries d WHERE d.source IN ('DIRECT','CUSTOMER') AND d.previous_delivery_id IS NULL
         AND d.created_at>=to_timestamp($1::bigint/1000.0) AND d.created_at<to_timestamp($2::bigint/1000.0))
       SELECT count(*)::text AS transactions,COALESCE(sum(goods),0)::text AS goods_vnd FROM trades`,[p.fromMs,p.toMs])).rows[0]!;
     const ranking=(await c.query<{shop_id:string;orders:string;goods:string}>(`WITH t AS (

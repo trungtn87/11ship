@@ -214,7 +214,12 @@ PGSSLROOTCERT=/etc/11ship/db-ca.crt PGPASSWORD="$(cat /root/ship11-secrets/migra
 PGSSLROOTCERT=/etc/11ship/db-ca.crt PGPASSWORD="$(cat /root/ship11-secrets/migrator.pw)" \
   psql "host=localhost port=5432 dbname=ship11_staging user=ship11_migrator sslmode=verify-full" \
   -v ON_ERROR_STOP=1 -f ops/selfhosted/03-runtime-function-grants.sql
+PGSSLROOTCERT=/etc/11ship/db-ca.crt PGPASSWORD="$(cat /root/ship11-secrets/migrator.pw)" \
+  psql "host=localhost port=5432 dbname=ship11_staging user=ship11_migrator sslmode=verify-full" \
+  --quiet --tuples-only --no-align -v ON_ERROR_STOP=1 -f ops/selfhosted/04-check-runtime-grants.sql
 ```
+
+Dòng kết quả của bước kiểm phải có dạng `SUMMARY|N/N checks OK`; chưa đạt thì không mở backend. `pg_restore --clean` tạo lại schema `app` nên quyền `USAGE` phải được cấp lại, việc này nằm trong `02-runtime-grants.sql`.
 
 **Migration** (môi trường operator, không chứa mật khẩu dịch vụ), theo [selfhosted-postgres-staging.md](selfhosted-postgres-staging.md) mục 5 và 6:
 
