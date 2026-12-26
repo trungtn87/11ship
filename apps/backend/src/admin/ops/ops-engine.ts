@@ -331,7 +331,7 @@ export class OpsEngine {
         continue;
       }
       const next = (await this.incidents.update(context, incident.incidentId, { status: 'CLOSED', closedAt: 'NOW', closedBy: null, closedWhileFailing: false })) as IncidentRow;
-      await this.incidents.supersedePending(context, incident.incidentId, ['OPEN', 'ESCALATION', 'REMINDER', 'SNOOZE_END'], '00000000-0000-0000-0000-000000000000');
+      await this.incidents.supersedePending(context, incident.incidentId, ['OPEN', 'ESCALATION', 'REMINDER', 'SNOOZE_END', 'RECOVERY'], '00000000-0000-0000-0000-000000000000');
       await this.#log(context, next, 'INFO', 'CLOSED', 'Thiết bị gateway đã bị thu hồi nên tự đóng', undefined);
       closed += 1;
     }
