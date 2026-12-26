@@ -81,7 +81,11 @@ class M07Fetcher<T> extends ChangeNotifier {
   M07Fetcher(this._load, {Duration? refreshEvery}) {
     unawaited(reload());
     if (refreshEvery != null) {
-      _timer = Timer.periodic(refreshEvery, (Timer _) => unawaited(reload(quiet: true)));
+      _timer = Timer.periodic(refreshEvery, (Timer _) {
+        if (!_inFlight) {
+          unawaited(reload(quiet: true));
+        }
+      });
     }
   }
 
@@ -93,13 +97,25 @@ class M07Fetcher<T> extends ChangeNotifier {
   Timer? _timer;
   bool _disposed = false;
 
+  bool _inFlight = false;
+  bool _queued = false;
+  Completer<void>? _queuedDone;
+
   Future<void> reload({bool quiet = false}) async {
+    if (_disposed) {
+      return;
+    }
+    if (_inFlight) {
+      _queued = true;
+      return (_queuedDone ??= Completer<void>()).future;
+    }
+    _inFlight = true;
     if (!quiet && !_disposed) {
       loading = true;
       notifyListeners();
     }
     try {
-      final T next = await _load();
+      final T next = await _load().whenComplete(() => _inFlight = false);
       if (_disposed) {
         return;
       }
@@ -117,14 +133,32 @@ class M07Fetcher<T> extends ChangeNotifier {
       }
       failure = const M07Failure(M07FailureKind.server);
     }
+    _inFlight = false;
     loading = false;
     notifyListeners();
+    if (_queued && !_disposed) {
+      _queued = false;
+      final Completer<void>? done = _queuedDone;
+      _queuedDone = null;
+      try {
+        await reload(quiet: true);
+      } finally {
+        if (done != null && !done.isCompleted) {
+          done.complete();
+        }
+      }
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    final Completer<void>? waiting = _queuedDone;
+    _queuedDone = null;
+    if (waiting != null && !waiting.isCompleted) {
+      waiting.complete();
+    }
     super.dispose();
   }
 }

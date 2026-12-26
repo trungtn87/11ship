@@ -49,14 +49,17 @@ class HttpAddressApi implements AddressApi {
     return response.data;
   }
 
-  Map<String, Object?> _fields(AddressInput i) => <String, Object?>{
+  Map<String, Object?> _fields(AddressInput i, {bool clearPin = false}) => <String, Object?>{
         'label': i.label.code,
         'display_name': i.displayName.trim(),
         'recipient_name': i.recipientName.trim(),
         'contact_phone': i.phone.trim(),
         'address_description': i.addressText.trim(),
         'delivery_note': i.note.trim(),
-        if (i.latitude != null && i.longitude != null) ...<String, Object?>{'latitude': i.latitude, 'longitude': i.longitude},
+        if (i.latitude != null && i.longitude != null)
+          ...<String, Object?>{'latitude': i.latitude, 'longitude': i.longitude}
+        else if (clearPin)
+          ...<String, Object?>{'latitude': null, 'longitude': null},
       };
 
   @override
@@ -75,7 +78,7 @@ class HttpAddressApi implements AddressApi {
 
   @override
   Future<DeliveryAddress> update(String id, AddressInput input, {required int expectedVersion, required String key}) async => parseAddress(
-        await _call('PATCH', '/v1/customers/me/addresses/$id', body: <String, Object?>{'expected_version': expectedVersion, ..._fields(input), 'is_pickup_default': input.pickupDefault, 'is_delivery_default': input.deliveryDefault}, key: key),
+        await _call('PATCH', '/v1/customers/me/addresses/$id', body: <String, Object?>{'expected_version': expectedVersion, ..._fields(input, clearPin: true), 'is_pickup_default': input.pickupDefault, 'is_delivery_default': input.deliveryDefault}, key: key),
       );
 
   @override

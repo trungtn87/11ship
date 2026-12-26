@@ -150,6 +150,44 @@ void main() {
     expect(t.ops.conflict, isFalse);
   });
 
+  test('a draft kept across a refresh still carries the version it was based on, so a change made elsewhere is not overwritten silently', () async {
+    final t = await setup();
+    t.ops.profile.name = 'Ốc 11 Mới';
+    t.server.changeElsewhere(newName: 'Ốc 11 Nơi Khác');
+    await t.ops.refresh();
+    expect(t.ops.profile.name, 'Ốc 11 Mới');
+    expect(await t.ops.saveProfile(), isFalse);
+    expect(t.ops.conflict, isTrue);
+    expect(t.server.effects, isEmpty, reason: 'the server refused the stale write');
+  });
+
+  test('keeping the draft after a conflict takes the new version as the base and closes the conflict, so the next save goes through', () async {
+    final t = await setup();
+    t.ops.profile.name = 'Ốc 11 Mới';
+    t.server.changeElsewhere(newName: 'Ốc 11 Nơi Khác');
+    expect(await t.ops.saveProfile(), isFalse);
+    expect(t.ops.conflict, isTrue);
+    await t.ops.keepDraftAfterConflict();
+    expect(t.ops.conflict, isFalse);
+    expect(t.ops.profile.name, 'Ốc 11 Mới');
+    expect(await t.ops.saveProfile(), isTrue);
+    expect(t.server.effects, hasLength(1));
+  });
+
+  test('load() while a refresh is running and then fails does not leave the screen loading forever', () async {
+    final t = await setup();
+    final Completer<ApiResponse> slow = Completer<ApiResponse>();
+    t.api.routes['GET /v1/shop/me'] = (String m, String p, Map<String, String> h, String b) => slow.future;
+    final Future<void> refreshing = t.ops.refresh();
+    await Future<void>.delayed(Duration.zero);
+    await t.ops.load();
+    expect(t.ops.loadState, isNot(OpsLoad.loading));
+    slow.complete(apiError(503, 'SERVICE_UNAVAILABLE'));
+    await refreshing;
+    expect(t.ops.loadState, isNot(OpsLoad.loading));
+    expect(t.ops.stale, isTrue);
+  });
+
   test('profile: invalid input sends nothing; GPS denial keeps the stored position; a fresh fix is sent; empty optional fields are null', () async {
     final t = await setup();
     t.ops.profile.phone = '12';

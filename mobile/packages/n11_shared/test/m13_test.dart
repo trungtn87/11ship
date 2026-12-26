@@ -134,7 +134,7 @@ void main() {
       expect(controller.walletUiEnabled, isFalse);
       for (final response in [
         _json(_latest()), _json({..._latest(), 'wallet_ui_enabled': 'true'}),
-        _json({..._latest(), 'wallet_ui_enabled': false}), _json({}, status: 503),
+        _json({..._latest(), 'wallet_ui_enabled': false}),
       ]) {
         transport.answer = (_) => _json({..._latest(), 'wallet_ui_enabled': true});
         await controller.check(force: true);
@@ -143,6 +143,24 @@ void main() {
         await controller.check(force: true);
         expect(controller.walletUiEnabled, isFalse);
       }
+    });
+
+    test('a failed check keeps the last answer for the wallet; only the server turning it off closes it', () async {
+      final transport = _FakeTransport((_) => _json({..._latest(), 'wallet_ui_enabled': true}));
+      final controller = _controller(transport, _FakePlatform(dir));
+      await controller.check(force: true);
+      expect(controller.walletUiEnabled, isTrue);
+      for (final response in [_json({}, status: 503), _json({}, status: 500)]) {
+        transport.answer = (_) => response;
+        await controller.check(force: true);
+        expect(controller.walletUiEnabled, isTrue, reason: 'no answer from the server is not an answer to turn off');
+      }
+      transport.answer = (_) => throw const FormatException('offline');
+      await controller.check(force: true);
+      expect(controller.walletUiEnabled, isTrue);
+      transport.answer = (_) => _json({..._latest(), 'wallet_ui_enabled': false});
+      await controller.check(force: true);
+      expect(controller.walletUiEnabled, isFalse);
     });
 
     test('asks for its own component and build, and notices a newer one', () async {
