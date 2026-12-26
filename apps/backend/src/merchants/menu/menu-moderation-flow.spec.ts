@@ -195,9 +195,18 @@ describe('sửa món', () => {
     expect(log.revisions).toEqual([]);
     expect(log.superseded).toBe(0);
     expect(log.patches).toEqual([{ priceVnd: 7, categoryId: CATEGORY }]);
-    expect(log.repriced).toEqual([{ priceVnd: 7, categoryId: null }]);
+    expect(log.repriced).toEqual([{ priceVnd: 7, categoryId: CATEGORY }]);
     expect(result.notice).toBeUndefined();
     expect(result.item).toMatchObject({ priceVnd: 7, moderationState: 'APPROVED' });
+  });
+
+  it('quán rút giá về đúng giá đang bán: bản chờ cũng nhận giá vừa gửi, không giữ giá cũ chờ duyệt', async () => {
+    const { flow, log } = build({ pending: revision({ name: 'Rượu ốc', priceVnd: 90000 }) });
+    await flow.update({} as never, SHOP, item({ priceVnd: 50000 }), fields({ name: 'Rượu ốc', priceVnd: 50000 }), true);
+    expect(log.repriced).toEqual([{ priceVnd: 50000, categoryId: CATEGORY }]);
+    expect(log.revisions).toEqual([]);
+    await flow.update({} as never, SHOP, item({ priceVnd: 50000 }), fields({ name: 'Ốc hương', priceVnd: 50000 }), true);
+    expect(log.repriced).toEqual([{ priceVnd: 50000, categoryId: CATEGORY }, { priceVnd: 50000, categoryId: CATEGORY }]);
   });
 
   it('gửi lại đúng nội dung và giá đang chờ: không ghi gì', async () => {
@@ -214,7 +223,7 @@ describe('sửa món', () => {
     const { flow, log } = build({ pending: revision({ name: 'Rượu ốc', priceVnd: 120000 }) });
     await flow.update({} as never, SHOP, item(), fields({ name: 'Rượu ốc', priceVnd: 130000 }), true);
     expect(log.patches).toEqual([{ priceVnd: 130000, categoryId: CATEGORY }]);
-    expect(log.repriced).toEqual([{ priceVnd: 130000, categoryId: null }]);
+    expect(log.repriced).toEqual([{ priceVnd: 130000, categoryId: CATEGORY }]);
     expect(log.revisions).toEqual([]);
     expect(log.superseded).toBe(0);
   });

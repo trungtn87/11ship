@@ -190,15 +190,15 @@ export function applyAgreementAction(agreement: Agreement, action: AgreementActi
       if (!isValidAmount(action.amountVnd)) {
         return refuse('AMOUNT_INVALID');
       }
-      if (agreement.status === 'ACCEPTED') {
-        return agreement.finalFeeVnd === null
-          ? refuse('INVALID_STATE')
-          : ok({ proposedFeeVnd: action.amountVnd, finalFeeVnd: action.amountVnd, ...NO_REVISION, ...NO_ANSWER_CLOCK }, 'ADDRESS_FEE_APPLIED', action.amountVnd, agreement.boundDriverId);
-      }
-      if (!OPEN.includes(agreement.status)) {
+      if (agreement.status !== 'ACCEPTED' && !OPEN.includes(agreement.status)) {
         return refuse('INVALID_STATE');
       }
-      return ok({ status: 'PROPOSED', proposedFeeVnd: action.amountVnd, boundDriverId: null, finalFeeVnd: null, ...NO_PENDING, ...NO_COUNTER, ...NO_ANSWER_CLOCK }, 'ADDRESS_FEE_APPLIED', action.amountVnd, agreement.boundDriverId);
+      return ok(
+        { status: 'PROPOSED', proposedFeeVnd: action.amountVnd, boundDriverId: null, finalFeeVnd: null, ...NO_PENDING, ...NO_COUNTER, ...NO_REVISION, ...NO_ANSWER_CLOCK },
+        'ADDRESS_FEE_APPLIED',
+        action.amountVnd,
+        agreement.boundDriverId,
+      );
     }
     case 'DRIVER_ACCEPT':
       if (agreement.feeMode !== 'AGREED' || agreement.status !== 'PROPOSED' || agreement.proposedFeeVnd === null) {

@@ -155,8 +155,8 @@ export class MenuModerationFlow {
 
   async #reprice(context: TransactionContext, current: MenuItemRow, fields: MenuItemFields): Promise<MenuItemRow> {
     await this.moderation.repricePending(context, current.itemId, {
-      priceVnd: fields.priceVnd === current.priceVnd ? null : fields.priceVnd,
-      categoryId: fields.categoryId === current.categoryId ? null : fields.categoryId,
+      priceVnd: fields.priceVnd,
+      categoryId: fields.categoryId,
     });
     return this.menu.patchItem(context, current, { priceVnd: fields.priceVnd, categoryId: fields.categoryId });
   }

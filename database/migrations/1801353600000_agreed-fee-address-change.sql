@@ -1,8 +1,8 @@
 -- Up Migration
 -- Owner decision 2026-12-26 (review c48e483): when an approved address change moves the destination of a delivery whose fee was agreed (fee_mode AGREED), the new approved
 -- fee applies. The proposal of the agreement then changes, which the guard never allowed. The guard now lets proposed_fee_vnd change only inside an approved address change
--- (app.address_change_in_progress = on, set by the backend transaction) and only for an AGREED agreement that ends PROPOSED (asked again) or ACCEPTED (the Shipper holding
--- it approved the change). Every other identity column stays immutable. One new event type records it. Forward-only: no row is touched, constraints are only widened.
+-- (app.address_change_in_progress = on, set by the backend transaction) and only for an AGREED agreement that ends PROPOSED (asked again, whatever turn it was in, the
+-- bound Shipper released). Every other identity column stays immutable. One new event type records it. Forward-only: no row is touched, constraints are only widened.
 
 CREATE OR REPLACE FUNCTION app.shipping_fee_agreements_guard() RETURNS trigger
   LANGUAGE plpgsql AS $$
@@ -14,7 +14,7 @@ BEGIN
      OR NEW.base_fee_vnd IS DISTINCT FROM OLD.base_fee_vnd OR NEW.base_policy_version_no IS DISTINCT FROM OLD.base_policy_version_no
      OR NEW.reason_code IS DISTINCT FROM OLD.reason_code OR NEW.reason_note IS DISTINCT FROM OLD.reason_note
      OR (NEW.proposed_fee_vnd IS DISTINCT FROM OLD.proposed_fee_vnd
-         AND NOT (OLD.fee_mode = 'AGREED' AND COALESCE(current_setting('app.address_change_in_progress', true), '') = 'on' AND NEW.status IN ('PROPOSED', 'ACCEPTED')))
+         AND NOT (OLD.fee_mode = 'AGREED' AND COALESCE(current_setting('app.address_change_in_progress', true), '') = 'on' AND NEW.status = 'PROPOSED'))
      OR NEW.created_by <> OLD.created_by OR NEW.created_at <> OLD.created_at THEN
     RAISE EXCEPTION 'SHIPPING_AGREEMENT_IDENTITY_IMMUTABLE' USING ERRCODE = 'restrict_violation';
   END IF;

@@ -157,7 +157,7 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
         if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) { result.error("PERMISSION","Quyền vị trí chính xác bị từ chối",null); return }
         if(!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) { result.error("NOTIFICATION","Bật thông báo để hiển thị trạng thái chia sẻ vị trí",null); return }
         if (!locationEnabled()) { result.error("GPS_DISABLED", "Bật Vị trí trên điện thoại rồi thử lại", null); return }
-        val token=ShipSessionLink.token()
+        val token=try { ShipSessionLink.token() } catch(e: Exception) { result.error("SESSION_TEMPORARY","Chưa đọc được phiên đăng nhập, thử lại sau ít giây",null); return }
         if(token==null) { result.error("SESSION","Phiên đăng nhập không còn hiệu lực",null); return }
         if(base==null || !vn.eleven.m14.gps.ReportRules.validBase(base)) { result.error("CONFIG","Chưa có địa chỉ máy chủ hợp lệ",null); return }
         try { context.startForegroundService(ShipLocationService.startIntent(context,base,token)); result.success(null) }

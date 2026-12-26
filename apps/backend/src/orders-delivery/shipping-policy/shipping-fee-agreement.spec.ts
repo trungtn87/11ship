@@ -361,10 +361,12 @@ describe('ADDRESS_FEE: an approved address change reprices an agreed fee', () =>
     expect(waiting.patch).toMatchObject({ status: 'PROPOSED', proposedFeeVnd: 20000, boundDriverId: null, pendingFeeVnd: null, pendingSource: null });
   });
 
-  it('keeps the Shipper who approved the change on the new amount and drops a waiting revision', () => {
+  it('takes an agreed amount back to the proposal, releasing the bound Shipper and a waiting revision', () => {
     const accepted = agreed({ status: 'ACCEPTED', finalFeeVnd: 25000, boundDriverId: D1, revisionFeeVnd: 27000, revisionBy: D1, answerExpiresAtMs: T0 + 5000 });
     const result = okOf(run(accepted, { type: 'ADDRESS_FEE', amountVnd: 20000 }));
-    expect(result.patch).toEqual({ proposedFeeVnd: 20000, finalFeeVnd: 20000, revisionFeeVnd: null, revisionBy: null, answerExpiresAtMs: null });
+    expect(result.patch).toEqual({
+      status: 'PROPOSED', proposedFeeVnd: 20000, boundDriverId: null, finalFeeVnd: null, pendingFeeVnd: null, pendingSource: null, counterFeeVnd: null, counterBy: null, revisionFeeVnd: null, revisionBy: null, answerExpiresAtMs: null,
+    });
     expect(result.driverId).toBe(D1);
   });
 

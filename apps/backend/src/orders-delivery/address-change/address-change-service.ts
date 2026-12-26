@@ -445,7 +445,12 @@ export class AddressChangeService {
         const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
         const moved = !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng);
         const feeKnown = moved && req.newFeeVnd !== null && req.newDistanceM !== null;
-        const agreedReprice = feeKnown && running !== undefined && agreement?.feeMode === 'AGREED' && req.newFeeVnd !== running.feeVnd;
+        const agreedReprice =
+          feeKnown &&
+          running !== undefined &&
+          agreement?.feeMode === 'AGREED' &&
+          req.newFeeVnd !== running.feeVnd &&
+          (await this.deliveries.findActiveAssignment(context, running.deliveryId)) === undefined;
         const agreedApplied = agreedReprice && (await this.agreements.applyAddressFee(context, running.deliveryId, req.newFeeVnd as number, nowMs, 'Phí giao theo địa chỉ mới đã được duyệt'));
         const feeToApply = feeKnown && (agreement?.feeMode !== 'AGREED' || agreedApplied) ? req.newFeeVnd : null;
         const quoteToApply = feeToApply === null ? null : Math.max(0, feeToApply - await this.#tipOf(context, order));
