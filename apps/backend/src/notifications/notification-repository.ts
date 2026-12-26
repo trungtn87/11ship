@@ -223,7 +223,7 @@ export function versionScopeOf(dedupeKey: string): string {
   if (dedupeKey.startsWith('reminder:')) {
     return 'reminder';
   }
-  return `other:${dedupeKey}`;
+  return 'other';
 }
 
 @Injectable()

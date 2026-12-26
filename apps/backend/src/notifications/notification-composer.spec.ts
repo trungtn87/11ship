@@ -239,6 +239,7 @@ describe('versionScopeOf', () => {
     expect(versionScopeOf(`review-reminder:${d1}`)).toBe(versionScopeOf(`delivery:${d1}:completed:4`));
     expect(versionScopeOf(`order:${o1}:completed:4`)).toBe(versionScopeOf(`review-reminder:order:${o1}`));
     expect(versionScopeOf(`order:${o1}:completed:4`)).not.toBe(versionScopeOf(`order-delivery:${o1}:${d1}:picked_up:5`));
+    expect(versionScopeOf('wallet:abc:paid:2')).toBe(versionScopeOf('wallet:abc:cancelled:3'));
     expect(versionScopeOf(`delivery:${d1}:accepted:3`)).not.toBe(versionScopeOf(`delivery:55555555-5555-4555-8555-555555555555:accepted:3`));
   });
 });
