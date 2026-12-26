@@ -333,6 +333,7 @@ export interface OrderChangePayload {
   readonly priceChanged?: boolean;
   readonly unshipped?: boolean;
   readonly targetActor?: 'SHOP' | 'SHIPPER';
+  readonly changeRequestId?: string;
 }
 
 const order = (p: OrderChangePayload, audience: 'SHOP' | 'CUSTOMER', kind: NotificationKind, title: string, body: string, pushTtlMs: number = PUSH_TTL_MS.result): Draft => ({
@@ -346,7 +347,7 @@ const order = (p: OrderChangePayload, audience: 'SHOP' | 'CUSTOMER', kind: Notif
     targetType: 'ORDER',
     targetId: p.orderId,
     targetVersion: p.version,
-    dedupeKey: `order:${p.orderId}:${p.change}:${String(p.version)}`,
+    dedupeKey: `order:${p.orderId}:${p.change}:${p.changeRequestId ?? String(p.version)}`,
     validForMs: null,
     pushTtlMs,
   },

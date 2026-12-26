@@ -95,6 +95,16 @@ export interface ShipperIdentity {
   readonly phone: string | null;
 }
 
+export function withoutShipperContact(view: JsonObject): JsonObject {
+  const mask = (value: unknown): unknown => (typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...(value as JsonObject), phone: null, plate_number: null } : value);
+  const assignment = view.assignment;
+  return {
+    ...view,
+    shipper: mask(view.shipper),
+    assignment: typeof assignment === 'object' && assignment !== null && !Array.isArray(assignment) ? { ...(assignment as JsonObject), shipper: mask((assignment as JsonObject).shipper) } : assignment,
+  } as JsonObject;
+}
+
 @Injectable()
 export class DeliveryViews {
   constructor(
@@ -288,7 +298,7 @@ export class DeliveryViews {
       if (isRunning && d.pickupLat !== null && d.dropoffLat !== null) {
         location = await this.#location(context, assignment.driverId);
       }
-    } else if (d.source === 'CUSTOMER' && (agreement?.revisionBy || agreement?.counterBy || agreement?.boundDriverId)) {
+    } else if (d.source === 'CUSTOMER' && BEFORE_PICKUP_STATES.includes(d.state) && (agreement?.revisionBy || agreement?.counterBy || agreement?.boundDriverId)) {
       const pendingDriverId = agreement.revisionBy ?? agreement.counterBy ?? agreement.boundDriverId!;
       const identity = await this.shipperOf(context, pendingDriverId);
       const hasContact = pendingDriverId === agreement.counterBy || pendingDriverId === agreement.boundDriverId;

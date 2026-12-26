@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { AssignmentRow, DeliveryRow, IncidentRow } from './delivery-repository';
-import { DeliveryViews } from './delivery-views';
+import { DeliveryViews, withoutShipperContact } from './delivery-views';
 
 const NOW_MS = Date.parse('2026-12-03T03:00:00Z');
 
@@ -71,5 +71,18 @@ describe('DeliveryViews.forShipper contact and drop-off note', () => {
       const view = await viewsFor({ incident }).forShipper({} as never, delivery({ state: 'cancelled_by_merchant' }), assignment('CANCELLED_BY_SHOP'), NOW_MS, false);
       expect(view.pickup).toMatchObject({ phone: null, address_text: null, lat: null, lng: null });
     }
+  });
+});
+
+describe('withoutShipperContact', () => {
+  it('blanks the phone and plate of the shipper wherever the view shows it, and keeps the rest', () => {
+    const shipper = { name: 'An', phone: '0900000002', plate_number: '30A-1', accepted_at: null };
+    const masked = withoutShipperContact({ delivery_id: 'd-1', shipper, assignment: { assignment_id: 'a-1', shipper } });
+    expect(masked).toEqual({ delivery_id: 'd-1', shipper: { name: 'An', phone: null, plate_number: null, accepted_at: null }, assignment: { assignment_id: 'a-1', shipper: { name: 'An', phone: null, plate_number: null, accepted_at: null } } });
+    expect(shipper.phone).toBe('0900000002');
+  });
+
+  it('leaves a view without a shipper alone', () => {
+    expect(withoutShipperContact({ delivery_id: 'd-1', shipper: null, assignment: null })).toEqual({ delivery_id: 'd-1', shipper: null, assignment: null });
   });
 });

@@ -449,7 +449,7 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     try {
       await client.query('BEGIN');
       await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER deliveries_guard');
-      await client.query(`UPDATE app.deliveries SET ended_at = ended_at - make_interval(mins => $2::int) WHERE delivery_id = $1::uuid`, [deliveryId, minutes]);
+      await client.query(`UPDATE app.deliveries SET ended_at = ended_at - make_interval(mins => $2::int), updated_at = updated_at - make_interval(mins => $2::int) WHERE delivery_id = $1::uuid`, [deliveryId, minutes]);
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
       await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER deliveries_guard');
       await client.query('COMMIT');
@@ -493,6 +493,38 @@ describe('OD-6 — a confirmed order with no shipper call: remind the shop, then
     expect(await canCancel(withdrawn)).toBe(true);
     const cancelled = await customerCancel(withdrawn, await versionOf(withdrawn));
     expect(cancelled.status).toBe(200);
+  });
+
+  it('cancelling a stopped search counts the 40 minutes from the cancel, not from the moment the search stopped', async () => {
+    const id = await confirmedOrder({ confirmedAgo: 1 });
+    const call = await callShipper(id);
+    await ageDelivery(app, String(call.delivery_id), 31);
+    await app.running.app.get(DeliverySweeper).sweep();
+    await ageEnded(String(call.delivery_id), 60);
+    await shift(id, { confirmedAgo: 300 });
+    const version = Number((await app.pool.query('SELECT version FROM app.deliveries WHERE delivery_id = $1::uuid', [call.delivery_id])).rows[0].version);
+    await asShop(`/shop/me/deliveries/${String(call.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: version });
+    await sweep();
+    expect(await reminders(id)).toBe(0);
+    expect(await canCancel(id)).toBe(false);
+    await ageEnded(String(call.delivery_id), 45);
+    await sweep();
+    expect(await reminders(id)).toBe(1);
+    expect(await canCancel(id)).toBe(true);
+  });
+
+  it('a stopped search that was called again and then cancelled no longer blocks the order', async () => {
+    const id = await confirmedOrder({ confirmedAgo: 1 });
+    const first = await callShipper(id);
+    await ageDelivery(app, String(first.delivery_id), 31);
+    await app.running.app.get(DeliverySweeper).sweep();
+    const second = await asShop(`/shop/me/deliveries/${String(first.delivery_id)}/recall`, {}, 201);
+    await asShop(`/shop/me/deliveries/${String(second.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: second.version });
+    await shift(id, { confirmedAgo: 300 });
+    await ageEnded(String(second.delivery_id), 45);
+    await sweep();
+    expect(await reminders(id)).toBe(1);
+    expect(await canCancel(id)).toBe(true);
   });
 
   it('one failing order does not stop the others, is logged once per interval and is reminded once it works again', async () => {

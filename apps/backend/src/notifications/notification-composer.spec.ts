@@ -256,6 +256,12 @@ describe('address change notices', () => {
     expect(composeOrderChange({ ...order, targetActor: 'SHIPPER' })).toEqual([]);
   });
 
+  it('keys every request on its own id, so a second request after a decision still notifies', () => {
+    const keys = (id: string): string[] => notifies(composeOrderChange({ ...order, changeRequestId: id })).map((draft) => draft.dedupeKey);
+    expect(keys('r1')).not.toEqual(keys('r2'));
+    expect(notifies(composeOrderChange({ ...order })).map((draft) => draft.dedupeKey)).toEqual([`order:${order.orderId}:address_change_requested:4`]);
+  });
+
   it('tells the customer the outcome', () => {
     expect(notifies(composeOrderChange({ ...order, change: 'address_change_accepted' }))).toMatchObject([{ audience: 'CUSTOMER' }]);
     expect(notifies(composeOrderChange({ ...order, change: 'address_change_rejected' }))).toMatchObject([{ audience: 'CUSTOMER' }]);

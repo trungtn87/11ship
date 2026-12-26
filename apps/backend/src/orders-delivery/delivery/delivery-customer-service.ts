@@ -21,7 +21,7 @@ import { issueShareToken, trackingUrlFor } from './delivery-share-link';
 import { DeliveryRepository, DeliveryRow, NewDelivery } from './delivery-repository';
 import { dropoffAreaOf, locationValid, newDeliveryCode } from './delivery-rules';
 import { CreateCustomerDeliveryInput, FeeAnswerInput, ReasonInput } from './delivery-validation';
-import { DeliveryViews } from './delivery-views';
+import { DeliveryViews, withoutShipperContact } from './delivery-views';
 import { M14RouteClient } from './m14-route-client';
 import { ShipperLocationRepository } from './shipper-location';
 
@@ -309,7 +309,7 @@ export class DeliveryCustomerService {
         return {
           status: 200,
           replayGuard: { user_id: principal.userId },
-          payload: await this.views.forCustomer(context, cancelled, await freshClockMs(context)),
+          payload: withoutShipperContact(await this.views.forCustomer(context, cancelled, await freshClockMs(context))),
         };
       },
     );
