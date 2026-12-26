@@ -37,6 +37,7 @@ interface ReportTransport {
 }
 
 interface SessionLink {
+    @Throws(Exception::class)
     fun token(): String?
 }
 
@@ -139,7 +140,12 @@ class LocationReporter(
     }
 
     private fun send(fix: Fix, gen: Int, url: String, expected: String) {
-        val token = link.token()
+        val token = try {
+            link.token()
+        } catch (e: Exception) {
+            if (current(gen)) listener.failed()
+            return
+        }
         if (token == null || ReportRules.fingerprint(token) != expected) {
             if (current(gen)) { stopped(gen); listener.sessionEnded() }
             return
