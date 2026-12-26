@@ -237,6 +237,7 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
   it('registration requests count only against registration, so strangers cannot use up the password-reset quota of a number', async () => {
     const reg = requestRig();
     await reg.service.requestOtp(PHONE, 'REGISTER', IP);
+    expect(reg.countedPurposes.length).toBeGreaterThanOrEqual(2);
     expect(reg.countedPurposes.every((purposes) => purposes.length === 1 && purposes[0] === 'REGISTER')).toBe(true);
     const reset = requestRig({ readyLanes: [] });
     await reset.service.requestResetOtp(PHONE, async () => true, 'RESET_PASSWORD', IP);
