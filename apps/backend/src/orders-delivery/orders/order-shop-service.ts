@@ -214,7 +214,7 @@ export class OrderShopService {
         throw new AppError('ORDER_INPUT_INVALID');
       }
       const agreedFee = customerRaisedFee
-        ? { reasonCode: 'OTHER' as const, reasonNote: CUSTOMER_PROPOSED_FEE_NOTE, amountVnd: order.feeEstimateVnd as number }
+        ? { reasonCode: 'OTHER' as const, reasonNote: CUSTOMER_PROPOSED_FEE_NOTE, amountVnd: order.feeEstimateVnd as number, customerProposed: true }
         : input.agreedFee;
       const delivery = await this.deliveryShop.createForOrder(context, caller, {
         orderId,

@@ -47,7 +47,7 @@ export interface OrderCallSpec {
   readonly feePayer: 'CUSTOMER' | 'SHOP';
   readonly note: string | null;
   readonly dropoffNote: string | null;
-  readonly agreedFee: { reasonCode: import('../shipping-policy/shipping-fee-agreement').AgreementReason; reasonNote: string | null; amountVnd: number } | null;
+  readonly agreedFee: { reasonCode: import('../shipping-policy/shipping-fee-agreement').AgreementReason; reasonNote: string | null; amountVnd: number; customerProposed?: boolean } | null;
   readonly route: RouteLeg | undefined;
   readonly routeFrom: Pickup | undefined;
   readonly estimatedDistanceM?: number | null;
@@ -155,7 +155,7 @@ export class DeliveryShopService {
           dropoffNote: order.deliveryNote,
           agreedFee:
             agreement !== undefined && agreement.feeMode === 'AGREED' && agreement.reasonCode !== null && agreement.proposedFeeVnd !== null
-              ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && order.feeEstimateVnd !== null ? order.feeEstimateVnd : agreement.proposedFeeVnd }
+              ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && order.feeEstimateVnd !== null ? order.feeEstimateVnd : agreement.proposedFeeVnd, customerProposed: agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE }
               : null,
           feeBand: sameBand?.index ?? null,
           estimatedDistanceM: order.feeEstimateDistanceM,
@@ -205,7 +205,7 @@ export class DeliveryShopService {
       feePayer: 'CUSTOMER' | 'SHOP';
       note: string | null;
       dropoffNote?: string | null;
-      agreedFee: { reasonCode: import('../shipping-policy/shipping-fee-agreement').AgreementReason; reasonNote: string | null; amountVnd: number } | null;
+      agreedFee: { reasonCode: import('../shipping-policy/shipping-fee-agreement').AgreementReason; reasonNote: string | null; amountVnd: number; customerProposed?: boolean } | null;
       feeBand: number | null;
       estimatedDistanceM?: number | null;
       routeSnapshotId?: string | null;
@@ -286,7 +286,7 @@ export class DeliveryShopService {
     const nowMs = await freshClockMs(context);
     const common = { deliveryId, payer: spec.feePayer, distanceM, createdBy: caller.actor.userId, expiresAtMs: delivery.searchExpiresAtMs, requestId: randomUUID(), nowMs };
     if (spec.agreedFee !== null) {
-      const outcome = await this.agreements.createAgreed(context, { ...common, reasonCode: spec.agreedFee.reasonCode, reasonNote: spec.agreedFee.reasonNote, proposedFeeVnd: spec.agreedFee.amountVnd });
+      const outcome = await this.agreements.createAgreed(context, { ...common, reasonCode: spec.agreedFee.reasonCode, reasonNote: spec.agreedFee.reasonNote, proposedFeeVnd: spec.agreedFee.amountVnd, customerProposed: spec.agreedFee.customerProposed === true });
       if (outcome.kind !== 'ok' && outcome.kind !== 'replayed') {
         throw new AppError('DELIVERY_INPUT_INVALID');
       }
