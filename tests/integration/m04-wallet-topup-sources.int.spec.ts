@@ -11,6 +11,7 @@ import { createDriverFor, purgePhone, randomPhone } from './support/auth-fixture
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 import { TOPUP_DOWN_SQL, TOPUP_UP_SQL } from './support/wallet-migration-sql';
+import { CORRECTION_DOWN_SQL, CORRECTION_UP_SQL } from './support/correction-migration-sql';
 import { WITHDRAWAL_DOWN_SQL, WITHDRAWAL_UP_SQL } from './support/withdrawal-migration-sql';
 
 describe('M04-B1 - topup sources, bank registry and ledger source (schema, invariants, races, down latch)', () => {
@@ -424,6 +425,7 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
       await client.query('BEGIN');
       const before = await snapshot(client);
       await client.query(BUSINESS_DOWN_SQL);
+      await client.query(CORRECTION_DOWN_SQL);
       await client.query(WITHDRAWAL_DOWN_SQL);
       await client.query(TOPUP_DOWN_SQL);
       const gone = await client.query(`SELECT 1 FROM information_schema.tables WHERE table_schema = 'app' AND table_name IN ('system_owned_bank_accounts', 'wallet_topup_requests', 'wallet_bank_transactions', 'wallet_topups')`);
@@ -432,6 +434,7 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
       expect(await snapshot(client)).toEqual(before);
       await client.query(TOPUP_UP_SQL);
       await client.query(WITHDRAWAL_UP_SQL);
+      await client.query(CORRECTION_UP_SQL);
       await client.query(BUSINESS_UP_SQL);
       expect(await snapshot(client)).toEqual(before);
     } finally {
@@ -482,6 +485,7 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         await reader.query('SELECT count(*) FROM app.wallet_topups');
         await migrator.query('BEGIN');
         await migrator.query(BUSINESS_DOWN_SQL);
+        await migrator.query(CORRECTION_DOWN_SQL);
         await migrator.query(WITHDRAWAL_DOWN_SQL);
         const migrating = migrator.query(TOPUP_DOWN_SQL).then(() => undefined, (error: unknown) => error);
         await eventually(async () => (await waiting()) >= 1, 'the down migration blocked behind the open reader');

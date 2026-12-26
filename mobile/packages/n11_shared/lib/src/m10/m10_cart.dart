@@ -34,6 +34,7 @@ class CartController extends ChangeNotifier {
   bool get availabilityStale => _availabilityStale;
   bool _reading = false;
   int _mutationEpoch = 0;
+  int _replacedEpoch = 0;
   int _generation = 0;
   int get generation => _generation;
   Future<void>? _inFlight;
@@ -213,6 +214,7 @@ class CartController extends ChangeNotifier {
 
   void adopt(CartView? view) {
     _mutationEpoch++;
+    _replacedEpoch++;
     _apply(view);
     _loaded = true;
     _dirty = false;
@@ -222,6 +224,7 @@ class CartController extends ChangeNotifier {
 
   void sent() {
     _mutationEpoch++;
+    _replacedEpoch++;
     _apply(null);
     _dirty = false;
     _notify();
@@ -267,6 +270,7 @@ class CartController extends ChangeNotifier {
       while (_dirty && !_disposed) {
         _dirty = false;
         final int epoch = _mutationEpoch;
+        final int replaced = _replacedEpoch;
         final String? shop = _shopId;
         try {
           if (_lines.isEmpty || shop == null) {
@@ -294,6 +298,7 @@ class CartController extends ChangeNotifier {
               shown = unread;
             }
           }
+          if (_disposed || replaced != _replacedEpoch) continue;
           _failure = shown;
           _availabilityStale = true;
           freshness.failed();

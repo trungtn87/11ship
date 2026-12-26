@@ -54,7 +54,7 @@ export interface OrderView {
   readonly recipient: { readonly name: string; readonly phone: string; readonly address_text: string };
   readonly note: string | null;
   readonly items: readonly OrderItem[];
-  readonly money: { readonly items_total_vnd: number; readonly fee: { readonly payer: string; readonly fee_vnd: number | null; readonly status: string }; readonly expected_total_vnd?: number | null };
+  readonly money: { readonly items_total_vnd: number; readonly paid_vnd?: number; readonly fee: { readonly payer: string; readonly fee_vnd: number | null; readonly status: string }; readonly expected_total_vnd?: number | null };
   readonly can: { readonly cancel: boolean };
   readonly delivery: { readonly delivery_id?: string; readonly version?: number; readonly fee_decision?: { readonly offered_vnd: number | null; readonly current_vnd: number | null; readonly can_decline: boolean; readonly expires_at: string } | null } | null;
   readonly created_at: string;
@@ -176,7 +176,11 @@ export async function placeOrder(send: Sender, token: string, draft: Draft, prev
       snapshot: preview.fee.snapshot,
     },
   };
-  return dataOf(await send({ method: 'POST', path: '/v1/customers/me/orders', bearer: token, idempotencyKey: clientRef, body: JSON.stringify(body) }), [200, 201]) as unknown as OrderView;
+  const data = dataOf(await send({ method: 'POST', path: '/v1/customers/me/orders', bearer: token, idempotencyKey: clientRef, body: JSON.stringify(body) }), [200, 201]);
+  if (typeof data.order_id !== 'string' || data.order_id.trim() === '') {
+    throw new OrderError('invalid', 'PLACE_RESPONSE_INVALID');
+  }
+  return data as unknown as OrderView;
 }
 
 export async function listOrders(send: Sender, token: string, scope: 'processing' | 'history'): Promise<readonly OrderSummary[]> {

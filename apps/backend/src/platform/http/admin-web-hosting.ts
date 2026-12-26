@@ -34,6 +34,13 @@ const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 
 const SPA_ROUTES: readonly RegExp[] = Object.freeze([
   /^\/activate$/,
+  /^\/reset$/,
+  /^\/accounts\/(?:users|administrators|access)$/,
+  new RegExp(`^/accounts/users/${UUID}$`),
+  /^\/system\/(?:settings|settings\/order-timeouts|audit|backups|config|monitoring\/errors|parameters\/otp|parameters\/wallet-fees)$/,
+  /^\/operations\/(?:reviews|complaints)$/,
+  /^\/finance\/(?:shop-bank-accounts|shop-withdrawals)$/,
+  new RegExp(`^/finance/shop-withdrawals/${UUID}$`),
   /^\/(?:reports|overview)$/,
   /^\/operations\/(?:orders|deliveries|notifications|compliance)$/,
   /^\/catalog\/(?:categories|moderation)$/,

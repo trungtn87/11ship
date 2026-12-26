@@ -74,24 +74,24 @@ export class VerificationRepository {
     return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : undefined;
   }
 
-  async countPhoneChallenges(context: TransactionContext, phoneNormalized: string, windowSeconds: number): Promise<number> {
+  async countPhoneChallenges(context: TransactionContext, phoneNormalized: string, windowSeconds: number, purposes: readonly string[] = OTP_QUOTA_PURPOSES): Promise<number> {
     const result = await context.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM app.phone_verifications
         WHERE phone_normalized = $1 AND purpose = ANY($3::text[])
           AND created_at > clock_timestamp() - make_interval(secs => $2::double precision)`,
-      [phoneNormalized, windowSeconds, [...OTP_QUOTA_PURPOSES]],
+      [phoneNormalized, windowSeconds, [...purposes]],
     );
     return toSafeInteger(result.rows[0]?.n ?? '0');
   }
 
-  async phoneRetryAfter(context: TransactionContext, phoneNormalized: string, windowSeconds: number, count: number, limit: number): Promise<number> {
+  async phoneRetryAfter(context: TransactionContext, phoneNormalized: string, windowSeconds: number, count: number, limit: number, purposes: readonly string[] = OTP_QUOTA_PURPOSES): Promise<number> {
     const result = await context.query<{ seconds: string | null }>(
       `SELECT ceil(extract(epoch FROM (created_at + make_interval(secs => $2::double precision) - clock_timestamp())))::text AS seconds
          FROM app.phone_verifications
         WHERE phone_normalized = $1 AND purpose = ANY($3::text[])
           AND created_at > clock_timestamp() - make_interval(secs => $2::double precision)
         ORDER BY created_at ASC OFFSET $4::int LIMIT 1`,
-      [phoneNormalized, windowSeconds, [...OTP_QUOTA_PURPOSES], Math.max(0, count - limit)],
+      [phoneNormalized, windowSeconds, [...purposes], Math.max(0, count - limit)],
     );
     const seconds = Number(result.rows[0]?.seconds ?? '1');
     return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : 1;

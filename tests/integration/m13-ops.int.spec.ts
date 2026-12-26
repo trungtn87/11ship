@@ -717,6 +717,26 @@ describe('M13 — operations, alerts and updates', () => {
       expect(capped.dropped).toBe(20);
     });
 
+    it('the hourly cap follows server time, so back-dated entries with a full context cannot get around it', async () => {
+      const u = randomUUID();
+      const fat = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, 'v']));
+      const old = (n: number, tag: string) => Array.from({ length: n }, (_, i) => ({ ...entry({ code: `${tag}${i}`, at: Date.now() - 6 * 86_400_000 - i }), context: fat }));
+      for (let batch = 0; batch < 6; batch += 1) {
+        expect(((await ingest.clientLogs(principal(u), old(50, `A${batch}X`))) as Json).accepted).toBe(50);
+      }
+      const again = (await ingest.clientLogs(principal(u), old(10, 'B'))) as Json;
+      expect(again.accepted).toBe(0);
+      expect(again.dropped).toBe(10);
+    });
+
+    it('two requests of one account at the same moment cannot together pass the hourly cap', async () => {
+      const u = randomUUID();
+      const batch = (tag: string, n: number) => Array.from({ length: n }, (_, i) => entry({ code: `${tag}${i}`, at: Date.now() - 2000 - i }));
+      for (let b = 0; b < 5; b += 1) await ingest.clientLogs(principal(u), batch(`P${b}X`, 50));
+      const results = (await Promise.all([ingest.clientLogs(principal(u), batch('C1X', 50)), ingest.clientLogs(principal(u), batch('C2X', 50))])) as Json[];
+      expect(results.reduce((sum, r) => sum + (r.accepted as number), 0)).toBe(50);
+    });
+
     it('enough errors from several accounts of one version open ONE incident; M14 and push kinds go to their own sources; app-off is not evidence', async () => {
       for (let i = 0; i < 5; i += 1) await ingest.clientLogs(principal(randomUUID()), [entry({ code: `CR${i}` })]);
       await collector.collectOnce();

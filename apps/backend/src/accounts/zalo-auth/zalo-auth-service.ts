@@ -22,6 +22,7 @@ import { ZaloIdentityRepository } from './zalo-identity-repository';
 import { ZALO_IDENTITY_PORT, ZaloIdentityPort } from './zalo-identity-port';
 
 export const ZALO_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const ZALO_MAX_ACTIVE_SESSIONS = 5;
 export const ZALO_LOGIN_AUDIT_ACTION = 'zalo.auth.login.v1';
 const DEFAULT_FULL_NAME = 'Khách Zalo';
 
@@ -60,17 +61,19 @@ export class ZaloAuthService {
     if (idKey === undefined) {
       throw new AppError('ZALO_ORDERING_DISABLED');
     }
-    const identity = await this.port.resolve({ accessToken: input.accessToken, phoneToken: input.phoneToken });
-    const digest = idKey.hmacSha256Hex(JSON.stringify(['11ship.zalo-id.v1', identity.zaloId]));
+    await this.loginLimiter.reserveZaloLogin(clientIp);
+    const zaloId = await this.port.resolveId({ accessToken: input.accessToken });
+    const digest = idKey.hmacSha256Hex(JSON.stringify(['11ship.zalo-id.v1', zaloId]));
 
     const known = await this.transactions.withTransaction((context) => this.identities.findUserId(context, digest));
     if (known !== undefined) {
       return this.#finish(requestId, input, digest, { kind: 'known', userId: known });
     }
-    const byPhone = await this.transactions.withTransaction((context) => this.users.findByPhone(context, 'APP_USER', identity.phoneNormalized));
+    const phoneNormalized = await this.port.resolvePhone({ accessToken: input.accessToken, phoneToken: input.phoneToken });
+    const byPhone = await this.transactions.withTransaction((context) => this.users.findByPhone(context, 'APP_USER', phoneNormalized));
     if (byPhone === undefined) {
       await this.loginLimiter.reserveRegistration(clientIp);
-      return this.#finish(requestId, input, digest, { kind: 'new', phoneNormalized: identity.phoneNormalized });
+      return this.#finish(requestId, input, digest, { kind: 'new', phoneNormalized });
     }
     if (input.linkPassword === undefined) {
       throw new AppError('ZALO_LINK_PASSWORD_REQUIRED');
@@ -147,7 +150,8 @@ export class ZaloAuthService {
         account = 'LINKED';
       } else {
         userId = plan.userId;
-        if ((await this.users.lockById(context, userId)) === undefined) {
+        const locked = await this.users.lockById(context, userId);
+        if (locked === undefined || !isClientLoginOrigin(locked.accountOrigin) || !this.originPolicy.allows(locked)) {
           throw new AppError('INVALID_CREDENTIALS');
         }
       }
@@ -164,6 +168,7 @@ export class ZaloAuthService {
         throw new AppError('ZALO_LINK_CONFLICT');
       }
       await this.identities.revokeDeviceSessions(context, userId, input.deviceId);
+      await this.identities.revokeOldestBeyond(context, userId, ZALO_MAX_ACTIVE_SESSIONS - 1);
       const session = await this.sessions.create(context, {
         userId,
         device: { deviceId: input.deviceId, platform: 'ZALO', app: 'FOOD' },

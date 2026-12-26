@@ -10,7 +10,7 @@ import { parseCommissionBody, parseLedgerQuery, parseWalletListQuery } from './a
 import { AdminShopWithdrawalService } from './admin-shop-withdrawal-service';
 import { parseShopBankRejectBody, parseShopBankVerifyBody } from './admin-shop-bank-validation';
 import { AdminWithdrawalService } from './admin-withdrawal-service';
-import { parseAdminWithdrawalListQuery, parseMarkPaidBody, parseReconcileBody, parseReportBody, parseVersionBody } from './admin-withdrawal-validation';
+import { parseAdminWithdrawalListQuery, parseCorrectionBody, parseMarkPaidBody, parseReconcileBody, parseReportBody, parseVersionBody } from './admin-withdrawal-validation';
 
 @Controller('admin/finance')
 export class AdminFinanceController {
@@ -135,6 +135,15 @@ export class AdminFinanceController {
     return { data: outcome.payload };
   }
 
+  @Post('withdrawals/:withdrawal_id/correct-evidence')
+  @HttpCode(200)
+  async correct(@Param('withdrawal_id') id: string, @Body() body: unknown, @Req() req: AdminRequest, @Res({ passthrough: true }) res: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
+    const token = await this.#transport.write(req);
+    const outcome = await this.withdrawals.correctEvidence(token, csrf, parseFinanceId(id), parseCorrectionBody(body), key, { requestId: req.requestId ?? randomUUID() });
+    res.status(outcome.status);
+    return { data: outcome.payload };
+  }
+
   @Post('withdrawals/:withdrawal_id/reconcile')
   @HttpCode(200)
   async reconcile(@Param('withdrawal_id') id: string, @Body() body: unknown, @Req() req: AdminRequest, @Res({ passthrough: true }) res: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
@@ -181,6 +190,15 @@ export class AdminFinanceController {
   async shopReport(@Param('withdrawal_id') id: string, @Body() body: unknown, @Req() req: AdminRequest, @Res({ passthrough: true }) res: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
     const token = await this.#transport.write(req);
     const outcome = await this.shopWithdrawals.reportReconciliation(token, csrf, parseFinanceId(id), parseReportBody(body), key, { requestId: req.requestId ?? randomUUID() });
+    res.status(outcome.status);
+    return { data: outcome.payload };
+  }
+
+  @Post('shop-withdrawals/:withdrawal_id/correct-evidence')
+  @HttpCode(200)
+  async shopCorrect(@Param('withdrawal_id') id: string, @Body() body: unknown, @Req() req: AdminRequest, @Res({ passthrough: true }) res: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
+    const token = await this.#transport.write(req);
+    const outcome = await this.shopWithdrawals.correctEvidence(token, csrf, parseFinanceId(id), parseCorrectionBody(body), key, { requestId: req.requestId ?? randomUUID() });
     res.status(outcome.status);
     return { data: outcome.payload };
   }

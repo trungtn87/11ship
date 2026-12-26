@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food/food_tabs.dart';
@@ -24,6 +26,18 @@ Future<(FakeApiTransport, SessionController)> _signIn(WidgetTester tester, {requ
   });
   addTearDown(session.dispose);
   return (api, session);
+}
+
+class _SlowSave extends SampleCustomerOrders {
+  _SlowSave(super.store);
+
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<CartView?> saveCart({required String shopId, required List<DraftLine> lines, String? note}) async {
+    await gate.future;
+    return null;
+  }
 }
 
 OrderRuntime _sampleRuntime(SampleOrderStore store) => OrderRuntime(
@@ -86,6 +100,32 @@ void main() {
     expect(find.text(kOwnShopText), findsOneWidget);
     expect(find.byKey(const Key('sheet-add')), findsNothing);
     expect(runtime.cart.isEmpty, isTrue);
+  });
+
+  testWidgets('a second tap on Thêm vào giỏ while the first is still saving adds once and closes the sheet once', (WidgetTester tester) async {
+    final _SlowSave source = _SlowSave(SampleOrderStore());
+    final CartController cart = CartController(source: source);
+    addTearDown(cart.dispose);
+    await _pumpBody(
+      tester,
+      Builder(
+        builder: (BuildContext context) => TextButton(
+          onPressed: () => showDishSheet(context, cart: cart, shopId: otherShop, shopName: 'Quán khác', itemId: 'i1', name: 'Cơm', priceVnd: 30000),
+          child: const Text('mở món'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('mở món'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sheet-add')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('sheet-add')), warnIfMissed: false);
+    await tester.pump();
+    source.gate.complete();
+    await tester.pumpAndSettle();
+    expect(cart.count, 1);
+    expect(find.byKey(const Key('sheet-add')), findsNothing);
+    expect(find.text('mở món'), findsOneWidget, reason: 'only the sheet was closed, not the page under it');
   });
 
   testWidgets('another shop works as usual for the same owner', (WidgetTester tester) async {

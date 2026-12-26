@@ -88,7 +88,7 @@ export class ShippingFeePolicyController {
     if (!isJsonContentType(request.headers['content-type'])) {
       throw new BadRequestException();
     }
-    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
+    await this.limiter.reserveWriteRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
     return readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
   }
 }
@@ -129,7 +129,7 @@ export class ShippingEligibilityPolicyController {
     if (!isJsonContentType(request.headers['content-type'])) {
       throw new BadRequestException();
     }
-    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
+    await this.limiter.reserveWriteRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
     const input = parseSaveEligibilityBody(body);
     const outcome = await this.policy.update(readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE), csrf, input, key, { requestId: request.requestId ?? randomUUID() });
     response.status(outcome.status);
@@ -173,7 +173,7 @@ export class OrderParametersController {
     if (!isJsonContentType(request.headers['content-type'])) {
       throw new BadRequestException();
     }
-    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
+    await this.limiter.reserveWriteRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
     const input = parseOrderParametersBody(body);
     const outcome = await this.parameters.update(readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE), csrf, input, key, { requestId: request.requestId ?? randomUUID() });
     response.status(outcome.status);

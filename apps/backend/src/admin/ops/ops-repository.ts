@@ -78,6 +78,7 @@ export interface EventInput {
   readonly actorUserId?: string | null;
   readonly detail?: unknown;
   readonly occurredAtMs?: number;
+  readonly receivedMs?: number;
 }
 
 export interface EventRow {
@@ -410,7 +411,7 @@ export class OpsRepository {
   async insertEvent(context: TransactionContext, e: EventInput, eventId: string): Promise<void> {
     await context.query(
       `INSERT INTO app.ops_events (event_id, occurred_at, category, level, source, environment, app_version, code, kind, message, request_ref, delivery_code, transaction_ref, user_id, incident_id, actor_user_id, detail)
-       VALUES ($1::uuid, COALESCE(CASE WHEN $2::bigint IS NULL THEN NULL ELSE ${fromMs('$2')} END, ${CLOCK}), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid, $15::uuid, $16::uuid, $17::jsonb)`,
+       VALUES ($1::uuid, COALESCE(CASE WHEN $2::bigint IS NULL THEN NULL ELSE ${fromMs('$2')} END, ${CLOCK}), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid, $15::uuid, $16::uuid, $17::jsonb || CASE WHEN $18::bigint IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('received_ms', $18::bigint) END)`,
       [
         eventId,
         e.occurredAtMs ?? null,
@@ -429,8 +430,13 @@ export class OpsRepository {
         e.incidentId ?? null,
         e.actorUserId ?? null,
         jsonOf(redactDetail(e.detail)),
+        e.receivedMs ?? null,
       ],
     );
+  }
+
+  async lockUserLogs(context: TransactionContext, userId: string): Promise<void> {
+    await context.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 13))', [`ops-client-logs:${userId}`]);
   }
 
   async clientEntryKnown(context: TransactionContext, userId: string, ref: string): Promise<boolean> {
@@ -439,7 +445,7 @@ export class OpsRepository {
   }
 
   async recentEventsOfUser(context: TransactionContext, userId: string, sinceMs: number): Promise<number> {
-    const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.ops_events WHERE user_id = $1::uuid AND category = 'TECHNICAL' AND occurred_at >= ${fromMs('$2')}`, [userId, sinceMs]);
+    const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.ops_events WHERE user_id = $1::uuid AND category = 'TECHNICAL' AND COALESCE(CASE WHEN (detail->>'received_ms') ~ '^[0-9]{1,15}$' THEN (detail->>'received_ms')::bigint END, floor(extract(epoch FROM occurred_at) * 1000)::bigint) >= $2::bigint`, [userId, sinceMs]);
     return num(result.rows[0]?.n ?? '0');
   }
 

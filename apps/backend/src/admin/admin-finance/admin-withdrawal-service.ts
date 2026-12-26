@@ -30,14 +30,15 @@ import { WithdrawalEventKind, WithdrawalRepository, WithdrawalRow } from '../../
 import { encodeCursor } from '../../finance/wallet-topup/topup-request-validation';
 import { safeJsonNumber } from '../../finance/driver-wallet/driver-wallet-validation';
 import { requestCodeOf } from '../../finance/driver-wallet/driver-withdrawal-service';
-import { AdminWithdrawalListQuery, MarkPaidBody, OutgoingEvidence, ReconcileBody, ReportBody, VersionBody } from './admin-withdrawal-validation';
+import { AdminWithdrawalListQuery, CorrectionBody, MarkPaidBody, OutgoingEvidence, ReconcileBody, ReportBody, VersionBody } from './admin-withdrawal-validation';
 
-type Command = 'start' | 'paid' | 'report' | 'reconcile';
+type Command = 'start' | 'paid' | 'report' | 'reconcile' | 'correct';
 const OPERATION: Readonly<Record<Command, string>> = {
   start: 'admin.wallet_withdrawal.start_processing.v1',
   paid: 'admin.wallet_withdrawal.mark_paid.v1',
   report: 'admin.wallet_withdrawal.report_reconciliation.v1',
   reconcile: 'admin.wallet_withdrawal.reconcile.v1',
+  correct: 'admin.wallet_withdrawal.correct_evidence.v1',
 };
 const RESOURCE = 'wallet_withdrawal';
 const EVENT_CHANGED = 'wallet.withdrawal.changed.v1';
@@ -227,6 +228,62 @@ export class AdminWithdrawalService {
       await this.money.capture(ctx.context, ctx.current);
       const after = await this.withdrawals.markPaid(ctx.context, ctx.current.withdrawalId, 'RECONCILIATION', body.expectedVersion, ctx.locked.known.userId, recordId, paidAtIso);
       return { after: this.#changed(after), event: { kind: 'RECONCILED_PAID', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'CONFIRMED_PAID', amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
+    });
+  }
+
+  correctEvidence(sessionToken: string | undefined, csrf: unknown, withdrawalId: string, body: CorrectionBody, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
+    const logical = {
+      withdrawal_id: withdrawalId,
+      expected_version: body.expectedVersion,
+      mode: body.mode,
+      reason_code: body.reasonCode,
+      evidence: body.evidence === undefined ? null : evidenceJson(body.evidence),
+    };
+    return this.#command('correct', sessionToken, csrf, withdrawalId, logical, key, meta, [FINANCE_PERMISSION_WITHDRAWAL_RECONCILE], async (ctx): Promise<Applied> => {
+      const voidedRecordId = ctx.current.bankRecordId;
+      if (ctx.current.state !== 'RECONCILIATION' || voidedRecordId === null) {
+        throw new AppError('WITHDRAWAL_STATE_CONFLICT');
+      }
+      this.#expectVersion(ctx.current, body.expectedVersion);
+      if (body.mode === 'REPLACE_EVIDENCE') {
+        if (body.evidence === undefined) {
+          throw new AppError('ADMIN_INPUT_INVALID');
+        }
+        this.#assertNotFuture(body.evidence, ctx.nowMs);
+        if (BigInt(body.evidence.actualAmountVnd) !== ctx.current.amountVnd) {
+          throw new AppError('WITHDRAWAL_EVIDENCE_MISMATCH');
+        }
+      }
+      const detached = this.#changed(
+        await this.withdrawals.voidEvidence(ctx.context, {
+          voidId: randomUUID(),
+          withdrawalId: ctx.current.withdrawalId,
+          bankRecordId: voidedRecordId,
+          reasonCode: body.reasonCode,
+          actorUserId: ctx.locked.known.userId,
+          expectedVersion: body.expectedVersion,
+        }),
+      );
+      await this.withdrawals.insertEvent(ctx.context, {
+        eventId: randomUUID(),
+        withdrawalId: detached.withdrawalId,
+        kind: 'EVIDENCE_VOIDED',
+        fromState: 'RECONCILIATION',
+        toState: 'RECONCILIATION',
+        actorUserId: ctx.locked.known.userId,
+        reasonCode: body.reasonCode,
+        version: detached.version,
+      });
+      if (body.mode === 'MONEY_RETURNED') {
+        await this.money.release(ctx.context, ctx.current);
+        const after = await this.withdrawals.resolveNotSent(ctx.context, detached.withdrawalId, detached.version, ctx.locked.known.userId);
+        return { after: this.#changed(after), event: { kind: 'RECONCILED_NOT_SENT', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { mode: body.mode, voided_record_id: voidedRecordId, amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
+      }
+      const evidence = body.evidence as OutgoingEvidence;
+      const recordId = await this.#recordOutgoing(ctx.context, detached, evidence);
+      await this.money.capture(ctx.context, ctx.current);
+      const after = await this.withdrawals.markPaid(ctx.context, detached.withdrawalId, 'RECONCILIATION', detached.version, ctx.locked.known.userId, recordId, evidence.paidAtIso);
+      return { after: this.#changed(after), event: { kind: 'RECONCILED_PAID', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { mode: body.mode, voided_record_id: voidedRecordId, amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
     });
   }
 

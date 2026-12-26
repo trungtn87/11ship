@@ -116,6 +116,13 @@ describe('tracking page renders at /t/ and /track/ for both token lengths', () =
     expect(html).not.toContain('#0284c7');
   });
 
+  it('lets map tiles see the origin only, never the token path', async () => {
+    const headers: Record<string, string> = {};
+    const html = await controllerReturning(ACTIVE).renderHtml(SHORT_TOKEN, req, { setHeader: (name: string, value: string) => void (headers[name] = value) } as never);
+    expect(headers['Referrer-Policy']).toBe('strict-origin');
+    expect(html).toContain('<meta name="referrer" content="strict-origin">');
+  });
+
   it('the poll URL inside the page stays on the existing /v1 API', async () => {
     const html = await controllerReturning(ACTIVE).renderHtml(SHORT_TOKEN, req, res);
     expect(html).toContain("'/v1/public/tracking/' + encodeURIComponent(token)");

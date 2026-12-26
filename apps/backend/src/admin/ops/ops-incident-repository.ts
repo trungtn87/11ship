@@ -340,6 +340,11 @@ export class OpsIncidentRepository {
     return result.rows[0] === undefined ? undefined : incidentOf(result.rows[0]);
   }
 
+  async listLiveGatewayChecks(context: TransactionContext): Promise<IncidentRow[]> {
+    const result = await context.query<IncidentDbRow>(`SELECT ${COLUMNS} FROM app.ops_incidents WHERE status <> 'CLOSED' AND check_key LIKE 'gateway.%' ORDER BY first_seen_at FOR UPDATE`);
+    return result.rows.map(incidentOf);
+  }
+
   async listLive(context: TransactionContext, lock = false): Promise<IncidentRow[]> {
     const result = await context.query<IncidentDbRow>(`SELECT ${COLUMNS} FROM app.ops_incidents WHERE status <> 'CLOSED' ORDER BY first_seen_at LIMIT 500${lock ? ' FOR UPDATE' : ''}`);
     return result.rows.map(incidentOf);
