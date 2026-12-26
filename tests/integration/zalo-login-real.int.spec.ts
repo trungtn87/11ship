@@ -30,6 +30,7 @@ describe('Zalo Mini App login through the real adapter against a fake Zalo serve
         idCalls += 1;
         if (token.startsWith('bad-')) return send(200, JSON.stringify({ error: -124, message: 'invalid' }));
         if (token.startsWith('down-')) return send(500, '{}');
+        if (token.startsWith('denied-')) return send(401, JSON.stringify({ error: -124, message: 'invalid' }));
         if (token.startsWith('junk-')) return send(200, '{"id":');
         return send(200, JSON.stringify({ id: token.replace(/^id-/, ''), error: 0, message: 'Success' }));
       }
@@ -40,7 +41,7 @@ describe('Zalo Mini App login through the real adapter against a fake Zalo serve
       usedCodes.add(code);
       if (code === 'phone-empty') return send(200, JSON.stringify({ data: { number: '' }, error: 0 }));
       if (code === 'phone-foreign') return send(200, JSON.stringify({ data: { number: '14155550123' }, error: 0 }));
-      const local = code.replace(/^phone-/, '');
+      const local = code.replace(/^phone-/, '').split('-')[0] as string;
       return send(200, JSON.stringify({ data: { number: `84${local.slice(1)}` }, error: 0, message: 'Success' }));
     });
     await new Promise<void>((resolve) => graph.listen(0, '127.0.0.1', resolve));
@@ -144,6 +145,7 @@ describe('Zalo Mini App login through the real adapter against a fake Zalo serve
 
   it.each([
     ['a rejected access token', 'bad-1', 401, 'ZALO_TOKEN_INVALID'],
+    ['a 401 carrying a Zalo error code on the id call', 'denied-1', 401, 'ZALO_TOKEN_INVALID'],
     ['Zalo answering 500 to the id call', 'down-1', 503, 'ZALO_UNAVAILABLE'],
     ['Zalo answering broken JSON to the id call', 'junk-1', 503, 'ZALO_UNAVAILABLE'],
   ])('%s makes no account and no session', async (_name, token, status, code) => {
@@ -168,8 +170,8 @@ describe('Zalo Mini App login through the real adapter against a fake Zalo serve
     const phone = randomPhone();
     const id = uid();
     const results = await Promise.all([
-      login(`id-${id}`, `phone-${phone.local}`, phone),
-      login(`id-${id}`, `phone-${phone.local}`, phone),
+      login(`id-${id}`, `phone-${phone.local}-first`, phone),
+      login(`id-${id}`, `phone-${phone.local}-second`, phone),
     ]);
     expect(results.some((response) => response.status === 200)).toBe(true);
     for (const response of results) {
@@ -198,6 +200,25 @@ describe('Zalo Mini App login through the real adapter against a fake Zalo serve
     expect(newest.status).toBe(200);
     const oldest = await app.call('GET', '/zalo/session/me', { bearer: tokens[0] as string });
     expect(oldest.status).toBe(401);
+  });
+
+  it('keeps the session cap when two logins from new devices race on an account that is already full', async () => {
+    const phone = randomPhone();
+    const id = uid();
+    expect((await login(`id-${id}`, `phone-${phone.local}`, phone, {}, 'zalo-device-race-0')).status).toBe(200);
+    for (let i = 1; i < ZALO_MAX_ACTIVE_SESSIONS; i += 1) {
+      expect((await login(`id-${id}`, 'phone-spent', phone, {}, `zalo-device-race-${i}`)).status).toBe(200);
+    }
+    const results = await Promise.all([
+      login(`id-${id}`, 'phone-spent', phone, {}, 'zalo-device-race-a'),
+      login(`id-${id}`, 'phone-spent', phone, {}, 'zalo-device-race-b'),
+    ]);
+    expect(results.map((response) => response.status)).toEqual([200, 200]);
+    const live = await app.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.sessions s JOIN app.users u USING (user_id) WHERE u.phone_normalized = $1 AND s.auth_method = 'ZALO_MINIAPP' AND s.revoked_at IS NULL`,
+      [phone.normalized],
+    );
+    expect(live.rows[0]?.n).toBe(ZALO_MAX_ACTIVE_SESSIONS);
   });
 
   it('limits logins per IP before Zalo is asked, so a flood does not reach Zalo', async () => {

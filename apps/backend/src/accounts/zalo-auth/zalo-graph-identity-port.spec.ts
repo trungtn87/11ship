@@ -92,6 +92,10 @@ describe('ZaloGraphIdentityPort', () => {
     ['a 502', 'bad gateway', 502],
     ['a 429', '{}', 429],
     ['a 404', '{}', 404],
+    ['a 421', JSON.stringify({ error: -124 }), 421],
+    ['a 401 with text', 'denied', 401],
+    ['a 401 with a non-numeric error', JSON.stringify({ error: 'x' }), 401],
+    ['a 401 with a zero error', JSON.stringify({ error: 0 }), 401],
     ['broken JSON', '{"id":', 200],
     ['a JSON array', '[]', 200],
     ['plain text', 'ok', 200],
@@ -103,6 +107,27 @@ describe('ZaloGraphIdentityPort', () => {
     seen = [];
     await expect(port().resolvePhone({ accessToken: 'tok', phoneToken: 'ph' })).rejects.toMatchObject({ code: 'ZALO_UNAVAILABLE' });
     expect(seen).toHaveLength(1);
+  });
+
+  it('refuses the access token on a 401 carrying a Zalo error code, once', async () => {
+    reply(JSON.stringify({ error: -124, message: 'Access token is invalid' }), 401);
+    await expect(port().resolveId({ accessToken: 'tok' })).rejects.toMatchObject({ code: 'ZALO_TOKEN_INVALID' });
+    expect(seen).toHaveLength(1);
+    seen = [];
+    await expect(port().resolvePhone({ accessToken: 'tok', phoneToken: 'ph' })).rejects.toMatchObject({ code: 'ZALO_TOKEN_INVALID' });
+    expect(seen).toHaveLength(1);
+  });
+
+  it('sends the one-time phone token exactly once even when the answer is a 421', async () => {
+    reply('{}', 421);
+    await expect(port().resolvePhone({ accessToken: 'tok', phoneToken: 'ph' })).rejects.toMatchObject({ code: 'ZALO_UNAVAILABLE' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(seen).toHaveLength(1);
+  });
+
+  it('does not expose the app secret when the adapter is serialized', () => {
+    expect(JSON.stringify(port())).not.toContain('app-secret');
+    expect(Object.values(port() as unknown as Record<string, unknown>)).not.toContain('app-secret');
   });
 
   it('gives up on a slow answer after the timeout', async () => {
