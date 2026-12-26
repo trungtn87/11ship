@@ -248,6 +248,10 @@
     "1801180800000_withdrawal-evidence-correction": {
       "sha256": "95d2b49cfa6222ec7be754294bdd92a14f5a9a478497e9cb2457d90ff4199db0",
       "review": "2026-12-26, correction of outgoing evidence filed in reconciliation (database and money area, pending Codex review). Up adds attempt_no to app.wallet_bank_transactions and app.shop_wallet_withdrawal_payouts (default 1, so every existing row is attempt 1) and replaces their per-withdrawal unique constraint with (withdrawal_id, attempt_no); creates the append-only tables app.wallet_withdrawal_evidence_voids and app.shop_wallet_withdrawal_payout_voids; replaces the guard, gate and assert functions of Shipper and shop withdrawals so that a voided record can be detached and never counts as live; adds the EVIDENCE_VOIDED event kind. No existing row changes and nothing is deleted: a voided record stays in its registry and keeps its bank transaction id occupied. The previous backend keeps working after Up because it never voids. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the two new grants. Down is refused (WITHDRAWAL_CORRECTION_DOWN_REFUSED) while any void row or EVIDENCE_VOIDED event exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801267200000_shop-bank-rejection-marks": {
+      "sha256": "05bf8f2c952676944f73160f97d89786d43a5cf8b9e8b1bda8d1f9e296959dd3",
+      "review": "2026-12-26, remembers which bank accounts of a shop an Administrator rejected (database area: one new append-only table keyed by shop, bank and account number, one INSERT-only backfill from the rejected rows of app.shop_bank_accounts, no existing table, column or row changes). The previous backend keeps working after Up because it never reads or writes the table. Apply the schema before starting the new backend, then run 02-runtime-grants.sql for the new grant. Down drops the table, so a rejected account that is saved again could be approved by the holder-name rule. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
