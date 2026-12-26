@@ -41,7 +41,7 @@ describe('M04-A1 wallet core boundary', () => {
       'UPDATE app.wallet_topup_requests',
       'UPDATE app.wallet_topup_requests',
       'UPDATE app.wallet_topup_requests',
-      ...Array<string>(6).fill('UPDATE app.wallet_withdrawals'),
+      ...Array<string>(7).fill('UPDATE app.wallet_withdrawals'),
     ]);
     for (const file of walletFiles().filter((name) => name !== 'finance/wallet/topup-settlement-repository.ts' && name !== 'finance/wallet/commission-hold-service.ts' && name !== 'finance/wallet/wallet-adjustment-repository.ts' && name !== 'finance/wallet/withdrawal-money-service.ts')) {
       expect(codeOf(file)).not.toMatch(/UPDATE\s+app\.(driver_wallets|wallet_holds)|INSERT\s+INTO\s+app\.(wallet_ledger_entries|wallet_holds)/i);
@@ -92,6 +92,7 @@ describe('M04-A1 wallet core boundary', () => {
       'INSERT INTO app.wallet_topup_requests',
       'INSERT INTO app.wallet_topups',
       'INSERT INTO app.wallet_withdrawal_events',
+      'INSERT INTO app.wallet_withdrawal_evidence_voids',
       'INSERT INTO app.wallet_withdrawals',
     ]);
     expect(code).toContain('SELECT $1::uuid, $2, $3, $4, false, 1, clock.t, clock.t');
