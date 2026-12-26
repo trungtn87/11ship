@@ -130,6 +130,33 @@ export function parseReconcileBody(body: unknown): ReconcileBody {
   return { expectedVersion: version(parsed.expected_version), outcome: outcome as ReconcileOutcome, reasonCode: reason, evidence };
 }
 
+export const CORRECTION_MODES = ['REPLACE_EVIDENCE', 'MONEY_RETURNED'] as const;
+export type CorrectionMode = (typeof CORRECTION_MODES)[number];
+export const CORRECTION_REASON_CODES = ['WRONG_AMOUNT', 'WRONG_TRANSACTION', 'BANK_RETURNED', 'OTHER'] as const;
+
+export interface CorrectionBody {
+  readonly expectedVersion: number;
+  readonly mode: CorrectionMode;
+  readonly reasonCode: string;
+  readonly evidence: OutgoingEvidence | undefined;
+}
+export function parseCorrectionBody(body: unknown): CorrectionBody {
+  const parsed = objectOf(body, ['expected_version', 'mode', 'reason_code'], ['evidence', 'bank_confirmed_returned']);
+  const mode = parsed.mode;
+  const reason = parsed.reason_code;
+  if (typeof mode !== 'string' || !(CORRECTION_MODES as readonly string[]).includes(mode) || typeof reason !== 'string' || !(CORRECTION_REASON_CODES as readonly string[]).includes(reason)) {
+    return invalid();
+  }
+  const evidence = parsed.evidence === undefined ? undefined : nestedEvidence(parsed.evidence);
+  if (mode === 'REPLACE_EVIDENCE' && (evidence === undefined || parsed.bank_confirmed_returned !== undefined)) {
+    return invalid();
+  }
+  if (mode === 'MONEY_RETURNED' && (evidence !== undefined || parsed.bank_confirmed_returned !== true)) {
+    return invalid();
+  }
+  return { expectedVersion: version(parsed.expected_version), mode: mode as CorrectionMode, reasonCode: reason, evidence };
+}
+
 export interface AdminWithdrawalListQuery {
   readonly state: WithdrawalState | undefined;
   readonly limit: number;
