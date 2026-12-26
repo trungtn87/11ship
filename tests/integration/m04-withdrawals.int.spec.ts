@@ -698,12 +698,22 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect((await start('processor', id)).status).toBe(200);
     const wrong = evidence(id, {}, 45_000);
     expect(adminData(await report('processor', id, 'AMOUNT_MISMATCH', 2, wrong))).toMatchObject({ state: 'RECONCILIATION', version: 3 });
-    const body = (over: Record<string, unknown>): Record<string, unknown> => ({ mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence: evidence(id, {}, 50_000), ...over });
+    const body = (over: Record<string, unknown>): Record<string, unknown> => ({ mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence: evidence(id, {}, 50_000), destination_checked: true, ...over });
     expect(code(await correct('processor', id, body({})))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(code(await correct('reconciler', id, body({ evidence: undefined })))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     expect(code(await correct('reconciler', id, body({ evidence: evidence(id, {}, 49_000) })))).toEqual({ status: 409, code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
     expect(code(await correct('reconciler', id, body({ evidence: evidence(id, { canonical_transaction_id: wrong.canonical_transaction_id }, 50_000) })))).toEqual({ status: 409, code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
     expect(code(await correct('reconciler', id, body({}), 2))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
+    expect(code(await correct('reconciler', id, body({ destination_checked: false })))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    const half = await client.pool.connect();
+    try {
+      await half.query('BEGIN');
+      await half.query("INSERT INTO app.wallet_withdrawal_evidence_voids (void_id, withdrawal_id, bank_record_id, reason_code, voided_by_user_id, voided_at) SELECT gen_random_uuid(), withdrawal_id, bank_record_id, 'OTHER', (SELECT user_id FROM app.users LIMIT 1), clock_timestamp() FROM app.wallet_withdrawals WHERE withdrawal_id = $1::uuid", [id]);
+      await expect(half.query('COMMIT')).rejects.toThrow(/VOID_INCOMPLETE/);
+    } finally {
+      await half.query('ROLLBACK').catch(() => undefined);
+      half.release();
+    }
     expect(await voidsOf(id)).toBe(0);
     expect(await stateOf(id)).toEqual({ state: 'RECONCILIATION', version: '3' });
     expect(await debits(s.walletId)).toBe(0);

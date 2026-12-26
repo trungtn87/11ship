@@ -141,17 +141,17 @@ export interface CorrectionBody {
   readonly evidence: OutgoingEvidence | undefined;
 }
 export function parseCorrectionBody(body: unknown): CorrectionBody {
-  const parsed = objectOf(body, ['expected_version', 'mode', 'reason_code'], ['evidence', 'bank_confirmed_returned']);
+  const parsed = objectOf(body, ['expected_version', 'mode', 'reason_code'], ['evidence', 'bank_confirmed_returned', 'destination_checked']);
   const mode = parsed.mode;
   const reason = parsed.reason_code;
   if (typeof mode !== 'string' || !(CORRECTION_MODES as readonly string[]).includes(mode) || typeof reason !== 'string' || !(CORRECTION_REASON_CODES as readonly string[]).includes(reason)) {
     return invalid();
   }
   const evidence = parsed.evidence === undefined ? undefined : nestedEvidence(parsed.evidence);
-  if (mode === 'REPLACE_EVIDENCE' && (evidence === undefined || parsed.bank_confirmed_returned !== undefined)) {
+  if (mode === 'REPLACE_EVIDENCE' && (evidence === undefined || parsed.bank_confirmed_returned !== undefined || parsed.destination_checked !== true)) {
     return invalid();
   }
-  if (mode === 'MONEY_RETURNED' && (evidence !== undefined || parsed.bank_confirmed_returned !== true)) {
+  if (mode === 'MONEY_RETURNED' && (evidence !== undefined || parsed.bank_confirmed_returned !== true || parsed.destination_checked !== undefined)) {
     return invalid();
   }
   return { expectedVersion: version(parsed.expected_version), mode: mode as CorrectionMode, reasonCode: reason, evidence };

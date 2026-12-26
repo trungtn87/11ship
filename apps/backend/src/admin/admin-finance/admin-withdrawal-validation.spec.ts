@@ -43,8 +43,10 @@ describe('withdrawal PAID needs the administrator to confirm the destination (re
 
 describe('parseCorrectionBody', () => {
   it('replacing evidence needs the new evidence and no returned flag', () => {
-    expect(parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence })).toMatchObject({ expectedVersion: 3, mode: 'REPLACE_EVIDENCE', reasonCode: 'WRONG_AMOUNT' });
-    expect(refused(() => parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT' }))).toBe(true);
+    expect(parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence, destination_checked: true })).toMatchObject({ expectedVersion: 3, mode: 'REPLACE_EVIDENCE', reasonCode: 'WRONG_AMOUNT' });
+    expect(refused(() => parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', destination_checked: true }))).toBe(true);
+    expect(refused(() => parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence }))).toBe(true);
+    expect(refused(() => parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence, destination_checked: false }))).toBe(true);
     expect(refused(() => parseCorrectionBody({ expected_version: 3, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence, bank_confirmed_returned: true }))).toBe(true);
   });
 

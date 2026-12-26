@@ -43,6 +43,18 @@ $$;
 CREATE TRIGGER wallet_withdrawal_evidence_voids_gate BEFORE INSERT ON app.wallet_withdrawal_evidence_voids
   FOR EACH ROW EXECUTE FUNCTION app.wallet_withdrawal_evidence_voids_gate();
 
+CREATE FUNCTION app.wallet_withdrawal_evidence_voids_assert() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app.wallet_withdrawals w WHERE w.withdrawal_id = NEW.withdrawal_id AND w.bank_record_id = NEW.bank_record_id) THEN
+    RAISE EXCEPTION 'WALLET_WITHDRAWAL_VOID_INCOMPLETE: a voided record must no longer be attached to its withdrawal in the same transaction' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER wallet_withdrawal_evidence_voids_assert AFTER INSERT ON app.wallet_withdrawal_evidence_voids
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.wallet_withdrawal_evidence_voids_assert();
+
 CREATE OR REPLACE FUNCTION app.wallet_withdrawals_guard() RETURNS trigger
   LANGUAGE plpgsql AS $$
 BEGIN
@@ -200,6 +212,18 @@ END;
 $$;
 CREATE TRIGGER shop_wallet_withdrawal_payout_voids_gate BEFORE INSERT ON app.shop_wallet_withdrawal_payout_voids
   FOR EACH ROW EXECUTE FUNCTION app.shop_wallet_withdrawal_payout_voids_gate();
+
+CREATE FUNCTION app.shop_wallet_withdrawal_payout_voids_assert() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app.shop_wallet_withdrawals w WHERE w.withdrawal_id = NEW.withdrawal_id AND w.bank_record_id = NEW.payout_id) THEN
+    RAISE EXCEPTION 'SHOP_WITHDRAWAL_VOID_INCOMPLETE: a voided payout must no longer be attached to its withdrawal in the same transaction' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER shop_wallet_withdrawal_payout_voids_assert AFTER INSERT ON app.shop_wallet_withdrawal_payout_voids
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.shop_wallet_withdrawal_payout_voids_assert();
 
 CREATE OR REPLACE FUNCTION app.shop_wallet_withdrawals_guard() RETURNS trigger
   LANGUAGE plpgsql AS $$
@@ -379,6 +403,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+DROP TRIGGER shop_wallet_withdrawal_payout_voids_assert ON app.shop_wallet_withdrawal_payout_voids;
+DROP FUNCTION app.shop_wallet_withdrawal_payout_voids_assert();
 DROP TRIGGER shop_wallet_withdrawal_payout_voids_gate ON app.shop_wallet_withdrawal_payout_voids;
 DROP FUNCTION app.shop_wallet_withdrawal_payout_voids_gate();
 DROP TABLE app.shop_wallet_withdrawal_payout_voids;
@@ -494,6 +520,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+DROP TRIGGER wallet_withdrawal_evidence_voids_assert ON app.wallet_withdrawal_evidence_voids;
+DROP FUNCTION app.wallet_withdrawal_evidence_voids_assert();
 DROP TRIGGER wallet_withdrawal_evidence_voids_gate ON app.wallet_withdrawal_evidence_voids;
 DROP FUNCTION app.wallet_withdrawal_evidence_voids_gate();
 DROP TABLE app.wallet_withdrawal_evidence_voids;
