@@ -81,7 +81,11 @@ class M07Fetcher<T> extends ChangeNotifier {
   M07Fetcher(this._load, {Duration? refreshEvery}) {
     unawaited(reload());
     if (refreshEvery != null) {
-      _timer = Timer.periodic(refreshEvery, (Timer _) => unawaited(reload(quiet: true)));
+      _timer = Timer.periodic(refreshEvery, (Timer _) {
+        if (!_inFlight) {
+          unawaited(reload(quiet: true));
+        }
+      });
     }
   }
 
@@ -94,9 +98,11 @@ class M07Fetcher<T> extends ChangeNotifier {
   bool _disposed = false;
 
   bool _inFlight = false;
+  bool _queued = false;
 
   Future<void> reload({bool quiet = false}) async {
-    if (quiet && _inFlight) {
+    if (_inFlight) {
+      _queued = true;
       return;
     }
     _inFlight = true;
@@ -126,6 +132,10 @@ class M07Fetcher<T> extends ChangeNotifier {
     _inFlight = false;
     loading = false;
     notifyListeners();
+    if (_queued && !_disposed) {
+      _queued = false;
+      await reload(quiet: true);
+    }
   }
 
   @override

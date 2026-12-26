@@ -61,4 +61,30 @@ void main() {
     expect(session.status, SessionStatus.guest);
     expect(session.sessionEndedNotice, isTrue);
   });
+
+  test('a reload after an action is not dropped while a quiet poll is in flight: it runs right after, and a second quiet poll never piles up', () async {
+    final List<Completer<int>> calls = <Completer<int>>[];
+    final M07Fetcher<int> fetcher = M07Fetcher<int>(() {
+      final Completer<int> next = Completer<int>();
+      calls.add(next);
+      return next.future;
+    });
+    expect(calls, hasLength(1));
+    calls[0].complete(1);
+    await pumpEventQueue();
+    expect(fetcher.value, 1);
+    unawaited(fetcher.reload(quiet: true));
+    expect(calls, hasLength(2));
+    unawaited(fetcher.reload(quiet: true));
+    unawaited(fetcher.reload(quiet: true));
+    expect(calls, hasLength(2));
+    calls[1].complete(2);
+    await pumpEventQueue();
+    expect(calls, hasLength(3), reason: 'the reload asked for while one was running runs once after it');
+    calls[2].complete(3);
+    await pumpEventQueue();
+    expect(fetcher.value, 3);
+    expect(calls, hasLength(3));
+    fetcher.dispose();
+  });
 }
