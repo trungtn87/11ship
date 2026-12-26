@@ -15,6 +15,7 @@ import {
   isValidAmount,
   REASON_NOTE_MAX,
   RefusalCode,
+  CUSTOMER_PROPOSED_FEE_NOTE,
 } from './shipping-fee-agreement';
 import { FeeAnswerParameterReader } from './fee-answer-parameter';
 import { ActorType, ShippingFeeAgreementRepository } from './shipping-fee-agreement-repository';
@@ -120,10 +121,11 @@ export class ShippingFeeAgreementService {
     return inserted ? this.#created(context, agreementId, input, 'STANDARD_CREATED', quote.feeVnd) : this.#existing(context, input);
   }
 
-  async createAgreed(context: TransactionContext, input: CreateBase & { reasonCode: AgreementReason; reasonNote?: string | null; proposedFeeVnd: number }): Promise<AgreementOutcome> {
-    const note = input.reasonNote === undefined || input.reasonNote === null ? null : input.reasonNote.normalize('NFC').trim();
+  async createAgreed(context: TransactionContext, input: CreateBase & { reasonCode: AgreementReason; reasonNote?: string | null; proposedFeeVnd: number; customerProposed?: boolean }): Promise<AgreementOutcome> {
+    const note = input.customerProposed === true ? CUSTOMER_PROPOSED_FEE_NOTE : input.reasonNote === undefined || input.reasonNote === null ? null : input.reasonNote.normalize('NFC').trim();
     if (
       !AGREEMENT_REASONS.includes(input.reasonCode) ||
+      (input.customerProposed !== true && note === CUSTOMER_PROPOSED_FEE_NOTE) ||
       !isValidAmount(input.proposedFeeVnd) ||
       (note !== null && ([...note].length > REASON_NOTE_MAX || noteLooksLikePhone(note))) ||
       (input.reasonCode === 'OTHER' && (note === null || note === '')) ||

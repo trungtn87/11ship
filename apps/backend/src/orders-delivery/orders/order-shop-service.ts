@@ -19,6 +19,7 @@ import { OrderRepository, OrderRow } from './order-repository';
 import { goodsDescriptionOf, totalOf } from './order-rules';
 import { CallInput, ConfirmInput, EditInput, PaymentInput, ReasonInput, ShopListQuery, VersionInput } from './order-validation';
 import { OrderViews } from './order-views';
+import { CUSTOMER_PROPOSED_FEE_NOTE } from '../shipping-policy/shipping-fee-agreement';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
 import { ShopWalletService } from '../../finance/shop-wallet/shop-wallet-service';
 
@@ -213,7 +214,7 @@ export class OrderShopService {
         throw new AppError('ORDER_INPUT_INVALID');
       }
       const agreedFee = customerRaisedFee
-        ? { reasonCode: 'OTHER' as const, reasonNote: 'Khách tự nguyện đề xuất phí giao khi đặt đơn', amountVnd: order.feeEstimateVnd as number }
+        ? { reasonCode: 'OTHER' as const, reasonNote: CUSTOMER_PROPOSED_FEE_NOTE, amountVnd: order.feeEstimateVnd as number, customerProposed: true }
         : input.agreedFee;
       const delivery = await this.deliveryShop.createForOrder(context, caller, {
         orderId,

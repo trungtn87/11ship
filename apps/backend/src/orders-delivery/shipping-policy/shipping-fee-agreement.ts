@@ -6,6 +6,11 @@ export type AgreementStatus = 'PROPOSED' | 'COUNTERED' | 'AWAITING_CUSTOMER' | '
 export type AgreementReason = 'URGENT' | 'BULKY' | 'BAD_WEATHER' | 'OUT_OF_PRICE_RANGE' | 'OTHER';
 export const AGREEMENT_REASONS: readonly AgreementReason[] = ['URGENT', 'BULKY', 'BAD_WEATHER', 'OUT_OF_PRICE_RANGE', 'OTHER'];
 export const REASON_NOTE_MAX = 200;
+export const CUSTOMER_PROPOSED_FEE_NOTE = 'Khách tự nguyện đề xuất phí giao khi đặt đơn';
+
+export function isCustomerProposedFee(reasonNote: string | null, order: { readonly feeQuoteVnd?: number | null; readonly feeEstimateVnd: number | null }, agreedFeeVnd: number): boolean {
+  return reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && order.feeQuoteVnd != null && order.feeEstimateVnd !== null && order.feeEstimateVnd > order.feeQuoteVnd && order.feeEstimateVnd === agreedFeeVnd;
+}
 
 export interface Agreement {
   readonly agreementId: string;
@@ -158,7 +163,7 @@ export function applyAgreementAction(agreement: Agreement, action: AgreementActi
     driverId,
   });
   const settle = (amount: number, driverId: string, source: 'PROPOSAL' | 'COUNTER', accepted: EventType): Transition =>
-    needsCustomerConsent(agreement, amount)
+    needsCustomerConsent(agreement, amount) && !(source === 'PROPOSAL' && agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE)
       ? ok({ status: 'AWAITING_CUSTOMER', pendingFeeVnd: amount, pendingSource: source, boundDriverId: driverId, ...NO_COUNTER }, accepted, amount, driverId)
       : ok({ status: 'ACCEPTED', finalFeeVnd: amount, boundDriverId: driverId, ...NO_COUNTER, ...NO_PENDING, ...NO_ANSWER_CLOCK }, accepted, amount, driverId);
 

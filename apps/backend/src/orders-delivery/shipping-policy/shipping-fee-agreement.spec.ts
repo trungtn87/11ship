@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { Agreement, AgreementAction, answerDeadline, answerIsDue, answerIsWaiting, applyAgreementAction, feeAllowsAssignment, holderLeftEffect, needsCustomerConsent, rejectedKey, Transition } from './shipping-fee-agreement';
+import { CUSTOMER_PROPOSED_FEE_NOTE, isCustomerProposedFee, Agreement, AgreementAction, answerDeadline, answerIsDue, answerIsWaiting, applyAgreementAction, feeAllowsAssignment, holderLeftEffect, needsCustomerConsent, rejectedKey, Transition } from './shipping-fee-agreement';
 
 const T0 = 1_000_000;
 const EXPIRES = T0 + 600_000;
@@ -44,6 +44,19 @@ const okOf = (t: Transition) => {
 };
 const refusal = (t: Transition): string | undefined => (t.kind === 'refused' ? t.code : t.kind);
 
+describe('isCustomerProposedFee: the order itself must show the customer raised the fee', () => {
+  it('accepts only the reserved note together with an estimate above the quote', () => {
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 20000)).toBe(true);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 15000 }, 15000)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: null, feeEstimateVnd: 20000 }, 20000)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeEstimateVnd: 20000 }, 20000)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: null }, 0)).toBe(false);
+    expect(isCustomerProposedFee(CUSTOMER_PROPOSED_FEE_NOTE, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 25000)).toBe(false);
+    expect(isCustomerProposedFee('Khác', { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 20000)).toBe(false);
+    expect(isCustomerProposedFee(null, { feeQuoteVnd: 15000, feeEstimateVnd: 20000 }, 20000)).toBe(false);
+  });
+});
+
 describe('M06 fee agreement: when the customer must confirm', () => {
   it('only when the customer pays an AGREED amount that is not the base fee (or there is no base fee)', () => {
     expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER' }), 25000)).toBe(true);
@@ -77,6 +90,15 @@ describe('M06 fee agreement: proposal, Shipper answers', () => {
   it('customer pays and the proposal equals the base fee: final at once (nothing changed for the customer)', () => {
     const t = okOf(run(agreed({ payer: 'CUSTOMER', proposedFeeVnd: 15000 }), { type: 'DRIVER_ACCEPT', driverId: D1 }));
     expect(t.patch).toMatchObject({ status: 'ACCEPTED', finalFeeVnd: 15000 });
+  });
+
+  it('a fee the customer proposed themself is final when the Shipper agrees, a counter still needs the customer', () => {
+    const own = agreed({ payer: 'CUSTOMER', proposedFeeVnd: 20000, reasonNote: CUSTOMER_PROPOSED_FEE_NOTE });
+    expect(okOf(run(own, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'ACCEPTED', finalFeeVnd: 20000, boundDriverId: D1 });
+    const shopOffer = agreed({ payer: 'CUSTOMER', proposedFeeVnd: 20000, reasonNote: 'Hàng cồng kềnh' });
+    expect(okOf(run(shopOffer, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'AWAITING_CUSTOMER' });
+    const counter = okOf(run({ ...own, status: 'COUNTERED', counterFeeVnd: 30000, counterBy: D1 }, { type: 'SHOP_ACCEPT_COUNTER' }));
+    expect(counter.patch).toMatchObject({ status: 'AWAITING_CUSTOMER' });
   });
 
   it('a Shipper who skips changes nothing on the agreement (the search simply goes on)', () => {

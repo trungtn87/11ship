@@ -80,6 +80,7 @@ export class DeliveryRecorder {
         commission_vnd: commissionVnd === null ? null : Number(commissionVnd),
         fee_payer: d.feePayer,
         source: d.source,
+        agreement_status: typeof change.metadata?.agreement_status === 'string' ? change.metadata.agreement_status : null,
       },
     });
   }
