@@ -717,6 +717,15 @@ describe('M13 — operations, alerts and updates', () => {
       expect(capped.dropped).toBe(20);
     });
 
+    it('the hourly cap follows server time, so back-dated entries cannot get around it', async () => {
+      const u = randomUUID();
+      const old = (n: number, tag: string) => Array.from({ length: n }, (_, i) => entry({ code: `${tag}${i}`, at: Date.now() - 20 * 86_400_000 - i }));
+      expect(((await ingest.clientLogs(principal(u), old(300, 'A'))) as Json).accepted).toBe(300);
+      const again = (await ingest.clientLogs(principal(u), old(10, 'B'))) as Json;
+      expect(again.accepted).toBe(0);
+      expect(again.dropped).toBe(10);
+    });
+
     it('enough errors from several accounts of one version open ONE incident; M14 and push kinds go to their own sources; app-off is not evidence', async () => {
       for (let i = 0; i < 5; i += 1) await ingest.clientLogs(principal(randomUUID()), [entry({ code: `CR${i}` })]);
       await collector.collectOnce();

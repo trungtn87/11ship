@@ -439,7 +439,7 @@ export class OpsRepository {
   }
 
   async recentEventsOfUser(context: TransactionContext, userId: string, sinceMs: number): Promise<number> {
-    const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.ops_events WHERE user_id = $1::uuid AND category = 'TECHNICAL' AND occurred_at >= ${fromMs('$2')}`, [userId, sinceMs]);
+    const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.ops_events WHERE user_id = $1::uuid AND category = 'TECHNICAL' AND COALESCE(CASE WHEN (detail->>'received_ms') ~ '^[0-9]{1,15}$' THEN (detail->>'received_ms')::bigint END, floor(extract(epoch FROM occurred_at) * 1000)::bigint) >= $2::bigint`, [userId, sinceMs]);
     return num(result.rows[0]?.n ?? '0');
   }
 

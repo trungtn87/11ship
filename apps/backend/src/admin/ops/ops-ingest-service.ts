@@ -65,6 +65,7 @@ const KIND_SOURCE: Readonly<Record<ClientLogKind, (app: 'FOOD' | 'SHIP') => OpsS
   PUSH_ERROR: () => 'NOTIFICATIONS',
 };
 const CLIENT_LOGS_PER_HOUR = 300;
+const CLIENT_RECEIVED_KEY = 'received_ms';
 const PROBE_PUBLIC_API_TITLE = 'Không truy cập được hệ thống từ bên ngoài';
 const PROBE_IMPACT = 'App 11Food, 11Ship và Web Admin có thể không dùng được từ Internet. Chưa chứng minh VPS đã ngừng (chỉ biết API công khai không truy cập được).';
 
@@ -253,7 +254,8 @@ export class OpsIngestService {
       throw new AppError('SESSION_INVALID');
     }
     return this.transactions.withTransaction(async (context) => {
-      let room = Math.max(0, CLIENT_LOGS_PER_HOUR - (await this.repo.recentEventsOfUser(context, principal.userId, Date.now() - 3_600_000)));
+      const receivedMs = Date.now();
+      let room = Math.max(0, CLIENT_LOGS_PER_HOUR - (await this.repo.recentEventsOfUser(context, principal.userId, receivedMs - 3_600_000)));
       let accepted = 0;
       let duplicate = 0;
       for (const e of entries) {
@@ -268,7 +270,7 @@ export class OpsIngestService {
         room -= 1;
         await this.repo.insertEvent(
           context,
-          { category: 'TECHNICAL', level: 'ERROR', source: KIND_SOURCE[e.kind](app), environment: this.#environment, appVersion: e.appVersion, code: e.code, kind: e.kind, message: e.message === '' ? e.kind : e.message, requestRef: ref, deliveryCode: e.deliveryCode, userId: principal.userId, detail: e.context, occurredAtMs: e.atMs },
+          { category: 'TECHNICAL', level: 'ERROR', source: KIND_SOURCE[e.kind](app), environment: this.#environment, appVersion: e.appVersion, code: e.code, kind: e.kind, message: e.message === '' ? e.kind : e.message, requestRef: ref, deliveryCode: e.deliveryCode, userId: principal.userId, detail: { ...e.context, [CLIENT_RECEIVED_KEY]: receivedMs }, occurredAtMs: e.atMs },
           randomUUID(),
         );
         accepted += 1;
