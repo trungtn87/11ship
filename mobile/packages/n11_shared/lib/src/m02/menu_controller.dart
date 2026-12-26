@@ -662,8 +662,20 @@ class MenuListController extends ChangeNotifier {
     return true;
   }
 
-  void keepDraftAfterConflict() {
+  Future<void> keepDraftAfterConflict() async {
     _writeFailure = null;
+    final ItemForm? f = _form;
+    final int epoch = _epoch;
+    if (f != null && f.itemId != null && !_busy && await _read(epoch) && epoch == _epoch) {
+      final MenuItem? fresh = _snapshot?.item(f.itemId!);
+      if (fresh == null) {
+        _gone = true;
+      } else {
+        f.baseVersion = fresh.version;
+        f.baseHidden = fresh.hidden;
+      }
+    }
+    _conflict = false;
     _notify();
   }
 

@@ -1,0 +1,64 @@
+import 'dart:async';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:n11_shared/n11_shared.dart';
+import 'package:n11_shared/testing.dart';
+
+const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
+
+class _FailingSave extends SampleCustomerOrders {
+  _FailingSave() : super(SampleOrderStore());
+
+  final Completer<void> gate = Completer<void>();
+  int saves = 0;
+  int clears = 0;
+
+  @override
+  Future<CartView?> saveCart({required String shopId, required List<DraftLine> lines, String? note}) async {
+    saves++;
+    await gate.future;
+    throw const M07Failure(M07FailureKind.offline);
+  }
+
+  @override
+  Future<void> clearCart() async {
+    clears++;
+  }
+}
+
+void main() {
+  test('a session that ends while the cart is being saved does not leave the empty cart marked as unsaved, so signing in again never wipes the server cart', () async {
+    final _FailingSave source = _FailingSave();
+    final CartController cart = CartController(source: source);
+    final Future<void> adding = cart.add(shopId: 's1', shopName: 'Quán', itemId: 'i1', name: 'Món', priceVnd: 30000);
+    await Future<void>.delayed(Duration.zero);
+    cart.adopt(null);
+    source.gate.complete();
+    await adding;
+    expect(cart.unsaved, isFalse);
+    expect(cart.isEmpty, isTrue);
+    expect(await cart.reloadAfterRefusal(), isTrue);
+    expect(source.clears, 0, reason: 'nothing may delete the server cart after the session ended');
+  });
+
+  test('a save that fails with no session change still stays unsaved for a retry', () async {
+    final _FailingSave source = _FailingSave();
+    final CartController cart = CartController(source: source);
+    source.gate.complete();
+    await cart.add(shopId: 's1', shopName: 'Quán', itemId: 'i1', name: 'Món', priceVnd: 30000);
+    expect(cart.unsaved, isTrue);
+    expect(cart.failure, isNotNull);
+  });
+  test('a token that vanished while signed in ends the session instead of leaving a half signed-in app', () async {
+    final FakeApiTransport api = FakeApiTransport();
+    installAccountRoutes(api);
+    final FakeDeviceBridge bridge = FakeDeviceBridge();
+    final SessionController session = createSessionController(ClientApp.food, config, transport: api, bridge: bridge);
+    await session.start();
+    expect(await session.login(phone: '0901234567', password: 'Correct-Horse-9'), isTrue);
+    expect(session.status, SessionStatus.signedIn);
+    bridge.token = null;
+    await expectLater(session.protectedCall('GET', '/v1/client-auth/me'), throwsA(isA<AuthFailure>().having((AuthFailure f) => f.kind, 'kind', AuthFailureKind.sessionEnded)));
+    expect(session.status, SessionStatus.guest);
+    expect(session.sessionEndedNotice, isTrue);
+  });
+}

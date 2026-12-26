@@ -93,13 +93,19 @@ class M07Fetcher<T> extends ChangeNotifier {
   Timer? _timer;
   bool _disposed = false;
 
+  bool _inFlight = false;
+
   Future<void> reload({bool quiet = false}) async {
+    if (quiet && _inFlight) {
+      return;
+    }
+    _inFlight = true;
     if (!quiet && !_disposed) {
       loading = true;
       notifyListeners();
     }
     try {
-      final T next = await _load();
+      final T next = await _load().whenComplete(() => _inFlight = false);
       if (_disposed) {
         return;
       }
@@ -117,6 +123,7 @@ class M07Fetcher<T> extends ChangeNotifier {
       }
       failure = const M07Failure(M07FailureKind.server);
     }
+    _inFlight = false;
     loading = false;
     notifyListeners();
   }
