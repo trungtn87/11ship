@@ -624,12 +624,20 @@ class ShopOpsController extends ChangeNotifier {
       _fix = null;
       _say(write.kind == OpsWriteKind.profile ? 'Đã lưu hồ sơ quán.' : 'Đã lưu lịch hoạt động.');
       _notify();
-      final bool reloaded = await _read(initial: false, replaceDrafts: true);
-      if (epoch == _epoch) {
-        _busy = false;
+      bool reloaded = false;
+      try {
+        reloaded = await _read(initial: false, replaceDrafts: true);
+      } catch (_) {
+        reloaded = false;
+      } finally {
+        if (epoch == _epoch) {
+          _busy = false;
+        }
       }
-      if (epoch == _epoch && !reloaded) {
-        _savedNotReloaded = true;
+      if (epoch == _epoch) {
+        if (!reloaded) {
+          _savedNotReloaded = true;
+        }
         _notify();
       }
       return epoch == _epoch;
@@ -661,10 +669,26 @@ class ShopOpsController extends ChangeNotifier {
   }
 
   Future<void> reloadAfterSave() async {
+    if (_busy) {
+      return;
+    }
     final int epoch = _epoch;
-    final bool ok = await _read(initial: false, replaceDrafts: true);
-    if (epoch == _epoch && ok) {
-      _savedNotReloaded = false;
+    _busy = true;
+    _notify();
+    bool ok = false;
+    try {
+      ok = await _read(initial: false, replaceDrafts: true);
+    } catch (_) {
+      ok = false;
+    } finally {
+      if (epoch == _epoch) {
+        _busy = false;
+      }
+    }
+    if (epoch == _epoch) {
+      if (ok) {
+        _savedNotReloaded = false;
+      }
       _notify();
     }
   }
