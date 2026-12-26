@@ -76,6 +76,11 @@ export class ClientLoginLimiter {
     await this.#count(['11ship.client-registration.ip.v1', clientIp], REGISTRATION_IP_WINDOW_SECONDS);
   }
 
+  async reserveZaloLogin(clientIp: string | undefined): Promise<void> {
+    if (clientIp === undefined) return;
+    await this.#count(['11ship.zalo-login.ip.v1', clientIp], 60);
+  }
+
   async #count(subject: readonly string[], windowSeconds: number): Promise<void> {
     const bucket = this.config.otpHmacKey.hmacSha256Hex(JSON.stringify(subject));
     const allowed = await this.transactions.withTransaction(async (context) => {

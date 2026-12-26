@@ -63,3 +63,32 @@ describe('zalo food sign in', () => {
     assert.equal(currentSession(d), undefined);
   });
 });
+
+describe('zalo food sign in with a link password and fresh tokens', () => {
+  it('sends the link password only when one is supplied', async () => {
+    const without = deps();
+    await signIn(without.deps, undefined);
+    assert.equal('link_password' in JSON.parse(without.calls.send[0].body), false);
+    const withPassword = deps({ linkPassword: () => 'Mật-khẩu-1' });
+    await signIn(withPassword.deps, undefined);
+    assert.equal(JSON.parse(withPassword.calls.send[0].body).link_password, 'Mật-khẩu-1');
+    const empty = deps({ linkPassword: () => '' });
+    await signIn(empty.deps, undefined);
+    assert.equal('link_password' in JSON.parse(empty.calls.send[0].body), false);
+  });
+
+  it('asks Zalo for new tokens on every attempt, so a retry never reuses a spent phone token', async () => {
+    let n = 0;
+    const answers = [{ status: 409, body: { error: { code: 'ZALO_LINK_PASSWORD_REQUIRED' } } }, { status: 200, body: { data: { access_token: 'tok', expires_at: '2026-12-30T00:00:00.000Z' } } }];
+    const { deps: d, calls } = deps({
+      credentials: async () => { n += 1; return { accessToken: `a${n}`, phoneToken: `p${n}` }; },
+      send: async (request) => { calls.send.push(request); return answers.shift(); },
+    });
+    const first = await signIn(d, undefined);
+    assert.equal(first.kind, 'failed');
+    assert.equal(first.error.code, 'ZALO_LINK_PASSWORD_REQUIRED');
+    const second = await signIn({ ...d, linkPassword: () => 'x' }, undefined);
+    assert.equal(second.kind, 'ok');
+    assert.deepEqual(calls.send.map((r) => JSON.parse(r.body).phone_token), ['p1', 'p2']);
+  });
+});

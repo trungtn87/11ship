@@ -2,14 +2,15 @@ import { addressPicker } from './address.js';
 import { signIn } from './auth.js';
 import { changeQuantity, clearCart, formatVnd, loadCart, subtotalVnd } from './cart.js';
 import type { Cart } from './cart.js';
-import { feeLine, messageOf, prepareOrder, submitOrder, totalLine } from './checkout.js';
+import { feeLine, messageOf, needsLinkPassword, prepareOrder, submitOrder, totalLine } from './checkout.js';
+import { OrderError } from './orders-api.js';
 import type { CheckoutDeps } from './checkout.js';
 import type { Draft, Preview } from './orders-api.js';
 import { sendPlain, sendReal } from './orders-transport.js';
 import { screenBar } from './screens.js';
 import type { ScreenContext } from './screens.js';
 import { zaloCredentials } from './zalo.js';
-import { banner, button, emptyState, setBusy, toast } from '../../client-shared/src/components.js';
+import { banner, button, emptyState, passwordField, setBusy, toast } from '../../client-shared/src/components.js';
 import { h } from '../../client-shared/src/dom.js';
 
 export function checkoutDeps(context: ScreenContext): CheckoutDeps {
@@ -24,7 +25,9 @@ export function checkoutDeps(context: ScreenContext): CheckoutDeps {
 export function renderCart(screen: HTMLElement, context: ScreenContext): void {
   const body = h('div', { class: 'c-stack zf-body' });
   const destination = addressPicker();
-  const deps = checkoutDeps(context);
+  let linkPassword: string | undefined;
+  const base = checkoutDeps(context);
+  const deps: CheckoutDeps = { ...base, auth: { ...base.auth, linkPassword: () => linkPassword } };
   let pendingRef: string | undefined;
   screen.append(screenBar({ title: 'Giỏ hàng', onBack: context.back }), body);
 
@@ -40,6 +43,33 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
       lng: place.longitude,
       note,
     };
+  };
+
+  const failedWith = (error: OrderError, retry: () => void): void => {
+    linkPassword = undefined;
+    if (!needsLinkPassword(error)) {
+      toast(messageOf(error));
+      return;
+    }
+    const field = passwordField({ id: 'zalo-link-password', label: 'Mật khẩu tài khoản 11Food', autocomplete: 'current-password', maxLength: 128 });
+    const go = button({ label: 'Liên kết và tiếp tục', onClick: () => {
+      if (field.input.value === '') {
+        field.setError('Hãy nhập mật khẩu.');
+        return;
+      }
+      linkPassword = field.input.value;
+      retry();
+    } });
+    if (error.code === 'INVALID_CREDENTIALS') {
+      field.setError(messageOf(error));
+    }
+    body.replaceChildren(
+      h('h2', { class: 'c-h2' }, 'Liên kết tài khoản'),
+      banner({ kind: 'info', title: 'Số điện thoại này đã có tài khoản', text: messageOf(new OrderError('conflict', 'ZALO_LINK_PASSWORD_REQUIRED')) }),
+      field.root,
+      go,
+      button({ label: 'Quay lại', kind: 'secondary', onClick: () => { linkPassword = undefined; draw(); } }),
+    );
   };
 
   const confirmView = (cart: Cart, draft: Draft, preview: Preview): void => {
@@ -60,7 +90,9 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
           if (result.error.failure === 'rejected' || (result.error.failure === 'conflict' && result.error.code !== undefined)) {
             pendingRef = undefined;
           }
-          toast(messageOf(result.error));
+          failedWith(result.error, () => place.click());
+        } else {
+          linkPassword = undefined;
         }
       });
     } });
@@ -114,9 +146,10 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
         void prepareOrder(deps, draft).then((result) => {
           setBusy(submit, false, 'Đặt đơn (trả tiền mặt khi nhận)', 'Đang kiểm tra…');
           if (result.kind === 'ready') {
+            linkPassword = undefined;
             confirmView(cart, draft, result.preview);
           } else if (result.kind === 'failed') {
-            toast(messageOf(result.error));
+            failedWith(result.error, () => submit.click());
           } else {
             toast('Cần cho phép Zalo chia sẻ số điện thoại để đặt đơn.');
           }

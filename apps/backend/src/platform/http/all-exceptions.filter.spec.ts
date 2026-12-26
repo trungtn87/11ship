@@ -474,6 +474,7 @@ describe('AllExceptionsFilter', () => {
         'ZALO_ORDERING_DISABLED',
         'ZALO_SESSION_FORBIDDEN',
         'ZALO_TOKEN_INVALID',
+        'ZALO_UNAVAILABLE',
       ]);
     });
 

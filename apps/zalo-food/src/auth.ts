@@ -10,6 +10,7 @@ export interface AuthDeps {
   readonly now: () => number;
   readonly random: () => string;
   readonly credentials: () => Promise<ZaloCredentials | undefined>;
+  readonly linkPassword?: () => string | undefined;
   readonly send: (request: { readonly method: 'POST'; readonly path: string; readonly body: string }) => Promise<Answer>;
 }
 
@@ -33,7 +34,7 @@ export async function signIn(deps: AuthDeps, fullName: string | undefined): Prom
     return { kind: 'declined' };
   }
   try {
-    const body = await loginRequest(deps.send, loginBody({ accessToken: credentials.accessToken, phoneToken: credentials.phoneToken, deviceId: deviceId(deps.store, deps.random), fullName }));
+    const body = await loginRequest(deps.send, loginBody({ accessToken: credentials.accessToken, phoneToken: credentials.phoneToken, deviceId: deviceId(deps.store, deps.random), fullName, linkPassword: deps.linkPassword?.() }));
     const session = parseLogin(body);
     if (session === undefined) {
       return { kind: 'failed', error: new OrderError('invalid', undefined) };
