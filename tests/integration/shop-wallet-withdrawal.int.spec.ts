@@ -277,7 +277,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
+      const tables = ['shop_bank_rejections', 'shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
@@ -286,6 +286,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await client.query(`DELETE FROM app.shop_wallet_withdrawal_events WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_ledger_entries WHERE wallet_id IN (${wallets_})`, [shopIds]);
       await client.query('DELETE FROM app.shop_wallet_withdrawals WHERE shop_id = ANY($1::uuid[])', [shopIds]);
+      await client.query('DELETE FROM app.shop_bank_rejections WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.shop_bank_accounts WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_settlements WHERE wallet_id IN (${wallets_})`, [shopIds]);
       await client.query('DELETE FROM app.shop_fee_accruals WHERE shop_id = ANY($1::uuid[])', [shopIds]);
@@ -531,7 +532,9 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const token = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
       await admin.rejectBank('t', 'c', shop.shopId, token.version_token, 'Tên không khớp', key(), meta());
       const other = (await saveBank(shop, VERIFIED_HOLDER, '0999888777')) as { bank: { verification_state: string } };
-      expect(other.bank.verification_state).toBe('VERIFIED');
+      expect(other.bank.verification_state).toBe('UNVERIFIED');
+      const queued = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
+      await admin.verifyBank('t', 'c', shop.shopId, queued.version_token, key(), meta());
       for (let pass = 0; pass < 2; pass += 1) {
         const back = (await saveBank(shop, VERIFIED_HOLDER, '0123456789')) as { bank: { verification_state: string } };
         expect(back.bank.verification_state).toBe('UNVERIFIED');
