@@ -62,7 +62,7 @@ export class OrderRecorder {
         resourceType: ORDER_RESOURCE,
         resourceId: o.orderId,
         resourceVersion: o.version,
-        payload: { order_id: o.orderId, code: o.displayCode ?? o.code, shop_id: o.shopId, customer_user_id: o.customerUserId, change: change.type, status: o.status, version: o.version, ...(change.priceChanged === true ? { price_changed: true } : {}), ...(change.cancelUnshipped === true ? { unshipped: true } : {}) },
+        payload: { order_id: o.orderId, code: o.displayCode ?? o.code, shop_id: o.shopId, customer_user_id: o.customerUserId, change: change.type, status: o.status, version: o.version, ...(change.priceChanged === true ? { price_changed: true } : {}), ...(change.cancelUnshipped === true ? { unshipped: true } : {}), ...(change.details?.target_actor === 'SHIPPER' || change.details?.target_actor === 'SHOP' ? { target_actor: change.details.target_actor } : {}), ...(typeof change.details?.change_request_id === 'string' ? { change_request_id: change.details.change_request_id } : {}) },
       });
     }
   }

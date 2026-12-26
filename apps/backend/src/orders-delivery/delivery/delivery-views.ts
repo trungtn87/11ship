@@ -20,6 +20,8 @@ import { failReasonText, humanDeliveryReason, incidentReasonText } from './deliv
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
 import { RouteFields, routeFieldsOf } from '../orders/route-snapshot-view';
 
+const NEGOTIATING_STATUSES: readonly string[] = ['PROPOSED', 'COUNTERED', 'AWAITING_CUSTOMER'];
+
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
 export function agreementView(agreement: Agreement | undefined): JsonObject | null {
@@ -93,6 +95,16 @@ export function eventView(event: EventRow): JsonObject {
 export interface ShipperIdentity {
   readonly driver: DriverRow;
   readonly phone: string | null;
+}
+
+export function withoutShipperContact(view: JsonObject): JsonObject {
+  const mask = (value: unknown): unknown => (typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...(value as JsonObject), phone: null, plate_number: null } : value);
+  const assignment = view.assignment;
+  return {
+    ...view,
+    shipper: mask(view.shipper),
+    assignment: typeof assignment === 'object' && assignment !== null && !Array.isArray(assignment) ? { ...(assignment as JsonObject), shipper: mask((assignment as JsonObject).shipper) } : assignment,
+  } as JsonObject;
 }
 
 @Injectable()
@@ -254,12 +266,17 @@ export class DeliveryViews {
   async forCustomer(context: TransactionContext, d: DeliveryRow, nowMs: number, withRoute = true): Promise<JsonObject> {
     const activeAssignment = await this.deliveries.findActiveAssignment(context, d.deliveryId);
     const isRunning = activeAssignment !== undefined && RUNNING_STATES.includes(d.state);
+    const earlyIncident = await this.deliveries.findIncident(context, d.deliveryId);
+    const customerCustody = d.source === 'CUSTOMER' && d.state === 'cancelled_by_merchant' && earlyIncident?.status === 'OPEN' && earlyIncident.custody === 'SHIPPER';
+    const contactOpen = isRunning || customerCustody;
     const assignment = isRunning
       ? activeAssignment
+      : customerCustody && earlyIncident !== undefined
+        ? await this.deliveries.findAssignment(context, earlyIncident.assignmentId)
       : (d.source === 'CUSTOMER' && (d.state === 'completed' || d.state === 'failed'))
         ? await this.deliveries.findExecutingAssignment(context, d.deliveryId)
         : undefined;
-    const incident = await this.deliveries.findIncident(context, d.deliveryId);
+    const incident = earlyIncident;
     const agreement = await this.agreements.readByDelivery(context, d.deliveryId);
     let assignmentView: JsonObject | null = null;
     let shipper: JsonObject | null = null;
@@ -268,8 +285,8 @@ export class DeliveryViews {
       const identity = await this.shipperOf(context, assignment.driverId);
       shipper = {
         name: identity?.driver.fullName ?? '—',
-        phone: isRunning ? identity?.phone ?? null : null,
-        plate_number: isRunning ? identity?.driver.plateNumber ?? null : null,
+        phone: contactOpen ? identity?.phone ?? null : null,
+        plate_number: contactOpen ? identity?.driver.plateNumber ?? null : null,
         accepted_at: iso(assignment.acceptedAtMs),
         picked_up_at: iso(assignment.pickedUpAtMs),
       };
@@ -283,7 +300,7 @@ export class DeliveryViews {
       if (isRunning && d.pickupLat !== null && d.dropoffLat !== null) {
         location = await this.#location(context, assignment.driverId);
       }
-    } else if (d.source === 'CUSTOMER' && (agreement?.revisionBy || agreement?.counterBy || agreement?.boundDriverId)) {
+    } else if (d.source === 'CUSTOMER' && BEFORE_PICKUP_STATES.includes(d.state) && !searchExpired(nowMs, d.searchExpiresAtMs) && agreement !== undefined && NEGOTIATING_STATUSES.includes(agreement.status) && (agreement.answerExpiresAtMs == null || nowMs < agreement.answerExpiresAtMs) && (agreement.revisionBy || agreement.counterBy || agreement.boundDriverId)) {
       const pendingDriverId = agreement.revisionBy ?? agreement.counterBy ?? agreement.boundDriverId!;
       const identity = await this.shipperOf(context, pendingDriverId);
       const hasContact = pendingDriverId === agreement.counterBy || pendingDriverId === agreement.boundDriverId;
@@ -369,6 +386,7 @@ export class DeliveryViews {
       (await this.deliveries.findActiveAssignment(context, d.deliveryId))?.assignmentId === assignment.assignmentId;
     const routeFields: Partial<RouteFields> = withRoute ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, active, d.source !== 'DIRECT') : {};
     const running = active && RUNNING_STATES.includes(d.state);
+    const custodyOpen = !active && incident !== undefined && incident.status === 'OPEN' && incident.custody === 'SHIPPER' && incident.assignmentId === assignment.assignmentId;
     const before = d.state === 'accepted' || d.state === 'location_confirmed';
     return {
       delivery_id: d.deliveryId,
@@ -382,7 +400,7 @@ export class DeliveryViews {
       own_outcome: active ? null : assignment.status === 'CANCELLED_BY_SHIPPER' ? 'released' : assignment.status === 'RELEASED_BY_ADMIN' ? 'released_by_admin' : assignment.status === 'CANCELLED_BY_SHOP' ? 'cancelled_by_shop' : assignment.status === 'CANCELLED_BY_SYSTEM' && (assignment.endReason === FEE_NOT_AGREED_REASON || assignment.endReason === FEE_EXPIRED_REASON) ? 'fee_not_agreed' : assignment.status.toLowerCase(),
       version: d.version,
       commission_vnd: Number(assignment.commissionVnd),
-      pickup: { shop_name: d.shopName, phone: active ? d.shopPhone : null, address_text: active ? d.pickupAddressText : null, lat: active ? d.pickupLat : null, lng: active ? d.pickupLng : null },
+      pickup: { shop_name: d.shopName, phone: active || custodyOpen ? d.shopPhone : null, address_text: active || custodyOpen ? d.pickupAddressText : null, lat: active || custodyOpen ? d.pickupLat : null, lng: active || custodyOpen ? d.pickupLng : null },
       recipient: {
         name: d.recipientName,
         phone: active ? d.recipientPhone : null,
@@ -402,6 +420,7 @@ export class DeliveryViews {
       fee: this.#fee(d, agreement, assignment.driverId),
       search: this.#search(d, nowMs),
       note: active ? d.note : null,
+      dropoff_note: active ? d.dropoffNote : null,
       assignment: {
         assignment_id: assignment.assignmentId,
         shipper: { name: '', phone: null, plate_number: null },
