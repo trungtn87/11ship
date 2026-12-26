@@ -543,6 +543,31 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await expect(create(shop, 100_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_BANK_NOT_VERIFIED' });
     });
 
+    it('a rejection recorded without a mark (made before the mark existed) is remembered when the account is saved again', async () => {
+      const shop = await makeShop();
+      await fund(shop, 300_000);
+      await saveBank(shop, 'AI DO');
+      await asAdmin();
+      const token = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
+      await admin.rejectBank('t', 'c', shop.shopId, token.version_token, 'Tên không khớp', key(), meta());
+      const conn = await pool.connect();
+      try {
+        await conn.query('BEGIN');
+        await conn.query('ALTER TABLE app.shop_bank_rejections DISABLE TRIGGER USER');
+        await conn.query('DELETE FROM app.shop_bank_rejections WHERE shop_id = $1::uuid', [shop.shopId]);
+        await conn.query('ALTER TABLE app.shop_bank_rejections ENABLE TRIGGER USER');
+        await conn.query('COMMIT');
+      } finally {
+        conn.release();
+      }
+      const other = (await saveBank(shop, VERIFIED_HOLDER, '0999888777')) as { bank: { verification_state: string } };
+      expect(other.bank.verification_state).toBe('UNVERIFIED');
+      const queued = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
+      await admin.verifyBank('t', 'c', shop.shopId, queued.version_token, key(), meta());
+      const back = (await saveBank(shop, VERIFIED_HOLDER, '0123456789')) as { bank: { verification_state: string } };
+      expect(back.bank.verification_state).toBe('UNVERIFIED');
+    });
+
     it('an account that was never rejected keeps the old behaviour: a corrected holder is approved, a case change of a verified holder stays approved', async () => {
       const shop = await makeShop();
       await fund(shop, 300_000);
@@ -550,7 +575,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       expect(wrong.bank.verification_state).toBe('UNVERIFIED');
       const fixed = (await saveBank(shop, VERIFIED_HOLDER)) as { bank: { verification_state: string } };
       expect(fixed.bank.verification_state).toBe('VERIFIED');
-      const recased = (await saveBank(shop, VERIFIED_HOLDER.toUpperCase())) as { bank: { verification_state: string } };
+      const recased = (await saveBank(shop, VERIFIED_HOLDER.toLowerCase())) as { bank: { verification_state: string } };
       expect(recased.bank.verification_state).toBe('VERIFIED');
       expect((await pool.query('SELECT 1 FROM app.shop_bank_rejections WHERE shop_id = $1::uuid', [shop.shopId])).rowCount).toBe(0);
     });

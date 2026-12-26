@@ -105,6 +105,9 @@ export class ShopWithdrawalService {
         const profile = await this.profiles.findProfile(context, actor.userId);
         const current = await this.banks.find(context, shop.shopId);
         const rejectedNow = current?.verificationState === 'REJECTED';
+        if (rejectedNow) {
+          await this.banks.rememberRejected(context, shop.shopId, current.bankCode, current.accountNumber);
+        }
         const rejectedBefore = rejectedNow || (await this.banks.wasRejected(context, shop.shopId, input.bank.code, input.accountNumber));
         const sameDetails = current !== undefined && current.bankCode === input.bank.code && current.accountNumber === input.accountNumber && current.accountHolder === input.accountHolder;
         const autoVerified = !rejectedBefore && profile?.fullName != null && holderMatchesName(profile.fullName, input.accountHolder);

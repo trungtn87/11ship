@@ -114,6 +114,13 @@ export class ShopBankRepository {
     return toBank(result.rows[0]);
   }
 
+  async rememberRejected(context: TransactionContext, shopId: string, bankCode: string, accountNumber: string): Promise<void> {
+    await context.query(
+      `INSERT INTO app.shop_bank_rejections (shop_id, bank_code, account_number) VALUES ($1::uuid, $2, $3) ON CONFLICT DO NOTHING`,
+      [shopId, bankCode, accountNumber],
+    );
+  }
+
   async wasRejected(context: TransactionContext, shopId: string, bankCode: string, accountNumber: string): Promise<boolean> {
     const result = await context.query(
       `SELECT 1 FROM app.shop_bank_rejections WHERE shop_id = $1::uuid AND bank_code = $2 AND account_number = $3`,
