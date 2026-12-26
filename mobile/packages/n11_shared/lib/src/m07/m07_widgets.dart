@@ -99,11 +99,12 @@ class M07Fetcher<T> extends ChangeNotifier {
 
   bool _inFlight = false;
   bool _queued = false;
+  Completer<void>? _queuedDone;
 
   Future<void> reload({bool quiet = false}) async {
     if (_inFlight) {
       _queued = true;
-      return;
+      return (_queuedDone ??= Completer<void>()).future;
     }
     _inFlight = true;
     if (!quiet && !_disposed) {
@@ -134,7 +135,15 @@ class M07Fetcher<T> extends ChangeNotifier {
     notifyListeners();
     if (_queued && !_disposed) {
       _queued = false;
-      await reload(quiet: true);
+      final Completer<void>? done = _queuedDone;
+      _queuedDone = null;
+      try {
+        await reload(quiet: true);
+      } finally {
+        if (done != null && !done.isCompleted) {
+          done.complete();
+        }
+      }
     }
   }
 
@@ -142,6 +151,11 @@ class M07Fetcher<T> extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    final Completer<void>? waiting = _queuedDone;
+    _queuedDone = null;
+    if (waiting != null && !waiting.isCompleted) {
+      waiting.complete();
+    }
     super.dispose();
   }
 }
