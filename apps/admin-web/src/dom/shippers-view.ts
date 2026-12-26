@@ -503,6 +503,9 @@ export class ShipperDetailView {
         this.host.onForbidden();
       }
       again = result.kind === 'unknown';
+      if (!again) {
+        intent = undefined;
+      }
       confirm.textContent = again ? 'Thử lại' : result.kind === 'conflict' ? 'Tải lại' : spec.confirm;
       if (result.kind === 'conflict') {
         intent = undefined;

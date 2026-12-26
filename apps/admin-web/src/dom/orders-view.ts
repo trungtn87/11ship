@@ -452,6 +452,9 @@ export class OrderListView {
       }
       setMessage(status, failureText(result));
       again = result.kind === 'unknown';
+      if (!again) {
+        intent = undefined;
+      }
       lock(false);
       confirm.textContent = again ? 'Thử lại' : ACTION_LABEL[name];
       if (result.kind === 'conflict') {

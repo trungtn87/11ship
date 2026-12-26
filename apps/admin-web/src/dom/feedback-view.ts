@@ -219,6 +219,9 @@ abstract class Page {
       }
       setMessage(status, failureText(result));
       again = result.kind === 'unknown';
+      if (!again) {
+        send = undefined;
+      }
       lock(false);
       confirm.textContent = again ? 'Thử lại' : opts.confirm;
       if (result.kind === 'conflict') {
