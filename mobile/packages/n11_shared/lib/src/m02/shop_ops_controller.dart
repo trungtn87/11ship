@@ -617,11 +617,13 @@ class ShopOpsController extends ChangeNotifier {
       }
       _pending = null;
       _writeFailure = null;
-      _busy = false;
       _fix = null;
       _say(write.kind == OpsWriteKind.profile ? 'Đã lưu hồ sơ quán.' : 'Đã lưu lịch hoạt động.');
       _notify();
       final bool reloaded = await _read(initial: false, replaceDrafts: true);
+      if (epoch == _epoch) {
+        _busy = false;
+      }
       if (epoch == _epoch && !reloaded) {
         _savedNotReloaded = true;
         _notify();

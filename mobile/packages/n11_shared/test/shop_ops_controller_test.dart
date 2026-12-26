@@ -92,6 +92,21 @@ void main() {
     expect(t.ops.notice, 'Đã lưu lịch hoạt động.');
   });
 
+  test('the form stays locked until the read-back after a save has landed, so a slow read cannot overwrite what is typed meanwhile', () async {
+    final t = await setup();
+    t.ops.applyAllWeek(<HourRange>[day('17:00', '23:00')]);
+    final Completer<ApiResponse> slowRead = Completer<ApiResponse>();
+    t.api.routes['GET /v1/shop/me'] = (String m, String p, Map<String, String> h, String b) => slowRead.future;
+    final Future<bool> saving = t.ops.saveHours();
+    await pumpEventQueue();
+    expect(t.server.effects, hasLength(1));
+    expect(t.ops.locked, isTrue);
+    slowRead.complete(json(200, <String, Object?>{'data': t.server.view()}));
+    expect(await saving, isTrue);
+    expect(t.ops.locked, isFalse);
+    expect(t.ops.hoursDirty, isFalse);
+  });
+
   test('UNKNOWN outcome keeps the key and body; edits and other writes are locked; a retry that is still offline keeps them; the retry that lands writes ONCE', () async {
     final t = await setup();
     t.ops.applyAllWeek(<HourRange>[day('17:00', '23:00')]);

@@ -101,6 +101,20 @@ class LocationReporterTest {
         assertFalse(reporter.running)
     }
 
+    @Test fun aTemporaryFailureToReadTheTokenIsAFailureNotTheEndOfTheSession() {
+        var broken = true
+        val flaky = LocationReporter(transport, object : SessionLink { override fun token(): String? { if (broken) throw IllegalStateException("keystore"); return currentToken } }, events, { now }, { it.run() })
+        flaky.start("https://api.example.test", ReportRules.fingerprint(token))
+        flaky.submit(fix(1))
+        assertTrue(transport.sent.isEmpty())
+        assertEquals(listOf("failed"), events.log)
+        assertTrue(flaky.running)
+        broken = false
+        flaky.submit(fix(2))
+        assertEquals(1, transport.sent.size)
+        assertEquals(listOf("failed", "uploaded"), events.log)
+    }
+
     @Test fun anotherAccountsTokenIsNeverSentByThisRun() {
         begin()
         currentToken = "another-account-token-0123456789"
