@@ -280,6 +280,7 @@ export class AddressChangeService {
             change_request_id: changeRequestId,
             new_address: input.addressText,
             target_actor: targetActor,
+            ...(newLat === null || newLng === null ? { fee_unpriced: true } : {}),
           },
           operation: ADDRESS_CHANGE_OPERATIONS.orderRequest,
           requestId,

@@ -156,6 +156,8 @@ describe('Address Change Views (#218)', () => {
     expect(view?.is_expired).toBe(false);
     expect(view?.time_remaining_seconds).toBe(200);
     expect(view?.fee_difference_vnd).toBe(10_000);
+    expect(view?.fee_recalculated).toBe(true);
+    expect(addressChangeView({ ...sampleRow, newLat: null, newLng: null, newFeeVnd: null, feeDifferenceVnd: null }, 1_800_000_100_000)?.fee_recalculated).toBe(false);
     expect((view?.new_recipient as Record<string, unknown>)?.name).toBe('Người mới');
     expect(view?.target_actor).toBe('SHOP');
   });

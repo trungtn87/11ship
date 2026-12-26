@@ -37,6 +37,7 @@ export function addressChangeView(req: AddressChangeRequestRow | undefined, nowM
     original_fee_vnd: req.originalFeeVnd,
     new_fee_vnd: req.newFeeVnd,
     fee_difference_vnd: req.feeDifferenceVnd,
+    fee_recalculated: req.newLat !== null && req.newLng !== null && req.newFeeVnd !== null,
     note: req.note,
     reject_reason: req.rejectReason,
     version: req.version,
