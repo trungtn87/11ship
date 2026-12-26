@@ -1,4 +1,5 @@
 
+GRANT USAGE ON SCHEMA app TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.users TO ship11_app;
 GRANT SELECT, INSERT ON app.user_roles TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.phone_verifications TO ship11_app;
