@@ -81,3 +81,16 @@ describe('storage that cannot hold the reference, a stale answer and personal da
     assert.notEqual(contentHash('a'), contentHash('b'));
   });
 });
+
+describe('a stale answer and two tabs', () => {
+  it('another tab that wrote a newer reference is not cleared by an answer for the older one', () => {
+    const shared = new Map();
+    const tab = () => ({ getItem: (key) => shared.get(key) ?? null, setItem: (key, value) => shared.set(key, value), removeItem: (key) => shared.delete(key) });
+    const one = tab();
+    const two = tab();
+    const a = pendingRefFor(one, 'order-A', 1000, () => 'ref-a');
+    pendingRefFor(two, 'order-B', 2000, () => 'ref-b');
+    assert.equal(clearPendingRefIf(one, a), false);
+    assert.equal(shared.size, 1);
+  });
+});

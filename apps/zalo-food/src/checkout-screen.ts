@@ -84,7 +84,8 @@ export function renderCart(screen: HTMLElement, context: ScreenContext): void {
         setBusy(place, false, 'Xác nhận đặt đơn', 'Đang gửi đơn…');
         back.disabled = false;
         if (result.kind === 'placed') {
-          if (clearPendingRefIf(context.store, pendingRef)) {
+          const sameCart = loadCart(context.store);
+          if (clearPendingRefIf(context.store, pendingRef) && sameCart !== undefined && sameCart.shopId === draft.shopId && JSON.stringify(sameCart.lines.map((line) => [line.itemId, line.quantity])) === JSON.stringify(draft.lines.map((line) => [line.itemId, line.quantity]))) {
             clearCart(context.store);
           }
           context.go(`#/order/${result.order.order_id}`);

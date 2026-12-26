@@ -74,8 +74,10 @@ export function clearPendingRef(store: Store): void {
 }
 
 export function clearPendingRefIf(store: Store, ref: string): boolean {
-  const found = kept.get(store) ?? readStored(store);
-  if (found === undefined || found.ref !== ref) {
+  const memory = kept.get(store);
+  const stored = readStored(store);
+  const matches = memory === undefined ? stored?.ref === ref : memory.ref === ref && (stored === undefined || stored.ref === ref);
+  if (!matches) {
     return false;
   }
   clearPendingRef(store);

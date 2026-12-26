@@ -177,8 +177,8 @@ export async function placeOrder(send: Sender, token: string, draft: Draft, prev
     },
   };
   const data = dataOf(await send({ method: 'POST', path: '/v1/customers/me/orders', bearer: token, idempotencyKey: clientRef, body: JSON.stringify(body) }), [200, 201]);
-  if (typeof data.order_id !== 'string' || data.order_id === '') {
-    throw new OrderError('invalid', undefined);
+  if (typeof data.order_id !== 'string' || data.order_id.trim() === '') {
+    throw new OrderError('invalid', 'PLACE_RESPONSE_INVALID');
   }
   return data as unknown as OrderView;
 }
