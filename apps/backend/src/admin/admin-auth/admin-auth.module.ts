@@ -103,6 +103,8 @@ import { ShopWithdrawalRepository } from '../../finance/shop-wallet/shop-withdra
 import { EinvoiceModule } from '../../integrations/einvoice/einvoice.module';
 import { SepayModule } from '../../integrations/sepay/sepay.module';
 import { AdminTopupService } from '../admin-topups/admin-topup-service';
+import { AdminEinvoiceController } from '../admin-einvoices/admin-einvoice.controller';
+import { AdminEinvoiceService } from '../admin-einvoices/admin-einvoice-service';
 import { FinanceAccessController } from '../../finance/finance-access/finance-access.controller';
 import { FinanceAccessParticipant } from '../../finance/finance-access/finance-access-participant';
 import { FinanceAccessRepository } from '../../finance/finance-access/finance-access-repository';
@@ -197,7 +199,7 @@ export class AdminAuthModule implements NestModule {
         FeedbackReadModule,
         ...(activation !== undefined && isActivationSmsGatewayBinding(activation.otpProvider) ? [SmsGatewayModule] : []),
       ],
-      controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
+      controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminEinvoiceController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
       providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, ProjectGitHub, BusinessPushService, BusinessDiscordNotifier,
         adminAuthConfigProvider,
         {
@@ -257,6 +259,7 @@ export class AdminAuthModule implements NestModule {
         FinanceAccessService,
         SystemBankAccountService,
         AdminTopupService,
+        AdminEinvoiceService,
         AdminWithdrawalService,
         AdminShopWithdrawalService,
         ShopBankRepository,
@@ -324,6 +327,6 @@ export class AdminAuthModule implements NestModule {
   }
 
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(noStoreMiddleware).forRoutes(BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController);
+    consumer.apply(noStoreMiddleware).forRoutes(BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminEinvoiceController, AdminFinanceController, AdminDeliveryController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController);
   }
 }

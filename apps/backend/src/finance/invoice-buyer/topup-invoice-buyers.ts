@@ -27,6 +27,8 @@ const LAST_SQL = `
    WHERE b.owner_kind = $1 AND b.owner_id = $2::uuid
    ORDER BY b.created_at DESC, b.request_id LIMIT 1`;
 
+const FOR_REQUESTS_SQL = `SELECT b.request_id, ${COLUMNS} FROM app.topup_invoice_buyers b WHERE b.owner_kind = $1 AND b.request_id = ANY($2::uuid[])`;
+
 const FOR_REQUEST_SQL = `SELECT ${COLUMNS} FROM app.topup_invoice_buyers b WHERE b.owner_kind = $1 AND b.request_id = $2::uuid`;
 
 function buyerOf(row: BuyerRow): InvoiceBuyer {
@@ -73,6 +75,11 @@ export class TopupInvoiceBuyers {
   async forRequest(context: TransactionContext, kind: InvoiceOwnerKind, requestId: string): Promise<InvoiceBuyer | undefined> {
     const row = (await context.query<BuyerRow>(FOR_REQUEST_SQL, [kind, requestId])).rows[0];
     return row === undefined ? undefined : buyerOf(row);
+  }
+
+  async forRequests(context: TransactionContext, kind: InvoiceOwnerKind, requestIds: readonly string[]): Promise<Map<string, InvoiceBuyer>> {
+    const rows = (await context.query<BuyerRow & { request_id: string }>(FOR_REQUESTS_SQL, [kind, requestIds])).rows;
+    return new Map(rows.map((row) => [row.request_id, buyerOf(row)]));
   }
 
   async eraseForUser(context: TransactionContext, userId: string): Promise<void> {

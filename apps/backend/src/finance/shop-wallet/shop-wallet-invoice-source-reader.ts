@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { UnqueuedTopup } from '../wallet/wallet-invoice-source-reader';
+import { TopupFact, UnqueuedTopup } from '../wallet/wallet-invoice-source-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 const SQL = `
@@ -10,12 +10,23 @@ const SQL = `
    ORDER BY t.created_at
    LIMIT $2`;
 
+const FACTS_SQL = `
+  SELECT t.topup_id, t.request_id, w.shop_id AS owner_id
+    FROM app.shop_wallet_topups t
+    JOIN app.shop_wallets w ON w.wallet_id = t.wallet_id
+   WHERE t.topup_id = ANY($1::uuid[])`;
+
 const REQUEST_SQL = 'SELECT request_id FROM app.shop_wallet_topups WHERE topup_id = $1::uuid';
 
 @Injectable()
 export class ShopWalletInvoiceSourceReader {
   async requestIdOf(context: TransactionContext, topupId: string): Promise<string | undefined> {
     return (await context.query<{ request_id: string | null }>(REQUEST_SQL, [topupId])).rows[0]?.request_id ?? undefined;
+  }
+
+  async factsOf(context: TransactionContext, topupIds: readonly string[]): Promise<TopupFact[]> {
+    const result = await context.query<{ topup_id: string; request_id: string | null; owner_id: string }>(FACTS_SQL, [topupIds]);
+    return result.rows.map((row) => ({ topupId: row.topup_id, requestId: row.request_id, ownerId: row.owner_id }));
   }
 
   async unqueuedTopups(context: TransactionContext, environment: string, sinceIso: string, limit: number): Promise<UnqueuedTopup[]> {

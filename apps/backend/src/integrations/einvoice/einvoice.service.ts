@@ -19,10 +19,15 @@ const MAX_DELAY_SECONDS = 1800;
 export const SEPAY_SETTLED_AFTER_MS = 2 * 60 * 60_000 + 15 * 60_000;
 export const GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
 
+export interface AttentionJob {
+  readonly code: string;
+  readonly topupId: string;
+}
+
 export type EinvoiceRunResult =
   | { readonly outcome: 'OFF' }
   | { readonly outcome: 'MISCONFIGURED'; readonly reason: string }
-  | { readonly outcome: 'OK'; readonly needsAttention: readonly string[] };
+  | { readonly outcome: 'OK'; readonly needsAttention: readonly string[]; readonly attention: readonly AttentionJob[] };
 
 @Injectable()
 export class EinvoiceService {
@@ -41,10 +46,12 @@ export class EinvoiceService {
     const sinceOf = (state: { readonly value: boolean; readonly updatedAtMs: number | null }): number | null => (state.value ? state.updatedAtMs : null);
     if (settings.kind === 'MISCONFIGURED') {
       const state = await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED));
-      return sinceOf(state) === null ? { outcome: 'OFF' } : { outcome: 'MISCONFIGURED', reason: settings.reason };
+      const watching = sinceOf(state) !== null || (await this.transactions.withTransaction((context) => this.jobs.hasOpen(context)));
+      return watching ? { outcome: 'MISCONFIGURED', reason: settings.reason } : { outcome: 'OFF' };
     }
     const { config } = settings;
     const needsAttention: string[] = [];
+    const attention: AttentionJob[] = [];
     let sinceMs: number | null;
     try {
       sinceMs = await this.transactions.withTransaction(async (context) => {
@@ -71,9 +78,10 @@ export class EinvoiceService {
       await this.transactions.withTransaction((context) => this.jobs.finish(context, job, update));
       if (update.state === 'FAILED' || update.state === 'MANUAL') {
         needsAttention.push(update.error ?? update.state);
+        attention.push({ code: update.error ?? update.state, topupId: job.topupId });
       }
     }
-    return { outcome: 'OK', needsAttention };
+    return { outcome: 'OK', needsAttention, attention };
   }
 
   async #advance(config: EinvoiceConfig, job: EinvoiceJob, now: () => number, sendBeforeMs: number): Promise<EinvoiceJobUpdate | null> {

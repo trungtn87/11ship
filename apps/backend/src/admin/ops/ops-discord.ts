@@ -61,6 +61,7 @@ const KIND_LABEL: Readonly<Record<NotificationKind, string>> = {
   MAINTENANCE: 'Bảo trì',
   BACKUP_OK: 'Sao lưu thành công',
   MENU_REVIEW: 'Món chờ duyệt',
+  EINVOICE_ALERT: 'Hóa đơn điện tử cần xử lý',
 };
 const BACKUP_OK_TITLE: ReadonlyMap<string, string> = new Map([
   ['DAILY', 'Sao lưu hằng ngày thành công'],

@@ -111,6 +111,10 @@ export class EinvoiceRepository {
         };
   }
 
+  async hasOpen(context: TransactionContext): Promise<boolean> {
+    return (await context.query("SELECT 1 FROM app.einvoice_jobs WHERE state IN ('PENDING', 'SENDING', 'SUBMITTED') LIMIT 1")).rowCount === 1;
+  }
+
   async markSending(context: TransactionContext, job: EinvoiceJob): Promise<boolean> {
     return (await context.query(MARK_SENDING_SQL, [job.environment, job.topupId, job.attempts])).rowCount === 1;
   }

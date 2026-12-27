@@ -472,7 +472,7 @@ export class OpsEngine {
     };
   }
 
-  async enqueueFreeNotice(context: TransactionContext, kind: Extract<NotificationKind, 'TEST' | 'DEPLOY' | 'MAINTENANCE' | 'MENU_REVIEW'>, severity: DiscordSeverity, content: Record<string, unknown>, dedupeKey: string): Promise<NotificationRow | undefined> {
+  async enqueueFreeNotice(context: TransactionContext, kind: Extract<NotificationKind, 'TEST' | 'DEPLOY' | 'MAINTENANCE' | 'MENU_REVIEW' | 'EINVOICE_ALERT'>, severity: DiscordSeverity, content: Record<string, unknown>, dedupeKey: string): Promise<NotificationRow | undefined> {
     const eff = await this.settings.load(context);
     const skipReason = this.#skipReason(eff, severity === 'INFO' ? 'CRITICAL' : severity, false);
     return this.incidents.enqueue(context, {

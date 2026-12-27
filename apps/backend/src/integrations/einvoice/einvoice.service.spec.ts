@@ -46,6 +46,7 @@ interface Script {
   readonly account?: AccountResult | Error;
   readonly env?: NodeJS.ProcessEnv;
   readonly buyer?: InvoiceBuyer;
+  readonly openJobs?: boolean;
 }
 
 interface Outcome {
@@ -69,6 +70,7 @@ async function run(due: EinvoiceJob, script: Script): Promise<Outcome> {
       includePending = pending;
       return waiting.shift() ?? null;
     },
+    hasOpen: async () => script.openJobs ?? false,
     markSending: async () => script.marked ?? true,
     finish: async (_context: unknown, _job: EinvoiceJob, value: EinvoiceJobUpdate) => {
       update = value;
@@ -361,6 +363,17 @@ describe('the switch, the series and the buyer when sending', () => {
   it('is silent when off and not configured, and reports the problem when on and not configured', async () => {
     expect((await run(job(), { enabled: false, env: {} })).result).toEqual({ outcome: 'OFF' });
     expect((await run(job(), { env: {} })).result).toEqual({ outcome: 'MISCONFIGURED', reason: 'EINVOICE_CLIENT_ID' });
+  });
+
+  it('still reports the missing setting while the switch is off but jobs are waiting, and stays silent when none are', async () => {
+    expect((await run(job(), { enabled: false, env: {}, openJobs: true })).result).toEqual({ outcome: 'MISCONFIGURED', reason: 'EINVOICE_CLIENT_ID' });
+    expect((await run(job(), { enabled: false, env: {}, openJobs: false })).result).toEqual({ outcome: 'OFF' });
+  });
+
+  it('hands every job that ends FAILED or MANUAL, with its top-up id, to the Discord notice', async () => {
+    const due = job();
+    const result = await run(due, { ...sent, create: { kind: 'REFUSED', code: 'BUYER_REJECTED' } });
+    expect(result.result).toEqual({ outcome: 'OK', needsAttention: ['BUYER_REJECTED'], attention: [{ code: 'BUYER_REJECTED', topupId: due.topupId }] });
   });
 
   it('sends the series of the year from the account, for the template code in use', async () => {
