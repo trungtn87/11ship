@@ -6310,3 +6310,55 @@ tr:nth-child(3n) .user-initials,
   }
 
 }
+
+.einvoice-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+
+.einvoice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.einvoice-actions:empty {
+  display: none;
+}
+
+.einvoice-env {
+  font-weight: 700;
+  white-space: normal;
+}
+
+.einvoice-owner {
+  overflow-wrap: anywhere;
+}
+
+.einvoice-check {
+  margin: 0 0 16px;
+}
+
+.einvoice-check-bad {
+  border-color: #b3490e;
+}
+
+.einvoice-filters {
+  flex-wrap: wrap;
+}
+
+.einvoice-filters > .input,
+.einvoice-filters > .select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}

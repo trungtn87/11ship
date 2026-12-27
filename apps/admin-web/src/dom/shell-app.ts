@@ -82,6 +82,8 @@ import { FinanceView } from './finance-view.js';
 import { FinanceAdminSource, FinanceRights, NO_FINANCE_RIGHTS, NOT_WIRED_FINANCE_ADMIN, TopupFilter } from '../core/finance-admin.js';
 import { FinanceOpsSource, NOT_WIRED_FINANCE_OPS } from '../core/finance-ops.js';
 import { FinanceOpsHost, OpsOverviewView, ReconciliationPageView, TransactionsView, WalletListView, WithdrawalDetailView, ShopBanksView, WithdrawalListView } from './finance-ops-view.js';
+import { EinvoiceDetailView, EinvoiceHost, EinvoiceListView } from './finance-einvoice-view.js';
+import { EinvoiceQuery, EinvoiceSource, NOT_WIRED_EINVOICE } from '../core/finance-einvoice.js';
 import { BankAccountsView, FinanceAdminHost, FINANCE_RECORD_REQUIRES_READ, openFinanceAccessDialog, TopupDetailView, TopupListView } from './finance-admin-view.js';
 import { NOT_WIRED_OPS, OpsLevel, OpsSource } from '../core/ops.js';
 import { OpsConfigView, OpsGatewayView, OpsHost, OpsIncidentDetailView, OpsIncidentsView, OpsLogsView, SysOpsOverviewView, OpsReleasesView, OpsVpsView, openOpsAccessDialog } from './ops-view.js';
@@ -180,6 +182,7 @@ export class ShellApp implements ShellHost {
     private readonly shopFinanceOps: FinanceOpsSource = NOT_WIRED_FINANCE_OPS,
     private readonly compliance?: ComplianceSource,
     private readonly moderation: ModerationSource = NOT_WIRED_MODERATION,
+    private readonly einvoices: EinvoiceSource = NOT_WIRED_EINVOICE,
   ) {}
 
   mount(parts: { readonly layout: ShellLayout; readonly role: AdminRole }): void {
@@ -515,6 +518,12 @@ export class ShellApp implements ShellHost {
         return;
       case 'finance-bank-accounts':
         this.#bankAccounts(content);
+        return;
+      case 'finance-einvoices':
+        this.#einvoiceList(content, { ...(route.status === undefined ? {} : { status: route.status }), ...(route.kind === undefined ? {} : { kind: route.kind }), ...(route.from === undefined ? {} : { from: route.from }), ...(route.to === undefined ? {} : { to: route.to }), ...(route.q === undefined ? {} : { q: route.q }) });
+        return;
+      case 'finance-einvoice':
+        this.#einvoiceDetail(content, route.id);
         return;
       case 'deliveries':
         this.#deliveryList(content, route.filter);
@@ -1015,6 +1024,37 @@ export class ShellApp implements ShellHost {
 
   #topupDetail(content: HTMLElement, id: string): void {
     const view = new TopupDetailView(content, this.#financeHost(), id);
+    this.#unsubscribe = () => view.dispose();
+    void view.load();
+  }
+
+  #einvoiceHost(): EinvoiceHost {
+    return {
+      source: this.einvoices,
+      newKey: this.newKey,
+      onSessionLost: () => this.onSessionLost(),
+      onForbidden: () => {
+        this.#loadFinanceRights();
+        if (this.#role === 'ADMIN') {
+          this.#loadGrants(true);
+        }
+      },
+      go: (route) => this.go(route),
+      login: () => this.history.restart(),
+      home: () => this.go({ name: 'home' }),
+      rights: () => this.#rights(),
+      now: () => this.clock.now(),
+    };
+  }
+
+  #einvoiceList(content: HTMLElement, query: EinvoiceQuery): void {
+    const view = new EinvoiceListView(content, this.#einvoiceHost(), query);
+    this.#unsubscribe = () => view.dispose();
+    void view.load();
+  }
+
+  #einvoiceDetail(content: HTMLElement, id: string): void {
+    const view = new EinvoiceDetailView(content, this.#einvoiceHost(), id);
     this.#unsubscribe = () => view.dispose();
     void view.load();
   }

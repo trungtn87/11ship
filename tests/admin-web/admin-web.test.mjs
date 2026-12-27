@@ -119,7 +119,7 @@ describe('menu by permission', () => {
     const finance = m.MENU.find((group) => group.id === 'finance').items[0];
     assert.deepEqual(
       finance.children.map((child) => child.label),
-      ['Tổng quan', 'Phí dịch vụ Shipper', 'Nạp tiền', 'Yêu cầu hoàn quán', 'Tài khoản ngân hàng quán chờ xác minh', 'Yêu cầu hoàn', 'Giao dịch', 'Đối soát', 'Tài khoản nhận tiền'],
+      ['Tổng quan', 'Phí dịch vụ Shipper', 'Nạp tiền', 'Yêu cầu hoàn quán', 'Tài khoản ngân hàng quán chờ xác minh', 'Yêu cầu hoàn', 'Giao dịch', 'Đối soát', 'Hóa đơn', 'Tài khoản nhận tiền'],
     );
     assert.ok(finance.children.every((child) => child.ready && child.route !== undefined));
     assert.ok(ids(m.visibleMenu('SYSTEM')).includes('finance-reconciliation'));
@@ -128,7 +128,7 @@ describe('menu by permission', () => {
     assert.ok(topupsOnly.includes('finance-topups') && !topupsOnly.includes('finance-withdrawals'));
     assert.equal(m.canOpenRoute('ADMIN', new Set(['driver-wallets']), { name: 'finance-topups' }), false);
     const readOnly = ids(m.visibleMenu('ADMIN', new Set(['topups'])));
-    assert.deepEqual(readOnly.filter((id) => id.startsWith('finance')), ['finance', 'finance-topups']);
+    assert.deepEqual(readOnly.filter((id) => id.startsWith('finance')), ['finance', 'finance-topups', 'finance-einvoices']);
     assert.ok(!ids(m.visibleMenu('ADMIN', new Set(['topups', 'driver-wallets', 'withdrawals', 'drivers']))).includes('finance-bank-accounts'));
     assert.ok(ids(m.visibleMenu('SYSTEM')).includes('finance-bank-accounts'));
     assert.equal(m.canOpenRoute('ADMIN', new Set(['topups']), { name: 'finance-bank-accounts' }), false);

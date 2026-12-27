@@ -2,6 +2,7 @@
 import { DELIVERY_GROUPS } from './deliveries.js';
 import { TOPUP_TABS, TopupTab, WITHDRAWAL_TABS, WithdrawalTab } from './finance.js';
 import { TopupFilter, TOPUP_FILTERS } from './finance-admin.js';
+import { EINVOICE_FILTERS, EINVOICE_KINDS, EinvoiceFilter, EinvoiceKind, isRealDay } from './finance-einvoice.js';
 import { WithdrawalFilterOps, WITHDRAWAL_FILTERS } from './finance-ops.js';
 import { InvitationStatus, INVITATION_STATUSES, isUuid } from './provisioning-api.js';
 import { SHIPPER_FILTERS, ShipperFilter } from './shippers.js';
@@ -53,6 +54,8 @@ export type Route =
   | { readonly name: 'finance-shop-withdrawals'; readonly status?: WithdrawalFilterOps }
   | { readonly name: 'finance-shop-withdrawal'; readonly id: string }
   | { readonly name: 'finance-bank-accounts' }
+  | { readonly name: 'finance-einvoices'; readonly status?: EinvoiceFilter; readonly kind?: EinvoiceKind; readonly from?: string; readonly to?: string; readonly q?: string }
+  | { readonly name: 'finance-einvoice'; readonly id: string }
   | { readonly name: 'finance-topup'; readonly id: string }
   | { readonly name: 'finance-withdrawals'; readonly tab?: WithdrawalTab; readonly status?: WithdrawalFilterOps }
   | { readonly name: 'finance-withdrawal'; readonly id: string }
@@ -300,6 +303,22 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
     }
     case '/finance/bank-accounts':
       return { name: 'finance-bank-accounts' };
+    case '/finance/einvoices': {
+      const params = new URLSearchParams(search);
+      const status = params.get('status');
+      const kind = params.get('kind');
+      const from = params.get('from');
+      const to = params.get('to');
+      const q = params.get('q')?.trim();
+      return {
+        name: 'finance-einvoices',
+        ...(status !== null && (EINVOICE_FILTERS as readonly string[]).includes(status) ? { status: status as EinvoiceFilter } : {}),
+        ...(kind !== null && (EINVOICE_KINDS as readonly string[]).includes(kind) ? { kind: kind as EinvoiceKind } : {}),
+        ...(from !== null && isRealDay(from) ? { from } : {}),
+        ...(to !== null && isRealDay(to) ? { to } : {}),
+        ...(q !== undefined && q !== '' && q.length <= 64 ? { q } : {}),
+      };
+    }
     case '/finance/topups': {
       const status = new URLSearchParams(search).get('status');
       if (status !== null && (TOPUP_FILTERS as readonly string[]).includes(status)) {
@@ -320,6 +339,10 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
   }
   const shopWithdrawal = /^\/finance\/shop-withdrawals\/([^/]+)$/.exec(path);
   if (shopWithdrawal !== null && isUuid(shopWithdrawal[1])) return { name: 'finance-shop-withdrawal', id: shopWithdrawal[1] };
+  const einvoice = /^\/finance\/einvoices\/([^/]+)$/.exec(path);
+  if (einvoice !== null && isUuid(einvoice[1])) {
+    return { name: 'finance-einvoice', id: einvoice[1] };
+  }
   const topup = /^\/finance\/topups\/([^/]+)$/.exec(path);
   if (topup !== null && isUuid(topup[1])) {
     return { name: 'finance-topup', id: topup[1] };
@@ -441,6 +464,17 @@ export function formatRoute(route: Route): string {
       return '/finance/shop-withdrawals/' + route.id;
     case 'finance-bank-accounts':
       return '/finance/bank-accounts';
+    case 'finance-einvoices': {
+      const params = new URLSearchParams();
+      for (const key of ['status', 'kind', 'from', 'to', 'q'] as const) {
+        const value = route[key];
+        if (value !== undefined) params.set(key, value);
+      }
+      const text = params.toString();
+      return text === '' ? '/finance/einvoices' : `/finance/einvoices?${text}`;
+    }
+    case 'finance-einvoice':
+      return `/finance/einvoices/${route.id}`;
     case 'finance-topup':
       return `/finance/topups/${route.id}`;
     case 'finance-withdrawals':
