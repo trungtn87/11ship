@@ -6,6 +6,7 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AccountActivityRegistry } from './account-activity-registry';
 import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
+import { TopupInvoiceBuyers } from '../../finance/invoice-buyer/topup-invoice-buyers';
 import { WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
 import { WalletAdjustmentService } from '../../finance/wallet/wallet-adjustment-service';
 
@@ -22,6 +23,7 @@ export class AccountDeletionFinalizer {
     private readonly drivers: DriverEligibilityReader,
     private readonly walletActivity: WalletAccountActivityReader,
     private readonly wallets: WalletAdjustmentService,
+    private readonly invoiceBuyers: TopupInvoiceBuyers,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
   ) {}
 
@@ -64,6 +66,7 @@ export class AccountDeletionFinalizer {
     if (!(await this.accounts.anonymize(context, account, unusable))) {
       throw new TechnicalError('internal', 'Locked account could not be anonymized');
     }
+    await this.invoiceBuyers.eraseForUser(context, account.userId);
     return { kind: 'DELETED', relatedData: related };
   }
 

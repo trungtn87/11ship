@@ -325,6 +325,7 @@ describe('AllExceptionsFilter', () => {
         'INVALID_SERVICE_AREA',
         'INVALID_SHOP_BANNER',
         'INVALID_SHOP_LOGO',
+        'INVOICE_BUYER_INVALID',
         'LOGIN_RATE_LIMITED',
         'MENU_CATEGORY_NAME_TAKEN',
         'MENU_CATEGORY_NAME_TAKEN_INACTIVE',

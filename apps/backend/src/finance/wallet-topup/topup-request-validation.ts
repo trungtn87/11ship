@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { exactObject } from '../../accounts/auth/auth-validation';
+import { InvoiceBuyer, parseTopupAmountBody } from '../invoice-buyer/invoice-buyer';
 import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TOPUP_REQUEST_STATES, TopupListCursor, TopupRequestState } from '../wallet/topup-request-repository';
@@ -11,12 +12,8 @@ function reject(): never {
 export const TOPUP_LIST_DEFAULT_LIMIT = 20;
 export const TOPUP_LIST_MAX_LIMIT = 50;
 
-export function parseCreateTopupRequest(body: unknown): { readonly amountVnd: number } {
-  const amount = exactObject(body, ['amount_vnd']).amount_vnd;
-  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) {
-    return reject();
-  }
-  return { amountVnd: amount };
+export function parseCreateTopupRequest(body: unknown): { readonly amountVnd: number; readonly invoiceBuyer: InvoiceBuyer | undefined } {
+  return parseTopupAmountBody(body, reject);
 }
 
 export function parseReportTopupRequest(body: unknown): void {

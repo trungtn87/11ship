@@ -10,8 +10,14 @@ const SQL = `
    ORDER BY t.created_at
    LIMIT $2`;
 
+const REQUEST_SQL = 'SELECT request_id FROM app.shop_wallet_topups WHERE topup_id = $1::uuid';
+
 @Injectable()
 export class ShopWalletInvoiceSourceReader {
+  async requestIdOf(context: TransactionContext, topupId: string): Promise<string | undefined> {
+    return (await context.query<{ request_id: string | null }>(REQUEST_SQL, [topupId])).rows[0]?.request_id ?? undefined;
+  }
+
   async unqueuedTopups(context: TransactionContext, environment: string, sinceIso: string, limit: number): Promise<UnqueuedTopup[]> {
     const result = await context.query<{ topup_id: string; owner_id: string; actual_amount_vnd: string; received_at: Date }>(SQL, [sinceIso, limit, environment]);
     return result.rows.map((row) => ({ topupId: row.topup_id, ownerId: row.owner_id, amountVnd: Number(row.actual_amount_vnd), paidAtIso: row.received_at.toISOString() }));

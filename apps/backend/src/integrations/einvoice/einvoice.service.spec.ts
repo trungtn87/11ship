@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
+import { InvoiceBuyer } from '../../finance/invoice-buyer/invoice-buyer';
 import { AccountResult, CreateResult, EinvoiceClient, FoundInvoice, HttpEinvoiceClient, LookupResult, StatusResult } from './einvoice-client';
 import { EinvoiceAccountSource } from './einvoice-account';
 import { EINVOICE_SANDBOX_URL, readEinvoiceConfig } from './einvoice-config';
@@ -23,7 +24,7 @@ const FOUND: FoundInvoice = { status: 'issued', referenceCode: 'topup-1', invoic
 
 function job(overrides: Partial<EinvoiceJob> = {}): EinvoiceJob {
   return {
-    environment: 'SANDBOX', topupId: 'topup-1', providerAccountId: 'unit-provider', amountVnd: 100000, buyerName: 'Nguyễn A', buyerPhone: '+84900000000',
+    environment: 'SANDBOX', topupId: 'topup-1', providerAccountId: 'unit-provider', amountVnd: 100000, sourceKind: 'SHIPPER_TOPUP',
     paidAtMs: NOW - 60_000, sentAtMs: null, state: 'PENDING', attempts: 1, trackingCode: null, ...overrides,
   };
 }
@@ -44,6 +45,7 @@ interface Script {
   readonly enabledAtSend?: () => boolean;
   readonly account?: AccountResult | Error;
   readonly env?: NodeJS.ProcessEnv;
+  readonly buyer?: InvoiceBuyer;
 }
 
 interface Outcome {
@@ -122,7 +124,7 @@ async function run(due: EinvoiceJob, script: Script): Promise<Outcome> {
       enqueuedSince = since;
     },
   };
-  const result = await new EinvoiceService(transactions as never, repository, queue as never, client, settings as never, new EinvoiceAccountSource(client)).runOnce(script.env ?? ENV, script.now ?? (() => NOW));
+  const result = await new EinvoiceService(transactions as never, repository, queue as never, client, settings as never, new EinvoiceAccountSource(client), { buyerOf: async () => script.buyer } as never).runOnce(script.env ?? ENV, script.now ?? (() => NOW));
   return { update, posts, body, includePending, enqueuedSince, result };
 }
 
@@ -388,11 +390,22 @@ describe('the switch, the series and the buyer when sending', () => {
     expect(await run(job({ paidAtMs: after - 5000 }), { ...sent, account: old, now: () => after })).toMatchObject({ posts: 0, update: { error: 'SERIES_NOT_FOUND' } });
   });
 
-  it('sends every invoice to the generic consumer buyer and never the name or the phone of the payer', async () => {
-    const { body } = await run(job({ buyerName: 'Nguyễn Văn A', buyerPhone: '+84911222333' }), sent);
+  it('sends the generic consumer buyer when the top-up carries no buyer, and never a phone', async () => {
+    const { body } = await run(job(), sent);
     expect(body?.buyer).toEqual({ type: 'personal', name: 'Bán cho người tiêu dùng' });
-    expect(JSON.stringify(body)).not.toMatch(/Nguyễn Văn A|84911222333|phone/);
+    expect(JSON.stringify(body)).not.toMatch(/phone/);
     expect(body).toMatchObject({ total_amount: 100000 });
+  });
+
+  it('sends the buyer details of a personal buyer with the national id and an optional email', async () => {
+    const buyer: InvoiceBuyer = { type: 'personal', name: 'Nguyễn Văn A', nationalId: '012345678901', address: '1 Lê Lợi', email: null };
+    expect((await run(job(), { ...sent, buyer })).body?.buyer).toEqual({ type: 'personal', name: 'Nguyễn Văn A', national_id: '012345678901', address: '1 Lê Lợi' });
+    expect((await run(job(), { ...sent, buyer: { ...buyer, email: 'a@example.test' } })).body?.buyer).toMatchObject({ email: 'a@example.test' });
+  });
+
+  it('sends a company buyer with the tax code and the legal name', async () => {
+    const buyer: InvoiceBuyer = { type: 'company', name: 'Công ty ABC', taxCode: '0101234567-001', address: '2 Hai Bà Trưng', email: null };
+    expect((await run(job(), { ...sent, buyer })).body?.buyer).toEqual({ type: 'company', name: 'Công ty ABC', legal_name: 'Công ty ABC', tax_code: '0101234567-001', address: '2 Hai Bà Trưng' });
   });
 });
 

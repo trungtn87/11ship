@@ -260,6 +260,10 @@
     "1801440000000_einvoice-setting-key": {
       "sha256": "710c77819c265f1ce3f8b5208433fa4963fff8164a39aca057242fdf8f177c6b",
       "review": "2026-12-27, switch for automatic e-invoices on wallet top-ups (database and money area, pending review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept einvoice_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any einvoice_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801526400000_topup-invoice-buyers": {
+      "sha256": "32b7ec4768095ab1a11a43f647f890452679864c4393b51659823218642654c4",
+      "review": "2026-12-27, e-invoice buyer details on a top-up request (database, money and personal-data area, pending review). Up adds app.topup_invoice_buyers (one row per top-up request that carried buyer details, keyed by owner kind and request id, with the creating user for erasure; national id or tax code required and checked by CHECK constraints (NOT NULL explicit); SELECT, INSERT, DELETE granted to ship11_app when that role exists) and drops NOT NULL from buyer_name and buyer_phone of app.einvoice_jobs because new jobs no longer store the payer's name or phone; no existing row is rewritten. The previous backend keeps working after Up: it never reads the new table and still writes both job columns. Apply the schema before starting the new backend. Down refuses while any buyer row exists or any job has a NULL buyer_name or buyer_phone, then drops the table and restores NOT NULL. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

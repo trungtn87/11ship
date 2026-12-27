@@ -53,6 +53,7 @@ function harness(current: TopupRequestRow | undefined) {
     {} as never,
     audit as never,
     outbox as never,
+    {} as never,
   );
   const principal = { userId: OWNER_USER } as never;
   return { service, requests, audit, outbox, principal };

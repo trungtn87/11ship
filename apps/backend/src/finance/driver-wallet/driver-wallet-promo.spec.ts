@@ -21,6 +21,7 @@ function summary(promo: { remainingVnd: bigint; refundVnd: bigint }, feeFree = f
     { limits: async () => ({ topupMinVnd: 10_000, withdrawMinVnd: 10_000 }) },
     { current: async () => ({ amountVnd: 1_000n }) },
     { isFreeAt: () => feeFree },
+    { promptState: async () => ({ invoice_prompt_enabled: false, last_invoice_buyer: null }) },
   ];
   const service = new (DriverWalletService as unknown as new (...args: unknown[]) => DriverWalletService)(...deps);
   return { run: () => service.summary({ userId: 'u' } as never), asked };

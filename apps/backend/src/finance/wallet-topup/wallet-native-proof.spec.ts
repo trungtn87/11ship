@@ -77,7 +77,7 @@ describe('native wallet request proof over the HTTP pipeline', () => {
     const response = await fetch(base + path, { method: 'POST', headers: headers(path, body), body });
     expect(response.status).toBe(201);
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create.mock.calls[0]).toEqual([expect.objectContaining({ platform: 'ANDROID', app: 'SHIP' }), 100000, expect.any(String), expect.any(String)]);
+    expect(create.mock.calls[0]).toEqual([expect.objectContaining({ platform: 'ANDROID', app: 'SHIP' }), 100000, undefined, expect.any(String), expect.any(String)]);
   });
 
   it('accepts a signed cancellation under the same wallet prefix', async () => {

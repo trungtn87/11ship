@@ -10,10 +10,8 @@ import { vietnamDateTime } from '../../apps/backend/src/integrations/einvoice/ei
 import { EinvoiceQueue } from '../../apps/backend/src/integrations/einvoice/einvoice-queue';
 import { ShopWalletInvoiceSourceReader } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-invoice-source-reader';
 import { WalletInvoiceSourceReader } from '../../apps/backend/src/finance/wallet/wallet-invoice-source-reader';
-import { ShopInvoiceBuyerReader } from '../../apps/backend/src/merchants/shop/shop-invoice-buyer-reader';
-import { DriverInvoiceBuyerReader } from '../../apps/backend/src/orders-delivery/driver/driver-invoice-buyer-reader';
 import { EinvoiceService } from '../../apps/backend/src/integrations/einvoice/einvoice.service';
-import { accountParts, switchStub } from './support/einvoice-fixtures';
+import { accountParts, buyerSource, switchStub } from './support/einvoice-fixtures';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
@@ -169,7 +167,7 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
         ...accountParts,
       };
       const transactions = { withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(ctx()) };
-      const einvoices = new EinvoiceService(transactions as never, new EinvoiceRepository(), new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverInvoiceBuyerReader(), new ShopInvoiceBuyerReader()), client, switchStub(true, Date.parse(since)), new EinvoiceAccountSource(client));
+      const einvoices = new EinvoiceService(transactions as never, new EinvoiceRepository(), new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader()), client, switchStub(true, Date.parse(since)), new EinvoiceAccountSource(client), buyerSource());
       const env = { EINVOICE_CLIENT_ID: 'i', EINVOICE_CLIENT_SECRET: 's', EINVOICE_PROVIDER_ACCOUNT_ID: 'p' } as NodeJS.ProcessEnv;
       const jobs = async () => (await connection.query('SELECT source_kind, amount_vnd::text AS amount, state, invoice_number FROM app.einvoice_jobs')).rows;
       const now = () => paidAtMs;

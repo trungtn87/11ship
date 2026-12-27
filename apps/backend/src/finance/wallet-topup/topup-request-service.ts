@@ -14,6 +14,8 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { TopupRequestRepository, TopupRequestRow } from '../wallet/topup-request-repository';
 import { WalletService } from '../wallet/wallet-service';
+import { InvoiceBuyer, topupLogicalRequest } from '../invoice-buyer/invoice-buyer';
+import { TopupInvoiceBuyers } from '../invoice-buyer/topup-invoice-buyers';
 import { topupTransferCodeOf } from './topup-transfer-code';
 import { encodeCursor, TopupListQuery } from './topup-request-validation';
 
@@ -35,6 +37,7 @@ export class TopupRequestService {
     private readonly limits: ShipperWalletParametersReader,
     private readonly audit: AuditWriter,
     private readonly outbox: OutboxWriter,
+    private readonly buyers: TopupInvoiceBuyers,
   ) {}
 
   async receivingAccounts(principal: AuthPrincipal): Promise<JsonObject> {
@@ -83,14 +86,14 @@ export class TopupRequestService {
     });
   }
 
-  async create(principal: AuthPrincipal, amountVnd: number, key: string | readonly string[] | undefined, requestId: string): Promise<JsonObject> {
+  async create(principal: AuthPrincipal, amountVnd: number, invoiceBuyer: InvoiceBuyer | undefined, key: string | readonly string[] | undefined, requestId: string): Promise<JsonObject> {
     const outcome = await this.executor.execute(
       {
         scopeType: SCOPE_TYPE,
         scopeId: principal.userId,
         operationId: OPERATION.create,
         idempotencyKey: key,
-        logicalRequest: { amount_vnd: amountVnd },
+        logicalRequest: topupLogicalRequest(amountVnd, invoiceBuyer),
         replay: this.#replay(principal),
       },
       async (context) => {
@@ -114,6 +117,7 @@ export class TopupRequestService {
           amountVnd: BigInt(amountVnd),
           createdByUserId: actor.userId,
         });
+        await this.buyers.record(context, { kind: 'DRIVER', requestId: row.requestId, ownerId: driver.driverId, userId: actor.userId, buyer: invoiceBuyer });
         await this.#record(context, actor, requestId, OPERATION.create, 'created', row);
         return { status: 201, replayGuard: { user_id: actor.userId }, payload: view(row) };
       },
