@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { requesterPaysFee, seenFeeToApply } from './address-change-fee';
-import { AddressChangeService } from './address-change-service';
+import { AddressChangeService, previewView } from './address-change-service';
 import { AddressChangeRequestRow } from './address-change-repository';
 import { addressChangeView, feeAppliesOnAccept } from './address-change-views';
 import { parseCreateAddressChangeBody, parseDecideAddressChangeBody } from './address-change-validation';
@@ -106,5 +106,16 @@ describe('AddressChangeService.applySeenFee applies the fee to the agreement kin
 describe('who pays decides whether the customer echo counts', () => {
   it('counts only when the requester is the payer', () => {
     expect(['CUSTOMER', 'SENDER', 'RECIPIENT', 'SHOP', undefined].map(requesterPaysFee)).toEqual([true, true, false, false, false]);
+  });
+});
+
+describe('the preview tells whether the fee can apply', () => {
+  const quote = { originalFeeVnd: 25_000, newFeeVnd: 35_000, feeDifferenceVnd: 10_000, newLat: 21, newLng: 105.8 };
+  it('says so for who pays', () => {
+    expect(previewView(quote, 'CUSTOMER').fee_applicable).toBe(true);
+    expect(previewView(quote, 'SENDER').fee_applicable).toBe(true);
+    expect(previewView(quote, undefined).fee_applicable).toBe(true);
+    expect(previewView(quote, 'SHOP').fee_applicable).toBe(false);
+    expect(previewView(quote, 'RECIPIENT').fee_applicable).toBe(false);
   });
 });

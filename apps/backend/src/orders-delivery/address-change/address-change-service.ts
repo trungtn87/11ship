@@ -28,12 +28,13 @@ import { CancelAddressChangeInput, CreateAddressChangeInput, DecideAddressChange
 import { coordsEqual, requesterPaysFee, seenFeeToApply } from './address-change-fee';
 import { addressChangeView } from './address-change-views';
 
-function previewView(q: { originalFeeVnd: number | null; newFeeVnd: number | null; feeDifferenceVnd: number | null; newLat: number | null; newLng: number | null }): JsonObject {
+export function previewView(q: { originalFeeVnd: number | null; newFeeVnd: number | null; feeDifferenceVnd: number | null; newLat: number | null; newLng: number | null }, feePayer: string | undefined): JsonObject {
   return {
     original_fee_vnd: q.originalFeeVnd,
     new_fee_vnd: q.newFeeVnd,
     fee_difference_vnd: q.feeDifferenceVnd,
     fee_recalculated: q.newLat !== null && q.newLng !== null && q.newFeeVnd !== null,
+    fee_applicable: feePayer === undefined || requesterPaysFee(feePayer),
   };
 }
 
@@ -379,7 +380,7 @@ export class AddressChangeService {
       if (running !== undefined && (running.pickedUpAtMs !== null || ['picked_up', 'delivering', 'completed', 'failed'].includes(running.state))) {
         throw new AppError('CANNOT_CHANGE_AFTER_PICKUP');
       }
-      return previewView(await this.#quoteOrderChange(context, order, running, input, false));
+      return previewView(await this.#quoteOrderChange(context, order, running, input, false), running?.feePayer);
     });
   }
 
@@ -396,7 +397,7 @@ export class AddressChangeService {
       if (delivery.pickedUpAtMs !== null || ['picked_up', 'delivering'].includes(delivery.state)) {
         throw new AppError('CANNOT_CHANGE_AFTER_PICKUP');
       }
-      return previewView(await this.#quoteDeliveryChange(context, delivery, input, false));
+      return previewView(await this.#quoteDeliveryChange(context, delivery, input, false), delivery.feePayer);
     });
   }
 
