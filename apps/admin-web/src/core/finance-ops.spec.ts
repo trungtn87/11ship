@@ -182,6 +182,30 @@ describe('finance ops client (M04-C)', () => {
       { path: `${path}/${ID}/reconcile`, key: 'k5', csrf: 'csrf-1', body: { expected_version: 3, outcome: 'CONFIRMED_PAID', reason_code: 'STATEMENT_CONFIRMED', destination_checked: true, evidence: wire } },
     ]);
   });
+  it.each([false, true])('shop=%s: correct-evidence sends REPLACE_EVIDENCE with destination_checked and evidence, MONEY_RETURNED with bank_confirmed_returned only', async (shop) => {
+    const path = shop ? '/admin/finance/shop-withdrawals' : '/admin/finance/withdrawals';
+    const { transport, requests } = scripted(reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }));
+    const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport, shop), session());
+    const evidence = { actualVnd: 50000, bankId: 'VCB', accountId: ACC, transactionId: '000AbC', paidAt: '2026-10-18T09:30:00.000Z' };
+    const wire = { actual_amount_vnd: 50000, bank_id: 'VCB', system_owned_account_id: ACC, canonical_transaction_id: '000AbC', paid_at: '2026-10-18T09:30:00.000Z' };
+    expect(await source.correctEvidence({ key: 'c1', withdrawalId: ID, version: 4, mode: 'REPLACE_EVIDENCE', reasonCode: 'WRONG_AMOUNT', evidence, destinationChecked: true })).toEqual({ kind: 'ok' });
+    expect(await source.correctEvidence({ key: 'c2', withdrawalId: ID, version: 4, mode: 'REPLACE_EVIDENCE', reasonCode: 'WRONG_AMOUNT', evidence, destinationChecked: false })).toEqual({ kind: 'ok' });
+    expect(await source.correctEvidence({ key: 'c3', withdrawalId: ID, version: 4, mode: 'MONEY_RETURNED', reasonCode: 'BANK_RETURNED', bankConfirmedReturned: true, destinationChecked: true, evidence })).toEqual({ kind: 'ok' });
+    expect(await source.correctEvidence({ key: 'c4', withdrawalId: ID, version: 4, mode: 'MONEY_RETURNED', reasonCode: 'BANK_RETURNED' })).toEqual({ kind: 'ok' });
+    expect(requests.map((r) => ({ path: r.path, key: r.idempotencyKey, csrf: r.csrf, body: r.body }))).toEqual([
+      { path: `${path}/${ID}/correct-evidence`, key: 'c1', csrf: 'csrf-1', body: { expected_version: 4, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence: wire, destination_checked: true } },
+      { path: `${path}/${ID}/correct-evidence`, key: 'c2', csrf: 'csrf-1', body: { expected_version: 4, mode: 'REPLACE_EVIDENCE', reason_code: 'WRONG_AMOUNT', evidence: wire } },
+      { path: `${path}/${ID}/correct-evidence`, key: 'c3', csrf: 'csrf-1', body: { expected_version: 4, mode: 'MONEY_RETURNED', reason_code: 'BANK_RETURNED', bank_confirmed_returned: true } },
+      { path: `${path}/${ID}/correct-evidence`, key: 'c4', csrf: 'csrf-1', body: { expected_version: 4, mode: 'MONEY_RETURNED', reason_code: 'BANK_RETURNED' } },
+    ]);
+  });
+  it('correct-evidence with no session token sends nothing, and a lost answer is UNKNOWN', async () => {
+    const none = scripted(reply(200, { data: {} }));
+    expect(await createFinanceOpsSource(new AdminFinanceOpsApi(none.transport), session(null)).correctEvidence({ key: 'k', withdrawalId: ID, version: 1, mode: 'MONEY_RETURNED', reasonCode: 'OTHER', bankConfirmedReturned: true })).toEqual({ kind: 'session-expired' });
+    expect(none.requests.length).toBe(0);
+    const lost = scripted('throw');
+    expect(await createFinanceOpsSource(new AdminFinanceOpsApi(lost.transport), session()).correctEvidence({ key: 'k', withdrawalId: ID, version: 1, mode: 'MONEY_RETURNED', reasonCode: 'OTHER', bankConfirmedReturned: true })).toEqual({ kind: 'unknown' });
+  });
   it('the commission change and the audited check carry their keys; the check returns its result', async () => {
     const { transport, requests } = scripted(reply(200, { data: { current: { version: 2, commission_vnd: 2000, created_at: '2026-10-18T03:00:00.000Z' } } }), reply(200, { data: { checked_wallets: 4, drift_wallets: 1, drift_withdrawals: 0, recorded: true } }));
     const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport), session());
