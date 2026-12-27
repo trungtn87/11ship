@@ -19,6 +19,7 @@
         "Chủ quán: thông tin liên hệ, địa chỉ và vị trí quán, thực đơn, hình ảnh, giờ nhận đơn, hồ sơ xét duyệt và dữ liệu phục vụ quản trị đơn. Tên, địa chỉ, hình ảnh, thực đơn và thông tin liên hệ mà quán công khai có thể được người xem trang quán nhìn thấy.",
         "Shipper: hồ sơ cá nhân, biển số xe, trạng thái nhận đơn, địa điểm lấy/giao, vị trí phục vụ ghép đơn và theo dõi giao hàng, thông tin tài khoản ngân hàng khi cần đối soát và thanh toán.",
         "Để kiểm tra phí dịch vụ của quán và shipper, chúng tôi ghi nhận số dư, khoản nạp, phí đã trừ, khoản chờ xử lý và yêu cầu nhận lại số dư. Dữ liệu chuyển khoản có thể gồm mã giao dịch, số tiền, thời điểm, nội dung chuyển khoản và thông tin ngân hàng cần thiết để đối chiếu hoặc hoàn trả.",
+        "Khi bạn chọn lấy hóa đơn điện tử khi nạp tiền, chúng tôi lưu tên, địa chỉ, số định danh cá nhân hoặc mã số thuế và email (nếu có) bạn nhập, dùng để xuất hóa đơn và điền sẵn cho lần nạp sau. Các thông tin này được gửi cho nhà cung cấp dịch vụ hóa đơn điện tử (SePay) để xuất hóa đơn. Bản chúng tôi lưu được xóa khi việc xóa tài khoản của bạn hoàn tất; hóa đơn đã xuất ở nhà cung cấp không bị xóa theo.",
         "Dữ liệu hỗ trợ có thể gồm tin nhắn trong đơn, đánh giá, hình ảnh đính kèm phản ánh, thông báo và lịch sử đồng ý theo phiên bản.",
         "An ninh hệ thống: nhật ký thao tác, sự kiện đăng nhập, mã nhận dạng thiết bị và thông tin kỹ thuật cần thiết để phát hiện truy cập trái phép, chống gian lận, kiểm toán và khắc phục sự cố."
       ]
