@@ -475,6 +475,7 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     await pool.query(`DELETE FROM app.notification_offer_rounds WHERE user_id IN (${owner})`, [normalizedPhone]);
     await pool.query(`DELETE FROM app.notification_settings WHERE user_id IN (${owner})`, [normalizedPhone]);
     await pool.query(`DELETE FROM app.notification_push_tokens WHERE user_id IN (${owner})`, [normalizedPhone]);
+    await pool.query(`DELETE FROM app.topup_invoice_buyers WHERE user_id IN (${owner})`, [normalizedPhone]);
     try {
       await pool.query('DELETE FROM app.users WHERE phone_normalized = $1', [normalizedPhone]);
       break;
