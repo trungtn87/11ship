@@ -158,7 +158,7 @@ describe('e-invoice settings and amounts', () => {
     expect(request(ENV)).toMatchObject({ invoice_series: 'C26TSE', total_amount: 100000, reference_code: 'topup-1', is_draft: false, issued_date: '2026-12-24 09:59:00', items: [{ unit_price: 90909, tax_amount: 9091 }] });
     expect(request({ ...ENV, EINVOICE_TEMPLATE_CODE: '2' })).toMatchObject({
       total_amount: 100000,
-      items: [{ line_number: 1, line_type: 1, item_name: 'Phí dịch vụ nền tảng 11Ship', quantity: 1, unit_price: 100000 }],
+      items: [{ line_number: 1, line_type: 1, item_code: 'PDV11SHIP', item_name: 'Phí dịch vụ nền tảng 11Ship', unit: 'Lần', quantity: 1, unit_price: 100000 }],
     });
     expect(JSON.stringify(request({ ...ENV, EINVOICE_TEMPLATE_CODE: '2' }))).not.toContain('tax_');
   });
@@ -282,10 +282,21 @@ describe('SePay eInvoice responses', () => {
     expect(calls).toBe(8);
   });
 
+  it('accepts both 200 and 202 with a tracking code as accepted, and a 202 without one as uncertain', async () => {
+    const accepted = { success: true, data: { tracking_code: 'trk-1' } };
+    await replies([token, [202, accepted], [200, accepted], [202, { success: true, data: {} }], [202, { success: false, data: { tracking_code: 'trk-1' } }]], async (client) => {
+      expect(await client.create(config, {}, () => true)).toEqual({ kind: 'ACCEPTED', trackingCode: 'trk-1' });
+      expect(await client.create(config, {}, () => true)).toEqual({ kind: 'ACCEPTED', trackingCode: 'trk-1' });
+      expect(await client.create(config, {}, () => true)).toEqual({ kind: 'UNCERTAIN', code: 'HTTP_202' });
+      expect(await client.create(config, {}, () => true)).toEqual({ kind: 'UNCERTAIN', code: 'HTTP_202' });
+    });
+  });
+
   it('fetches a new token after an expired one and reports a refused login without the credentials', async () => {
-    await replies([token, [401, { error: { code: 'TOKEN_EXPIRED' } }], token, [404, { success: false, error: { code: 'NOT_FOUND' } }], [404, {}], [401, {}]], async (client) => {
+    await replies([token, [401, { error: { code: 'TOKEN_EXPIRED' } }], token, [404, { success: false, error: { code: 'EINVOICE_DOCUMENT_NOT_FOUND' } }], [404, { success: false, error: { code: 'NOT_FOUND' } }], [404, {}], [401, {}]], async (client) => {
       expect(await client.create(config, {}, () => true)).toEqual({ kind: 'NOT_CREATED', code: 'TOKEN_EXPIRED' });
       expect(await client.lookup(config, 'topup-1')).toEqual({ kind: 'NOT_FOUND' });
+      expect(await client.lookup(config, 'topup-1')).toEqual({ kind: 'UNKNOWN', code: 'NOT_FOUND' });
       expect(await client.lookup(config, 'topup-1')).toEqual({ kind: 'UNKNOWN', code: 'HTTP_404' });
       expect(await new HttpEinvoiceClient().authorize(config)).toBe('TOKEN_HTTP_401');
     });
@@ -421,9 +432,11 @@ describe('SePay account and quota responses', () => {
   });
 
   it('reads the quota left and refuses an unreadable value or a refused login', async () => {
-    await replies([token, [200, { data: { quota_remaining: '534' } }], [200, { data: { quota_remaining: 'abc' } }], [200, {}], [401, {}]], async (client) => {
-      expect(await client.usage(config)).toEqual({ kind: 'OK', quotaRemaining: 534 });
-      expect(await client.usage(config)).toEqual({ kind: 'UNKNOWN', code: 'QUOTA_INVALID' });
+    const cases: [unknown, number | null][] = [[999, 999], [0, 0], [-1, null], [1.5, null], [null, null], ['534', 534], ['-3', null], ['1.5', null], ['abc', null], [Number.MAX_SAFE_INTEGER + 2, null]];
+    await replies([token, ...cases.map(([quota]): [number, unknown] => [200, { data: { quota_remaining: quota } }]), [200, {}], [401, {}]], async (client) => {
+      for (const [, expected] of cases) {
+        expect(await client.usage(config)).toEqual(expected === null ? { kind: 'UNKNOWN', code: 'QUOTA_INVALID' } : { kind: 'OK', quotaRemaining: expected });
+      }
       expect(await client.usage(config)).toEqual({ kind: 'UNKNOWN', code: 'QUOTA_INVALID' });
       expect(await client.usage(config)).toEqual({ kind: 'UNKNOWN', code: 'HTTP_401' });
     });
