@@ -1,6 +1,6 @@
 # SYSTEM password recovery — local/CI only (M01-RESET)
 
-`npm run admin-auth:recover-system -- --check|--apply` recovers the password of the **existing** SYSTEM account on a **local development/test database**. It is not a production/VPS procedure and not an email-recovery bypass: no recovery email, OTP or `verified_at` is involved. TOTP stays as it is.
+`npm run admin-auth:recover-system -- --check|--apply` recovers the password of the **existing** SYSTEM account on a **local development/test database**. It is not the VPS procedure (see system-recovery-server.md) and not an email-recovery bypass: no recovery email, OTP or `verified_at` is involved. TOTP stays as it is.
 
 ## Preconditions (checked before any connection or secret is read)
 - `APP_ENV=development|test`, `HOST` loopback, `DATABASE_URL` host loopback, and the connected database/`current_user`/`session_user` are `ship11_dev` or `ship11_test`. Anything else (staging, production, remote host, missing variable) is refused with exit 1.

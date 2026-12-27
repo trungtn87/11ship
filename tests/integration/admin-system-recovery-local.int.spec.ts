@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { ADMIN_PREAUTH_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { AdminChallengeRepository } from '../../apps/backend/src/admin/admin-auth/admin-challenge-repository';
 import { runAdminAuthCli } from '../../apps/backend/src/admin/admin-auth/cli/admin-auth-cli';
+import { AdminFactorRepository } from '../../apps/backend/src/admin/admin-auth/admin-factor-repository';
 import { AdminMembershipRepository } from '../../apps/backend/src/admin/admin-auth/admin-membership-repository';
 import { AdminSessionRepository } from '../../apps/backend/src/admin/admin-auth/admin-session-repository';
 import { SystemRecoveryService } from '../../apps/backend/src/admin/admin-auth/system-recovery-service';
@@ -173,11 +174,101 @@ describe('M01-RESET - local SYSTEM recovery CLI', () => {
       new AdminChallengeRepository(),
       new AdminPasswordVerifier(new Argon2idPasswordHasher()),
       new AuditWriter({ idGenerator: () => collide }),
+      new AdminFactorRepository(),
     );
     const before = await userState(system.userId);
     await expect(service.apply({ phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: await versionOf(system.userId) })).rejects.toBeDefined();
     expect(await userState(system.userId)).toEqual(before);
     expect((await app.call('GET', '/me', { cookies: sessionCookies(first) })).status).toBe(200);
+  });
+
+  describe('server mode (VPS) service', () => {
+    const SERVER_ACTION = 'admin.auth.system_recovered_on_server.v1';
+    const transactions = () => new TransactionManager(poolClientSource(app.pool), { timeoutMs: 30_000, idleInTransactionTimeoutMs: 15_000 });
+    const serviceWith = (audit: AuditWriter = new AuditWriter()) =>
+      new SystemRecoveryService(
+        transactions(),
+        new UserRepository(),
+        new AdminMembershipRepository(),
+        new AdminSessionRevocationParticipant(),
+        new AdminSessionRepository(),
+        new AdminChallengeRepository(),
+        new AdminPasswordVerifier(new Argon2idPasswordHasher()),
+        audit,
+        new AdminFactorRepository(),
+      );
+    const factorRows = async (userId: string) => (await app.pool.query('SELECT factor_id FROM app.admin_totp_factors WHERE user_id = $1::uuid', [userId])).rows;
+
+    it('reset_totp removes the factor, revokes sessions, audits once, and the next login must enrol again', async () => {
+      const system = await createSystem(app);
+      const first = await enrollAndLogin(app, system);
+      const version = await versionOf(system.userId);
+      expect(await factorRows(system.userId)).toHaveLength(1);
+
+      const done = await serviceWith().apply({ phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: version, server: { resetTotp: true } });
+      expect(done).toEqual({ version: version + 1, totp: 'REMOVED' });
+      expect(await factorRows(system.userId)).toHaveLength(0);
+      expect((await app.call('GET', '/me', { cookies: sessionCookies(first) })).status).toBe(401);
+      expect(await count(app.pool, 'SELECT 1 FROM app.admin_sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [system.userId])).toBe(0);
+      const login = await app.call('POST', '/login', { body: loginBody(system, { password: NEW_PASSWORD }) });
+      expect(login.status).toBe(200);
+      expect(adminData(login).next_step).toBe('ENROLL_TOTP');
+      const audit = await app.pool.query<{ metadata: Record<string, unknown> }>('SELECT metadata FROM app.audit_logs WHERE action = $1 AND resource_id = $2', [SERVER_ACTION, system.userId]);
+      expect(audit.rows).toHaveLength(1);
+      expect(audit.rows[0]?.metadata).toEqual({ execution_context: 'SERVER_OPERATOR', target_user_id: system.userId, version: version + 1, totp: 'REMOVED' });
+      expect(JSON.stringify(audit.rows[0])).not.toContain(NEW_PASSWORD);
+    });
+
+    it('without reset_totp the factor stays; with no factor the answer is NONE', async () => {
+      const kept = await createSystem(app);
+      await enrollAndLogin(app, kept);
+      const before = await factorRows(kept.userId);
+      const keptResult = await serviceWith().apply({ phoneNormalized: kept.phone.normalized, password: NEW_PASSWORD, expectedVersion: await versionOf(kept.userId), server: { resetTotp: false } });
+      expect(keptResult.totp).toBe('KEPT');
+      expect(await factorRows(kept.userId)).toEqual(before);
+      const bare = await createSystem(app);
+      const none = await serviceWith().apply({ phoneNormalized: bare.phone.normalized, password: NEW_PASSWORD, expectedVersion: await versionOf(bare.userId), server: { resetTotp: true } });
+      expect(none.totp).toBe('NONE');
+    });
+
+    it('a wrong phone, an ADMIN phone and a replayed version change nothing; two concurrent applies: exactly one wins', async () => {
+      const system = await createSystem(app);
+      await enrollAndLogin(app, system);
+      const admin = await createAdminMember(app);
+      const version = await versionOf(system.userId);
+      const state = await userState(system.userId);
+      const factors = await factorRows(system.userId);
+      for (const phone of [randomPhone().normalized, admin.phone.normalized]) {
+        await expect(serviceWith().apply({ phoneNormalized: phone, password: NEW_PASSWORD, expectedVersion: version, server: { resetTotp: true } })).rejects.toMatchObject({ code: 'SYSTEM_TARGET_NOT_FOUND' });
+      }
+      expect(await userState(system.userId)).toEqual(state);
+      expect(await factorRows(system.userId)).toEqual(factors);
+
+      const results = await Promise.allSettled([
+        serviceWith().apply({ phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: version, server: { resetTotp: true } }),
+        serviceWith().apply({ phoneNormalized: system.phone.normalized, password: `${NEW_PASSWORD}-b`, expectedVersion: version, server: { resetTotp: true } }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(await versionOf(system.userId)).toBe(version + 1);
+      expect(await factorRows(system.userId)).toHaveLength(0);
+      await expect(serviceWith().apply({ phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: version, server: { resetTotp: true } })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+      expect(await count(app.pool, 'SELECT 1 FROM app.audit_logs WHERE action = $1 AND resource_id = $2', [SERVER_ACTION, system.userId])).toBe(1);
+    });
+
+    it('a failure in the audit insert rolls back the password, the revocation and the factor removal together', async () => {
+      const system = await createSystem(app);
+      const first = await enrollAndLogin(app, system);
+      const existing = await app.pool.query<{ audit_id: string }>('SELECT audit_id FROM app.audit_logs LIMIT 1');
+      const collide = existing.rows[0]?.audit_id as string;
+      const before = await userState(system.userId);
+      const factors = await factorRows(system.userId);
+      await expect(
+        serviceWith(new AuditWriter({ idGenerator: () => collide })).apply({ phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: await versionOf(system.userId), server: { resetTotp: true } }),
+      ).rejects.toBeDefined();
+      expect(await userState(system.userId)).toEqual(before);
+      expect(await factorRows(system.userId)).toEqual(factors);
+      expect((await app.call('GET', '/me', { cookies: sessionCookies(first) })).status).toBe(200);
+    });
   });
 
   it('usage and refused targets: exit 2 / 1 before connecting, reading input or changing anything', async () => {

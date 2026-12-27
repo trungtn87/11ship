@@ -76,6 +76,34 @@ export async function readSystemRecoveryCheckInput(stream: Readable): Promise<{ 
   }
 }
 
+export const SERVER_RECOVERY_CONFIRMATION = 'RECOVER_SYSTEM_ON_SERVER';
+
+export async function readServerRecoveryApplyInput(
+  stream: Readable,
+): Promise<{ phoneNormalized: string; password: string; expectedVersion: number; resetTotp: boolean }> {
+  const { phone, password, expected_version: version, confirmation, reset_totp: resetTotp } = await readExactObject(stream, [
+    'phone',
+    'password',
+    'expected_version',
+    'confirmation',
+    'reset_totp',
+  ]);
+  if (
+    confirmation !== SERVER_RECOVERY_CONFIRMATION ||
+    typeof resetTotp !== 'boolean' ||
+    typeof version !== 'number' ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  ) {
+    throw new CliInputError();
+  }
+  try {
+    return { phoneNormalized: requireNormalizedPhone(phone), password: parsePassword(password), expectedVersion: version, resetTotp };
+  } catch {
+    throw new CliInputError();
+  }
+}
+
 export async function readSystemRecoveryApplyInput(
   stream: Readable,
 ): Promise<{ phoneNormalized: string; password: string; expectedVersion: number }> {

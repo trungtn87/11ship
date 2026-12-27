@@ -49,6 +49,7 @@ export const ADMIN_AUDIT_ACTIONS = Object.freeze({
   loginCompleted: 'admin_auth.login_completed.v1',
   logout: 'admin_auth.logout.v1',
   systemPasswordRecovered: 'admin.auth.system_password_recovered.v1',
+  systemRecoveredOnServer: 'admin.auth.system_recovered_on_server.v1',
 });
 
 export const BOOTSTRAP_LOCK_KEY = '11ship.admin-auth.bootstrap.v1';
