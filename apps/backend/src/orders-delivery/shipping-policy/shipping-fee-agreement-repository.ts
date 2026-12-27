@@ -166,6 +166,7 @@ export class ShippingFeeAgreementRepository {
           answer_expires_at = CASE WHEN $20::boolean THEN to_timestamp($21::double precision / 1000.0) ELSE answer_expires_at END,
           revision_fee_vnd = CASE WHEN $22::boolean THEN $23::bigint ELSE revision_fee_vnd END,
           revision_by = CASE WHEN $24::boolean THEN $25::uuid ELSE revision_by END,
+          proposed_fee_vnd = CASE WHEN $26::boolean THEN $27::bigint ELSE proposed_fee_vnd END,
           version = version + 1, updated_at = date_trunc('milliseconds', clock_timestamp())
         WHERE agreement_id = $1::uuid
         RETURNING ${COLUMNS}`,
@@ -183,6 +184,7 @@ export class ShippingFeeAgreementRepository {
         has('answerExpiresAtMs'), patch.answerExpiresAtMs ?? null,
         has('revisionFeeVnd'), patch.revisionFeeVnd ?? null,
         has('revisionBy'), patch.revisionBy ?? null,
+        has('proposedFeeVnd'), patch.proposedFeeVnd ?? null,
       ],
     );
     if (result.rows[0] === undefined) {

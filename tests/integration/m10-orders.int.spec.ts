@@ -227,6 +227,37 @@ describe('M10 — food orders', () => {
       const waiting = ok(await callShipper(searching, { fee_payer: 'CUSTOMER' }), 201);
       const whileSearching = await moveTo(waiting);
       expect(whileSearching).toMatchObject({ new_fee_vnd: newFee + 5_000 });
+      const searchingId = String(searching.order_id);
+      const agreementOf = async (): Promise<Json> => {
+        const delivery = (await shopView(searchingId)).delivery as Json;
+        const row = await app.pool.query(
+          `SELECT a.status, a.fee_mode, a.proposed_fee_vnd::int AS proposed, a.bound_driver_id, a.final_fee_vnd, d.fee_vnd::int AS delivery_fee,
+                  (SELECT count(*)::int FROM app.shipping_fee_agreement_events e WHERE e.agreement_id = a.agreement_id AND e.event_type = 'ADDRESS_FEE_APPLIED') AS applied
+             FROM app.shipping_fee_agreements a JOIN app.deliveries d ON d.delivery_id = a.delivery_id WHERE a.delivery_id = $1::uuid`,
+          [String(delivery.delivery_id)],
+        );
+        return row.rows[0] as Json;
+      };
+      expect(await agreementOf()).toMatchObject({ fee_mode: 'AGREED', status: 'PROPOSED', proposed: newFee + 5_000, delivery_fee: newFee + 5_000, applied: 1, bound_driver_id: null, final_fee_vnd: null });
+      expect((await shopView(searchingId)).money.fee).toMatchObject({ estimate_vnd: newFee + 5_000, tip_vnd: 5_000 });
+      const sameSpot = ok(await asCustomer(c, 'POST', `/customers/me/orders/${searchingId}/address-change-request`, {
+        expected_version: (await customerView(c, searchingId)).version, recipient_name: 'Bình', recipient_phone: '0912345678', address_text: '99 Đường Xa', lat: 21.025, lng: 105.85,
+      })).address_change_request as Json;
+      ok(await asShop('POST', `/shop/me/orders/${searchingId}/address-change-request/decide`, { accept: true, expected_version: sameSpot.version }));
+      expect(await agreementOf()).toMatchObject({ status: 'PROPOSED', proposed: newFee + 5_000, delivery_fee: newFee + 5_000, applied: 1 });
+      const guarded = await app.pool.connect();
+      try {
+        const delivery = (await shopView(searchingId)).delivery as Json;
+        await guarded.query('BEGIN');
+        await expect(guarded.query('UPDATE app.shipping_fee_agreements SET proposed_fee_vnd = 1, version = version + 1 WHERE delivery_id = $1::uuid', [String(delivery.delivery_id)])).rejects.toThrow(/SHIPPING_AGREEMENT_IDENTITY_IMMUTABLE/);
+        await guarded.query('ROLLBACK');
+        await guarded.query('BEGIN');
+        await guarded.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
+        await expect(guarded.query('UPDATE app.shipping_fee_agreements SET base_fee_vnd = 1, version = version + 1 WHERE delivery_id = $1::uuid', [String(delivery.delivery_id)])).rejects.toThrow(/SHIPPING_AGREEMENT_IDENTITY_IMMUTABLE/);
+      } finally {
+        await guarded.query('ROLLBACK').catch(() => undefined);
+        guarded.release();
+      }
 
       const forgetNewRecords = async (orderId: unknown): Promise<void> => {
         const client = await app.pool.connect();

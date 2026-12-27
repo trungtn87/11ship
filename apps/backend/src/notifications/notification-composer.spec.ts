@@ -252,6 +252,13 @@ describe('address change notices', () => {
     expect(notifies(composeOrderChange({ ...order, targetActor: 'SHOP' }))).toHaveLength(1);
   });
 
+  it('warns the shop when the new address has no map pin, so the fee was not recalculated', () => {
+    const body = (extra: object): string => String((notifies(composeOrderChange({ ...order, ...extra }))[0] as { body?: string }).body);
+    expect(body({ feeUnpriced: true })).toContain('cước chưa tính lại');
+    expect(body({})).not.toContain('cước chưa tính lại');
+    expect(body({ feeUnpriced: false })).not.toContain('cước chưa tính lại');
+  });
+
   it('does not tell the shop about a request the Shipper decides', () => {
     expect(composeOrderChange({ ...order, targetActor: 'SHIPPER' })).toEqual([]);
   });
