@@ -19,12 +19,17 @@ describe('e-invoice screen - states and actions', () => {
     expect(vietnamDay(Date.parse('2026-12-26T17:00:00.000Z'))).toBe('2026-12-27');
   });
   it('offers only the actions the server would accept', () => {
-    const row = (state: string, paidAt = TODAY, errorCode: string | null = null) => ({ state, paidAt, errorCode });
+    const row = (state: string, paidAt = TODAY, errorCode: string | null = null, trackingCode: string | null = null) => ({ state, paidAt, errorCode, trackingCode });
     expect(['PENDING', 'SENDING', 'SUBMITTED', 'ISSUED', 'FAILED', 'MANUAL', 'RECORDED'].map((state) => canRecheck(row(state)))).toEqual([false, true, true, false, true, true, false]);
     expect(canResend(row('FAILED'), NOW)).toBe(true);
     expect(canResend(row('FAILED', OLD), NOW)).toBe(false);
     expect(canResend(row('MANUAL', TODAY, 'RESULT_UNCONFIRMED'), NOW)).toBe(false);
-    expect(canResend(row('MANUAL', TODAY, 'INVOICE_MISMATCH'), NOW)).toBe(true);
+    expect(canResend(row('MANUAL', TODAY, 'INVOICE_MISMATCH'), NOW)).toBe(false);
+    expect(canResend(row('MANUAL', TODAY, 'INVOICE_CANCELLED'), NOW)).toBe(false);
+    expect(canResend(row('MANUAL', TODAY, 'PROVIDER_ACCOUNT_CHANGED'), NOW)).toBe(false);
+    expect(canResend(row('FAILED', TODAY, 'BUYER_REJECTED', 'trk-1'), NOW)).toBe(false);
+    expect(canResend(row('FAILED', TODAY, 'CREATION_FAILED', 'trk-1'), NOW)).toBe(true);
+    expect(canResend(row('FAILED', TODAY, 'BUYER_REJECTED'), NOW)).toBe(true);
     expect(canResend(row('PENDING'), NOW)).toBe(false);
     expect(canRecord(row('FAILED'), NOW)).toBe(true);
     expect(canRecord(row('PENDING'), NOW)).toBe(false);
@@ -63,6 +68,8 @@ describe('e-invoice screen - states and actions', () => {
     expect(Object.keys(bad.errors).sort()).toEqual(['date', 'kind', 'note', 'number', 'reason', 'series', 'topupId']);
     expect(checkRecord({ ...good, date: '2026-12-28' }, NOW, true).errors.date).toBeDefined();
     expect(checkRecord({ ...good, number: '1'.repeat(33) }, NOW, true).errors.number).toBeDefined();
+    expect(checkRecord({ ...good, number: '0' }, NOW, true).errors.number).toBeDefined();
+    expect(checkRecord({ ...good, number: '00000000' }, NOW, true).errors.number).toBeDefined();
     expect(checkRecord({ ...good, reason: 'a\u0000b' }, NOW, true).errors.reason).toBeDefined();
     expect(isRealDay('2028-02-29')).toBe(true);
     expect(isRealDay('2027-02-29')).toBe(false);

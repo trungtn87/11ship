@@ -156,7 +156,7 @@ export const DISPLAY_LABEL: Record<EinvoiceDisplay, string> = {
 const CODE_TEXT: Readonly<Record<string, string>> = {
   ISSUE_DATE_PASSED: 'Đã qua ngày nạp nên hệ thống không tự xuất được nữa. Kiểm tra trên cổng SePay xem đã có hóa đơn chưa; nếu chưa, xuất tay trên SePay rồi ghi hóa đơn làm tay vào đây.',
   RESULT_UNCONFIRMED: 'Chưa biết SePay đã xuất hóa đơn hay chưa. Bấm "Kiểm tra lại"; nếu vẫn không thấy, xuất tay trên SePay rồi ghi hóa đơn làm tay. Không gửi lại để tránh xuất hai hóa đơn.',
-  INVOICE_MISMATCH: 'Hóa đơn trên SePay lệch số tiền hoặc mã lần nạp. Đối chiếu trên cổng SePay, xử lý hóa đơn sai rồi ghi hóa đơn làm tay.',
+  INVOICE_MISMATCH: 'Hóa đơn trên SePay lệch số tiền hoặc mã lần nạp. Đối chiếu trên cổng SePay, xử lý hóa đơn sai rồi ghi hóa đơn làm tay. Không gửi lại để tránh xuất hai hóa đơn.',
   INVOICE_CANCELLED: 'Hóa đơn đã bị hủy trên SePay. Xuất lại trên cổng SePay rồi ghi hóa đơn làm tay.',
   PROVIDER_ACCOUNT_CHANGED: 'Tài khoản SePay đã đổi sau khi lần nạp này được tạo. Kiểm tra trên cổng SePay rồi ghi hóa đơn làm tay.',
   CREATION_FAILED: 'SePay không tạo được hóa đơn. Bấm "Kiểm tra lại"; nếu SePay chưa có hóa đơn và vẫn trong ngày nạp, bấm "Gửi lại".',
@@ -250,8 +250,16 @@ export function safePdfUrl(value: string | null): string | undefined {
   }
 }
 
-export function canResend(row: Pick<EinvoiceRow, 'state' | 'paidAt' | 'errorCode'>, nowMs: number): boolean {
-  return (row.state === 'FAILED' || (row.state === 'MANUAL' && row.errorCode !== 'RESULT_UNCONFIRMED')) && vietnamDay(Date.parse(row.paidAt)) === vietnamDay(nowMs);
+const NO_RESEND: readonly string[] = ['RESULT_UNCONFIRMED', 'INVOICE_MISMATCH', 'INVOICE_CANCELLED', 'PROVIDER_ACCOUNT_CHANGED'];
+
+export function canResend(row: Pick<EinvoiceDetail, 'state' | 'paidAt' | 'errorCode' | 'trackingCode'>, nowMs: number): boolean {
+  const code = row.errorCode ?? '';
+  return (
+    (row.state === 'FAILED' || row.state === 'MANUAL') &&
+    !NO_RESEND.includes(code) &&
+    (row.trackingCode === null || code === 'CREATION_FAILED') &&
+    vietnamDay(Date.parse(row.paidAt)) === vietnamDay(nowMs)
+  );
 }
 
 export function canRecord(row: Pick<EinvoiceRow, 'state' | 'paidAt'>, nowMs: number): boolean {
@@ -301,8 +309,8 @@ export function checkRecord(draft: RecordDraft, nowMs: number, needsId: boolean)
     errors.series = 'Ký hiệu gồm chữ và số, tối đa 16 ký tự (ví dụ C26TSE).';
   }
   const number = draft.number.trim();
-  if (!/^[0-9]{1,32}$/.test(number)) {
-    errors.number = 'Số hóa đơn chỉ gồm chữ số, tối đa 32 ký tự. Giữ nguyên số 0 ở đầu.';
+  if (!/^[0-9]{1,32}$/.test(number) || /^0+$/.test(number)) {
+    errors.number = 'Số hóa đơn chỉ gồm chữ số, tối đa 32 ký tự, không phải toàn số 0. Giữ nguyên số 0 ở đầu; 777 và 00000777 là cùng một số.';
   }
   const date = draft.date.trim();
   if (!isRealDay(date) || date > vietnamDay(nowMs)) {
