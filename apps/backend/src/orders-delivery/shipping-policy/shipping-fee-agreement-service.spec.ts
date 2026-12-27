@@ -58,7 +58,8 @@ describe('ShippingFeeAgreementService.act trusts the customer-proposed note only
     };
     const drivers = { findById: async () => ({ driverId: 'drv', userId: 'du' }) };
     const service = new ShippingFeeAgreementService(repo as never, {} as never, drivers as never, {} as never);
-    await service.act({} as never, { agreementId: 'a', expectedVersion: 1, requestId: 'r', nowMs: 1_000_000, action: { type: 'DRIVER_ACCEPT', driverId: 'drv' } } as never).catch(() => undefined);
+    const outcome = await service.act({} as never, { agreementId: 'a', expectedVersion: 1, requestId: 'r', nowMs: 1_000_000, action: { type: 'DRIVER_ACCEPT', driverId: 'drv' } } as never);
+    expect(outcome.kind).toBe('ok');
     return updates[0];
   }
 
