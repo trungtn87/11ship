@@ -20,6 +20,7 @@ import { OrderSweeper, OrderSweeperRunner } from './order-sweeper';
 import { RouteSnapshotJanitor, RouteSnapshotJanitorRuntime } from './route-snapshot-janitor';
 import { OrderViews } from './order-views';
 import { OrdersCoreModule } from './orders-core.module';
+import { InvoiceBuyerModule } from '../../finance/invoice-buyer/invoice-buyer.module';
 import { ShopWalletModule } from '../../finance/shop-wallet/shop-wallet.module';
 import { ShopWalletApiService } from '../../finance/shop-wallet/shop-wallet-api-service';
 import { ShopWalletController } from '../../finance/shop-wallet/shop-wallet.controller';
@@ -30,7 +31,7 @@ export class OrdersModule {
   static register(auth: DynamicModule, delivery: DynamicModule): DynamicModule {
     return {
       module: OrdersModule,
-      imports: [DriverModule, ShopWalletModule, WalletModule, auth, delivery, DeliveryCoreModule.register(auth), OrdersCoreModule, MenuModule.register(auth), CustomersModule.register(auth), ShopModule, ShopSetupCoreModule, M14RoutingModule, TransactionModule, IdempotencyModule, AddressChangeModule.register(auth)],
+      imports: [DriverModule, ShopWalletModule, InvoiceBuyerModule, WalletModule, auth, delivery, DeliveryCoreModule.register(auth), OrdersCoreModule, MenuModule.register(auth), CustomersModule.register(auth), ShopModule, ShopSetupCoreModule, M14RoutingModule, TransactionModule, IdempotencyModule, AddressChangeModule.register(auth)],
       controllers: [OrderCustomerController, OrderShopController, ShopWalletController],
       providers: [ShopWalletApiService, OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, DispatchReminderSweeper, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
       exports: [OrderSweeper],

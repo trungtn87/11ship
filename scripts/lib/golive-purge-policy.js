@@ -199,6 +199,7 @@ const WIPE = Object.freeze([
   'wallet_withdrawal_evidence_voids',
   'wallet_withdrawals',
   'shop_short_links',
+  'topup_invoice_buyers',
   'zalo_identities',
 ]);
 

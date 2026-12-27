@@ -10,7 +10,7 @@ import { EinvoiceJob, EinvoiceRepository } from '../../apps/backend/src/integrat
 import { EinvoiceService } from '../../apps/backend/src/integrations/einvoice/einvoice.service';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { loadIntegrationConfig } from './support/test-helpers';
-import { accountParts, switchStub } from './support/einvoice-fixtures';
+import { accountParts, buyerSource, switchStub } from './support/einvoice-fixtures';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
 const ENV = { EINVOICE_CLIENT_ID: 'i', EINVOICE_CLIENT_SECRET: 's', EINVOICE_PROVIDER_ACCOUNT_ID: 'p' } as NodeJS.ProcessEnv;
@@ -39,14 +39,14 @@ describe('e-invoice jobs under concurrency and interruption (real PostgreSQL, in
   async function queueJobs(count: number, env: NodeJS.ProcessEnv = ENV): Promise<string[]> {
     const ids = Array.from({ length: count }, () => randomUUID());
     await transactions().withTransaction((context) =>
-      repository.insert(context, config(env), ids.map((topupId) => ({ topupId, sourceKind: 'SHOP_TOPUP', amountVnd: 100000, buyerName: 'Quán', buyerPhone: '+84900000000', paidAtIso: new Date().toISOString() }))),
+      repository.insert(context, config(env), ids.map((topupId) => ({ topupId, sourceKind: 'SHOP_TOPUP', amountVnd: 100000, paidAtIso: new Date().toISOString() }))),
     );
     return ids;
   }
 
   function worker(create: EinvoiceClient['create'], lookup: EinvoiceClient['lookup'] = async () => ({ kind: 'NOT_FOUND' }), enabled = true): EinvoiceService {
     const client: EinvoiceClient = { authorize: async () => null, create, checkCreation: async () => ({ kind: 'PENDING' }), lookup, ...accountParts };
-    return new EinvoiceService(transactions(), repository, { enqueue: async () => undefined } as never, client, switchStub(enabled, SINCE), new EinvoiceAccountSource(client));
+    return new EinvoiceService(transactions(), repository, { enqueue: async () => undefined } as never, client, switchStub(enabled, SINCE), new EinvoiceAccountSource(client), buyerSource());
   }
 
   const states = async () => (await pool.query<{ state: string }>('SELECT state FROM app.einvoice_jobs ORDER BY state')).rows.map((row) => row.state);
@@ -89,7 +89,7 @@ describe('e-invoice jobs under concurrency and interruption (real PostgreSQL, in
       sharedStateIn: async () => ({ key: 'einvoice_enabled', value: (reads += 1) === 1, version: 1, updatedAtMs: SINCE, updatedBy: null }),
     };
     const client: EinvoiceClient = { authorize: async () => null, create: async () => ((posts += 1), { kind: 'ACCEPTED', trackingCode: 'T' }), checkCreation: async () => ({ kind: 'PENDING' }), lookup: async () => ({ kind: 'NOT_FOUND' }), ...accountParts };
-    await new EinvoiceService(transactions(), repository, { enqueue: async () => undefined } as never, client, flipping as never, new EinvoiceAccountSource(client)).runOnce(ENV);
+    await new EinvoiceService(transactions(), repository, { enqueue: async () => undefined } as never, client, flipping as never, new EinvoiceAccountSource(client), buyerSource()).runOnce(ENV);
     expect(posts).toBe(0);
     expect(await states()).toEqual(['PENDING']);
     expect((await pool.query('SELECT last_error FROM app.einvoice_jobs')).rows[0]).toEqual({ last_error: 'SWITCH_OFF' });
@@ -114,7 +114,7 @@ describe('e-invoice jobs under concurrency and interruption (real PostgreSQL, in
       throw new Error('process died');
     };
     const client: EinvoiceClient = { authorize: async () => null, create: accepted, checkCreation: async () => ({ kind: 'PENDING' }), lookup: async () => ({ kind: 'NOT_FOUND' }), ...accountParts };
-    await expect(new EinvoiceService(transactions(), crashing, { enqueue: async () => undefined } as never, client, switchStub(true, SINCE), new EinvoiceAccountSource(client)).runOnce(ENV)).rejects.toThrow('process died');
+    await expect(new EinvoiceService(transactions(), crashing, { enqueue: async () => undefined } as never, client, switchStub(true, SINCE), new EinvoiceAccountSource(client), buyerSource()).runOnce(ENV)).rejects.toThrow('process died');
     expect(await states()).toEqual(['SENDING']);
     await worker(accepted).runOnce(ENV);
     expect(posts).toBe(1);

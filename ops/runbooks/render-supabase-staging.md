@@ -157,6 +157,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | shop_wallet_topup_requests | SELECT, INSERT, UPDATE (Shop top-up request, PENDING then CONFIRMED once) |
 | shop_wallet_topups | SELECT, INSERT (Shop money received (append-only)) |
 | einvoice_jobs | SELECT, INSERT, UPDATE (E-invoice job per top-up: queued once, then its state and invoice number; never deleted) |
+| topup_invoice_buyers | SELECT, INSERT, DELETE (Buyer details a payer gave on a top-up request for the e-invoice; deleted when the account is erased) |
 | shop_fee_accruals | SELECT, INSERT (One platform fee per completed order (append-only)) |
 | shop_wallet_settlements | SELECT, INSERT (One monthly settlement per shop and month (append-only)) |
 | shop_wallet_arrears_payments | SELECT, INSERT (Arrears paid out of a top-up, one per top-up (append-only)) |

@@ -4,6 +4,7 @@ import { SystemSettingsReader } from '../../admin/system-settings/system-setting
 import { safeErrorCode } from '../../platform/common/safe-error';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { EinvoiceAccountSource } from './einvoice-account';
+import { EinvoiceBuyerSource } from './einvoice-buyer-source';
 import { EINVOICE_CLIENT, EinvoiceClient, FoundInvoice } from './einvoice-client';
 import { EinvoiceConfig, readEinvoiceConfig } from './einvoice-config';
 import { buildInvoiceRequest, einvoiceReference, vietnamDateTime } from './einvoice-payload';
@@ -32,6 +33,7 @@ export class EinvoiceService {
     @Inject(EINVOICE_CLIENT) private readonly client: EinvoiceClient,
     private readonly settings: SystemSettingsReader,
     private readonly accounts: EinvoiceAccountSource,
+    private readonly buyers: EinvoiceBuyerSource,
   ) {}
 
   async runOnce(env: NodeJS.ProcessEnv, now: () => number = Date.now): Promise<EinvoiceRunResult> {
@@ -104,7 +106,10 @@ export class EinvoiceService {
       if (!(await this.settings.sharedStateIn(context, EINVOICE_ENABLED)).value) {
         return 'SWITCH_OFF' as const;
       }
-      return (await this.jobs.markSending(context, job)) ? ('MARKED' as const) : ('TAKEN' as const);
+      if (!(await this.jobs.markSending(context, job))) {
+        return 'TAKEN' as const;
+      }
+      return { buyer: await this.buyers.buyerOf(context, job.sourceKind, job.topupId) };
     });
     if (marked === 'SWITCH_OFF') {
       return { state: 'PENDING', error: 'SWITCH_OFF', delaySeconds: POLL_SECONDS };
@@ -113,7 +118,7 @@ export class EinvoiceService {
       return null;
     }
     const maySend = (): boolean => now() < sendBeforeMs && !dayPassed(job, now);
-    const created = await this.client.create(config, buildInvoiceRequest(config, job, series.series), maySend).catch((error: unknown) => ({ kind: 'UNCERTAIN' as const, code: safeErrorCode(error) }));
+    const created = await this.client.create(config, buildInvoiceRequest(config, { ...job, buyer: marked.buyer }, series.series), maySend).catch((error: unknown) => ({ kind: 'UNCERTAIN' as const, code: safeErrorCode(error) }));
     switch (created.kind) {
       case 'ACCEPTED':
         return { state: 'SUBMITTED', trackingCode: created.trackingCode, delaySeconds: POLL_SECONDS };

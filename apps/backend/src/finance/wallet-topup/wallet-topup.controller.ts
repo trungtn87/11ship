@@ -34,7 +34,8 @@ export class WalletTopupController {
   @Post('topup-requests')
   @HttpCode(201)
   async create(@Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    return { data: await this.topups.create(this.#principal(request), parseCreateTopupRequest(body).amountVnd, key, requestIdOf(request)) };
+    const parsed = parseCreateTopupRequest(body);
+    return { data: await this.topups.create(this.#principal(request), parsed.amountVnd, parsed.invoiceBuyer, key, requestIdOf(request)) };
   }
 
   @Get('topup-requests/:request_id')

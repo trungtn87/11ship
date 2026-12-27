@@ -32,6 +32,7 @@ import { DriverModule } from '../../orders-delivery/driver/driver.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShopModule } from '../../merchants/shop/shop.module';
+import { TopupInvoiceBuyers } from '../../finance/invoice-buyer/topup-invoice-buyers';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { SystemSettingsRepository } from '../../admin/system-settings/system-settings-repository';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
@@ -141,6 +142,7 @@ export class AuthModule {
         AccountRecordReader,
         AccountActivityRegistry,
         AccountDeletionFinalizer,
+        TopupInvoiceBuyers,
         VerificationService,
         SessionService,
         RoleGrantParticipant,
@@ -178,6 +180,7 @@ export class AuthModule {
         SystemSettingsReader,
         AccountActivityRegistry,
         AccountDeletionFinalizer,
+        TopupInvoiceBuyers,
       ],
     };
   }

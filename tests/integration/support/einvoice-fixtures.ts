@@ -1,3 +1,7 @@
+import { TopupInvoiceBuyers } from '../../../apps/backend/src/finance/invoice-buyer/topup-invoice-buyers';
+import { ShopWalletInvoiceSourceReader } from '../../../apps/backend/src/finance/shop-wallet/shop-wallet-invoice-source-reader';
+import { WalletInvoiceSourceReader } from '../../../apps/backend/src/finance/wallet/wallet-invoice-source-reader';
+import { EinvoiceBuyerSource } from '../../../apps/backend/src/integrations/einvoice/einvoice-buyer-source';
 import { AccountResult, EinvoiceClient } from '../../../apps/backend/src/integrations/einvoice/einvoice-client';
 import { vietnamShortYear } from '../../../apps/backend/src/integrations/einvoice/einvoice-series';
 
@@ -16,4 +20,8 @@ export function switchStub(enabled: boolean, sinceMs: number): never {
     stateIn: async () => ({ key: 'einvoice_enabled', value: enabled, version: 1, updatedAtMs: sinceMs, updatedBy: null }),
     sharedStateIn: async () => ({ key: 'einvoice_enabled', value: enabled, version: 1, updatedAtMs: sinceMs, updatedBy: null }),
   } as never;
+}
+
+export function buyerSource(): EinvoiceBuyerSource {
+  return new EinvoiceBuyerSource(new TopupInvoiceBuyers(undefined as never), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader());
 }

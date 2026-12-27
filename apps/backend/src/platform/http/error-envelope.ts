@@ -4,6 +4,7 @@ import {
   AdminAuthRateLimitError,
   DeviceRateLimitedError,
   EinvoiceNotReadyError,
+  InvoiceBuyerInvalidError,
   APP_ERROR_DEFINITIONS,
   AppError,
   isAppErrorCode,
@@ -89,6 +90,10 @@ export function classifyException(exception: unknown): ClassifiedError {
   if (exception instanceof EinvoiceNotReadyError) {
     const definition = APP_ERROR_DEFINITIONS.EINVOICE_NOT_READY;
     return { status: definition.status, code: 'EINVOICE_NOT_READY', message: definition.message, details: exception.details };
+  }
+  if (exception instanceof InvoiceBuyerInvalidError) {
+    const definition = APP_ERROR_DEFINITIONS.INVOICE_BUYER_INVALID;
+    return { status: definition.status, code: 'INVOICE_BUYER_INVALID', message: definition.message, details: exception.details };
   }
   if (exception instanceof ActivationStateError) {
     const definition = APP_ERROR_DEFINITIONS.ADMIN_ACTIVATION_STEP_INVALID;

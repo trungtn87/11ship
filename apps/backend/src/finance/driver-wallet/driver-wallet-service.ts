@@ -7,6 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';
+import { TopupInvoiceBuyers } from '../invoice-buyer/topup-invoice-buyers';
 import { WalletReadRepository } from '../wallet/wallet-read-repository';
 import { monthKeyOf } from '../wallet/wallet-month';
 import { WalletService } from '../wallet/wallet-service';
@@ -24,6 +25,7 @@ export class DriverWalletService {
     private readonly limits: ShipperWalletParametersReader,
     private readonly commission: CommissionPolicyRepository,
     private readonly free: ShipperFreeWindow,
+    private readonly buyers: TopupInvoiceBuyers,
   ) {}
 
   summary(principal: AuthPrincipal): Promise<JsonObject> {
@@ -52,6 +54,7 @@ export class DriverWalletService {
         driver_status: driver.status,
         limited_access: actor.limited,
         withdrawal_allowed: await this.access.withdrawalAllowed(context, actor, driver),
+        ...(await this.buyers.promptState(context, 'DRIVER', driver.driverId)),
       };
     });
   }

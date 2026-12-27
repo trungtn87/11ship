@@ -1,3 +1,5 @@
+import { InvoiceBuyer, topupLogicalRequest } from '../invoice-buyer/invoice-buyer';
+import { TopupInvoiceBuyers } from '../invoice-buyer/topup-invoice-buyers';
 import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { AppError } from '../../platform/common/app-errors';
@@ -48,12 +50,13 @@ export class ShopWalletApiService {
     private readonly wallets: ShopWalletService,
     private readonly repository: ShopWalletRepository,
     private readonly accounts: TopupRequestRepository,
+    private readonly buyers: TopupInvoiceBuyers,
   ) {}
 
   async overview(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
-      return overviewView(await this.wallets.overview(context, shop.shopId));
+      return { ...overviewView(await this.wallets.overview(context, shop.shopId)), ...(await this.buyers.promptState(context, 'SHOP', shop.shopId)) };
     });
   }
 
@@ -99,14 +102,14 @@ export class ShopWalletApiService {
     });
   }
 
-  async createRequest(principal: AuthPrincipal, amountVnd: number, key: string | readonly string[] | undefined): Promise<JsonObject> {
+  async createRequest(principal: AuthPrincipal, amountVnd: number, invoiceBuyer: InvoiceBuyer | undefined, key: string | readonly string[] | undefined): Promise<JsonObject> {
     const outcome = await this.executor.execute(
       {
         scopeType: SCOPE_TYPE,
         scopeId: principal.userId,
         operationId: OPERATION_CREATE,
         idempotencyKey: key,
-        logicalRequest: { amount_vnd: amountVnd },
+        logicalRequest: topupLogicalRequest(amountVnd, invoiceBuyer),
         replay: {
           kind: 'sensitive' as const,
           authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
@@ -124,6 +127,7 @@ export class ShopWalletApiService {
           throw new AppError('TOPUP_RECEIVING_ACCOUNT_NOT_CONFIGURED');
         }
         const row = await this.wallets.createTopupRequest(context, { shopId: shop.shopId, userId: actor.userId, amountVnd: BigInt(amountVnd) });
+        await this.buyers.record(context, { kind: 'SHOP', requestId: row.requestId, ownerId: shop.shopId, userId: actor.userId, buyer: invoiceBuyer });
         return { status: 201, replayGuard: { user_id: actor.userId }, payload: requestView(row) };
       },
     );

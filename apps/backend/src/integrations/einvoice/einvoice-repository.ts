@@ -12,8 +12,7 @@ export interface EinvoiceJob {
   readonly topupId: string;
   readonly providerAccountId: string;
   readonly amountVnd: number;
-  readonly buyerName: string;
-  readonly buyerPhone: string;
+  readonly sourceKind: NewEinvoiceJob['sourceKind'];
   readonly paidAtMs: number;
   readonly sentAtMs: number | null;
   readonly state: EinvoiceOpenState;
@@ -25,8 +24,6 @@ export interface NewEinvoiceJob {
   readonly topupId: string;
   readonly sourceKind: 'SHIPPER_TOPUP' | 'SHOP_TOPUP';
   readonly amountVnd: number;
-  readonly buyerName: string;
-  readonly buyerPhone: string;
   readonly paidAtIso: string;
 }
 
@@ -44,8 +41,7 @@ interface JobRow {
   topup_id: string;
   provider_account_id: string;
   amount_vnd: string;
-  buyer_name: string;
-  buyer_phone: string;
+  source_kind: NewEinvoiceJob['sourceKind'];
   paid_at: Date;
   sent_at: Date | null;
   state: EinvoiceOpenState;
@@ -54,8 +50,8 @@ interface JobRow {
 }
 
 const INSERT_SQL = `
-  INSERT INTO app.einvoice_jobs (environment, provider_account_id, source_kind, topup_id, amount_vnd, buyer_name, buyer_phone, paid_at)
-  SELECT $1, $2, n.* FROM unnest($3::varchar[], $4::uuid[], $5::bigint[], $6::varchar[], $7::varchar[], $8::timestamptz[]) n
+  INSERT INTO app.einvoice_jobs (environment, provider_account_id, source_kind, topup_id, amount_vnd, paid_at)
+  SELECT $1, $2, n.* FROM unnest($3::varchar[], $4::uuid[], $5::bigint[], $6::timestamptz[]) n
   ON CONFLICT (environment, topup_id) DO NOTHING`;
 
 const CLAIM_SQL = `
@@ -68,7 +64,7 @@ const CLAIM_SQL = `
       ORDER BY next_attempt_at
       LIMIT 1
         FOR UPDATE SKIP LOCKED)
-  RETURNING environment, topup_id, provider_account_id, amount_vnd, buyer_name, buyer_phone, paid_at, sent_at, state, attempts, tracking_code`;
+  RETURNING environment, topup_id, provider_account_id, amount_vnd, source_kind, paid_at, sent_at, state, attempts, tracking_code`;
 
 const MARK_SENDING_SQL = `
   UPDATE app.einvoice_jobs
@@ -93,8 +89,6 @@ export class EinvoiceRepository {
       jobs.map((job) => job.sourceKind),
       jobs.map((job) => job.topupId),
       jobs.map((job) => job.amountVnd),
-      jobs.map((job) => job.buyerName),
-      jobs.map((job) => job.buyerPhone),
       jobs.map((job) => job.paidAtIso),
     ]);
   }
@@ -108,8 +102,7 @@ export class EinvoiceRepository {
           topupId: row.topup_id,
           providerAccountId: row.provider_account_id,
           amountVnd: Number(row.amount_vnd),
-          buyerName: row.buyer_name,
-          buyerPhone: row.buyer_phone,
+          sourceKind: row.source_kind,
           paidAtMs: row.paid_at.getTime(),
           sentAtMs: row.sent_at === null ? null : row.sent_at.getTime(),
           state: row.state,

@@ -10,7 +10,7 @@ import { EinvoiceJob, EinvoiceRepository } from '../../apps/backend/src/integrat
 import { EinvoiceService } from '../../apps/backend/src/integrations/einvoice/einvoice.service';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { randomPhone } from './support/auth-fixtures';
-import { accountParts } from './support/einvoice-fixtures';
+import { accountParts, buyerSource } from './support/einvoice-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
@@ -87,13 +87,13 @@ describe('the e-invoice switch is read under a shared row lock (real PostgreSQL,
 
   async function queueJob(): Promise<void> {
     await transactions().withTransaction((context) =>
-      new EinvoiceRepository().insert(context, config(), [{ topupId: randomUUID(), sourceKind: 'SHOP_TOPUP', amountVnd: 100000, buyerName: 'Quán', buyerPhone: '+84900000000', paidAtIso: new Date().toISOString() }]),
+      new EinvoiceRepository().insert(context, config(), [{ topupId: randomUUID(), sourceKind: 'SHOP_TOPUP', amountVnd: 100000, paidAtIso: new Date().toISOString() }]),
     );
   }
 
   function service(repository: EinvoiceRepository, create: EinvoiceClient['create'], enqueue: (context: unknown) => Promise<void> = async () => undefined): EinvoiceService {
     const client: EinvoiceClient = { authorize: async () => null, create, checkCreation: async () => ({ kind: 'PENDING' }), lookup: async () => ({ kind: 'NOT_FOUND' }), ...accountParts };
-    return new EinvoiceService(transactions(), repository, { enqueue } as never, client, new SystemSettingsReader(transactions(), new SystemSettingsRepository()), new EinvoiceAccountSource(client));
+    return new EinvoiceService(transactions(), repository, { enqueue } as never, client, new SystemSettingsReader(transactions(), new SystemSettingsRepository()), new EinvoiceAccountSource(client), buyerSource());
   }
 
   const states = async () => (await pool.query<{ state: string }>('SELECT state FROM app.einvoice_jobs')).rows.map((row) => row.state);
@@ -114,9 +114,12 @@ describe('the e-invoice switch is read under a shared row lock (real PostgreSQL,
     let posts = 0;
     const repository = new PausingRepository();
     const run = service(repository, async () => ((posts += 1), { kind: 'ACCEPTED', trackingCode: 'T' })).runOnce(ENV);
-    await repository.reached;
-    expect(await turnOffWhileBlocked()).toEqual({ blocked: true });
-    repository.release();
+    try {
+      await repository.reached;
+      expect(await turnOffWhileBlocked()).toEqual({ blocked: true });
+    } finally {
+      repository.release();
+    }
     await run;
     expect(posts).toBe(1);
     expect(await states()).toEqual(['SUBMITTED']);

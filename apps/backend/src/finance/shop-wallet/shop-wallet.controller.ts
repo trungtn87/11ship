@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { exactObject } from '../../accounts/auth/auth-validation';
+import { InvoiceBuyer, parseTopupAmountBody } from '../invoice-buyer/invoice-buyer';
 import { AuthenticatedRequest, AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
@@ -9,12 +9,10 @@ import { parseFeeAccrualListQuery } from './shop-fee-accrual-validation';
 
 type Key = string | string[] | undefined;
 
-export function parseCreateShopTopupBody(body: unknown): number {
-  const amount = exactObject(body, ['amount_vnd']).amount_vnd;
-  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) {
+export function parseCreateShopTopupBody(body: unknown): { readonly amountVnd: number; readonly invoiceBuyer: InvoiceBuyer | undefined } {
+  return parseTopupAmountBody(body, () => {
     throw new BadRequestException();
-  }
-  return amount;
+  });
 }
 
 @UseGuards(SessionAuthGuard)
@@ -48,7 +46,8 @@ export class ShopWalletController {
   @Post('topup-requests')
   @HttpCode(201)
   async create(@Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
-    return { data: await this.service.createRequest(this.#principal(request), parseCreateShopTopupBody(body), key) };
+    const parsed = parseCreateShopTopupBody(body);
+    return { data: await this.service.createRequest(this.#principal(request), parsed.amountVnd, parsed.invoiceBuyer, key) };
   }
 
   @Get('topup-requests/:request_id')

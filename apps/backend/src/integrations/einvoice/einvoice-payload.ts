@@ -1,3 +1,4 @@
+import { InvoiceBuyer, invoiceBuyerView } from '../../finance/invoice-buyer/invoice-buyer';
 import { EinvoiceConfig } from './einvoice-config';
 
 export const EINVOICE_ITEM_NAME = 'Phí dịch vụ nền tảng 11Ship';
@@ -10,6 +11,7 @@ export interface EinvoiceSale {
   readonly topupId: string;
   readonly amountVnd: number;
   readonly paidAtMs: number;
+  readonly buyer?: InvoiceBuyer;
 }
 
 export function vietnamDateTime(ms: number): string {
@@ -29,6 +31,14 @@ export function splitTax(totalVnd: number, taxRate: number): { readonly beforeTa
   return { beforeTaxVnd, taxVnd: totalVnd - beforeTaxVnd };
 }
 
+export function buyerOf(buyer: InvoiceBuyer | undefined): Record<string, string> {
+  if (buyer === undefined) {
+    return { type: 'personal', name: EINVOICE_BUYER_NAME };
+  }
+  const view = invoiceBuyerView(buyer);
+  return buyer.type === 'company' ? { ...view, legal_name: buyer.name } : view;
+}
+
 export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale, series: string): Record<string, unknown> {
   const line = { line_number: 1, line_type: 1, item_code: EINVOICE_ITEM_CODE, item_name: EINVOICE_ITEM_NAME, unit: EINVOICE_ITEM_UNIT, quantity: 1 };
   const { beforeTaxVnd, taxVnd } = splitTax(sale.amountVnd, config.taxRate);
@@ -45,7 +55,7 @@ export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale, 
     reference_code: einvoiceReference(sale.topupId),
     payment_method: 'CK',
     is_draft: false,
-    buyer: { type: 'personal', name: EINVOICE_BUYER_NAME },
+    buyer: buyerOf(sale.buyer),
     items: [item],
     total_amount: sale.amountVnd,
   };
