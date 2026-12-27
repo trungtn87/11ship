@@ -38,37 +38,60 @@ void main() {
   }
 
   Future<void> open(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(720, 3000);
+    tester.view.physicalSize = const Size(720, 1480);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(RepaintBoundary(key: boundary, child: MaterialApp(debugShowCheckedModeBanner: false, theme: buildN11Theme(), home: TopupAmountScreen(source: _Source()))));
-    await tester.pump();
-    await tester.pump();
+    final _Source source = _Source();
+    await tester.pumpWidget(RepaintBoundary(
+      key: boundary,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildN11Theme(),
+        home: Builder(builder: (BuildContext context) => Scaffold(body: TextButton(key: const Key('open'), onPressed: () => Navigator.of(context).push(n11Route(TopupAmountScreen(source: source))), child: const Text('mở')))),
+      ),
+    ));
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('topup-amount')), '150000');
     await tester.pump();
   }
 
   Future<void> tap(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('screenshots of the invoice question', skip: out == null, (WidgetTester tester) async {
+  Future<void> type(WidgetTester tester, String key, String text) async {
+    await tester.enterText(find.byKey(Key(key)), text);
+    await tester.pump();
+  }
+
+  testWidgets('screenshots of the invoice steps', skip: out == null, (WidgetTester tester) async {
     await open(tester);
-    await shot(tester, 'invoice-1-khong-lay');
+    await shot(tester, 'invoice-1a-trang1-khong-lay');
     await tap(tester, 'invoice-want');
-    await tester.enterText(find.byKey(const Key('invoice-name')), 'Nguyễn Văn An');
-    await tester.enterText(find.byKey(const Key('invoice-identity')), '012345678901');
-    await tester.enterText(find.byKey(const Key('invoice-address')), '12 Lê Lợi, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh');
-    await tester.pump();
-    await shot(tester, 'invoice-2-ca-nhan');
-    await tap(tester, 'invoice-type-company');
-    await tester.enterText(find.byKey(const Key('invoice-name')), 'Công ty TNHH Thương mại và Dịch vụ Vận tải Nguyễn Thị Thanh Hương');
-    await tester.enterText(find.byKey(const Key('invoice-identity')), '12345');
-    await tester.enterText(find.byKey(const Key('invoice-address')), '');
-    await tester.enterText(find.byKey(const Key('invoice-email')), 'ketoan@@congty');
-    await tester.pump();
+    await shot(tester, 'invoice-1b-trang1-lay-hoa-don');
     await tap(tester, 'topup-continue');
-    await shot(tester, 'invoice-3-doanh-nghiep-loi');
+    await type(tester, 'invoice-name', 'Nguyễn Văn An');
+    await type(tester, 'invoice-identity', '012345678901');
+    await type(tester, 'invoice-address', '12 Lê Lợi, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh');
+    await shot(tester, 'invoice-2a-trang2-ca-nhan');
+    await tap(tester, 'invoice-next');
+    await shot(tester, 'invoice-3a-trang3-ca-nhan');
+    await tap(tester, 'invoice-edit');
+    await tap(tester, 'invoice-type-company');
+    await type(tester, 'invoice-name', 'Công ty TNHH Thương mại và Dịch vụ Vận tải Nguyễn Thị Thanh Hương');
+    await type(tester, 'invoice-identity', '12345');
+    await type(tester, 'invoice-address', '');
+    await type(tester, 'invoice-email', 'ketoan@@congty');
+    await tap(tester, 'invoice-next');
+    await shot(tester, 'invoice-2b-trang2-doanh-nghiep-loi');
+    await type(tester, 'invoice-identity', '0101234567-001');
+    await type(tester, 'invoice-address', 'Số 123, Đường Nguyễn Thị Minh Khai, Phường Võ Thị Sáu, Quận 3, Thành phố Hồ Chí Minh, Việt Nam');
+    await type(tester, 'invoice-email', 'ketoan@thanhhuong.vn');
+    await tap(tester, 'invoice-next');
+    await shot(tester, 'invoice-3b-trang3-doanh-nghiep-dai');
   });
 }

@@ -511,6 +511,8 @@ class TopupAmountScreen extends StatefulWidget {
 class _TopupAmountScreenState extends State<TopupAmountScreen> {
   final TextEditingController _amount = TextEditingController();
   final InvoiceBuyerFormController _invoice = InvoiceBuyerFormController();
+  final List<Route<void>> _flow = <Route<void>>[];
+  Route<void>? _own;
   WalletLoad<BankTransferInfo> _info = WalletLoading<BankTransferInfo>();
   bool _closing = false;
   bool _feeFree = false;
@@ -521,12 +523,25 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   @override
   void initState() {
     super.initState();
+    _invoice.addListener(_refresh);
     _fetch();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ModalRoute<Object?>? route = ModalRoute.of(context);
+    if (route is Route<void>) _own = route as Route<void>;
   }
 
   @override
   void dispose() {
     _amount.dispose();
+    _invoice.removeListener(_refresh);
     _invoice.dispose();
     super.dispose();
   }
@@ -577,8 +592,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
 
   Future<void> _continue() async {
     final WalletLoad<BankTransferInfo> state = _info;
-    final WalletSource source = widget.source;
-    final TopupWriter? writes = source.topupWriter;
+    final TopupWriter? writes = widget.source.topupWriter;
     if (_closing || _busy || writes == null) {
       return;
     }
@@ -591,19 +605,41 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       return;
     }
     final int amount = parseVndInput(_amount.text)!;
-    InvoiceBuyer? buyer;
+    setState(() => _error = null);
     if (_invoice.want) {
-      final InvoiceBuyerCheck check = _invoice.check();
-      buyer = check.buyer;
-      if (buyer == null) {
-        setState(() => _createError = 'Hãy sửa các ô hóa đơn được đánh dấu, hoặc chọn Không lấy.');
-        return;
-      }
+      _open(InvoiceInfoScreen(
+        source: widget.source,
+        form: _invoice,
+        onNext: (InvoiceBuyer buyer) => _open(InvoiceConfirmScreen(source: widget.source, amount: amount, buyer: buyer, submit: () => _create(amount, buyer))),
+      ));
+      return;
     }
     setState(() {
-      _error = null;
       _busy = true;
+      _createError = null;
     });
+    final TopupSubmitResult result = await _create(amount, null);
+    if (mounted && !result.isDone) {
+      setState(() {
+        _busy = false;
+        _createError = result.error;
+      });
+    }
+  }
+
+  void _open(Widget screen) {
+    final Route<void> route = n11Route(screen);
+    _flow.add(route);
+    unawaited(route.popped.then((_) => _flow.remove(route)));
+    unawaited(Navigator.of(context).push(route));
+  }
+
+  Future<TopupSubmitResult> _create(int amount, InvoiceBuyer? buyer) async {
+    final WalletSource source = widget.source;
+    final TopupWriter? writes = source.topupWriter;
+    if (writes == null || !mounted) {
+      return const TopupSubmitResult.failed('Chưa tạo được yêu cầu nạp. Vui lòng thử lại.');
+    }
     try {
       if (source.topupReplayExpired(amount, invoiceBuyer: buyer)) {
         final bool confirmed = await _confirm(
@@ -612,33 +648,43 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
           text: 'Chỉ xác nhận nếu bạn đã kiểm tra yêu cầu trước đó trong Phí dịch vụ và muốn tạo một yêu cầu mới với số tiền ${formatWalletVnd(amount)}.',
           confirmLabel: 'Tạo yêu cầu mới',
         );
-        if (!mounted) return;
-        if (!confirmed || !identical(widget.source, source) || !identical(source.topupWriter, writes)) {
-          setState(() => _busy = false);
-          return;
+        if (!mounted || !confirmed || !identical(widget.source, source) || !identical(source.topupWriter, writes)) {
+          return const TopupSubmitResult.cancelled();
         }
         source.clearExpiredTopupReplay(amount, invoiceBuyer: buyer);
       }
-      setState(() => _createError = null);
       final TopupRequest created = await writes.createTopup(amount, invoiceBuyer: buyer);
       if (!mounted) {
-        return;
+        return const TopupSubmitResult.done();
       }
+      final NavigatorState navigator = Navigator.of(context);
+      final Route<void>? own = _own;
+      final List<Route<void>> steps = List<Route<void>>.of(_flow);
+      void dropSteps() {
+        for (final Route<void> step in steps) {
+          if (step.isActive) navigator.removeRoute(step);
+        }
+      }
+
+      final Widget detail = TopupDetailScreen(source: source, code: created.code);
       if (source is HttpShopWalletSource) {
-        await Navigator.of(context).push(n11Route(TopupDetailScreen(source: source, code: created.code)));
-        if (mounted) Navigator.of(context).pop();
-        return;
+        final Future<void> shown = navigator.push(n11Route(detail));
+        dropSteps();
+        await shown;
+        if (mounted) navigator.pop();
+        return const TopupSubmitResult.done();
       }
-      await Navigator.of(context).pushReplacement(n11Route(TopupDetailScreen(source: widget.source, code: created.code)));
+      unawaited(navigator.pushReplacement(n11Route(detail)));
+      if (steps.isNotEmpty) {
+        steps.removeLast();
+        dropSteps();
+        if (own != null && own.isActive) navigator.removeRoute(own);
+      }
+      return const TopupSubmitResult.done();
     } catch (error) {
-      if (mounted) {
-        final InvoiceBuyerField? rejected = error is WalletFailure ? error.invoiceField : null;
-        if (rejected != null) _invoice.rejected(rejected);
-        setState(() {
-          _busy = false;
-          _createError = error is WalletFailure ? error.message : 'Chưa tạo được yêu cầu nạp. Vui lòng thử lại.';
-        });
-      }
+      final InvoiceBuyerField? rejected = error is WalletFailure ? error.invoiceField : null;
+      if (rejected != null && mounted) _invoice.rejected(rejected);
+      return TopupSubmitResult.failed(error is WalletFailure ? error.message : 'Chưa tạo được yêu cầu nạp. Vui lòng thử lại.', field: rejected);
     }
   }
 
@@ -646,7 +692,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   Widget build(BuildContext context) {
     final WalletSource source = widget.source;
     final WalletLoad<BankTransferInfo> state = _info;
-    return _page(source, 'Nạp tiền', <Widget>[
+    return PopScope(canPop: !_busy, child: _page(source, 'Nạp tiền', <Widget>[
       N11Field(
         validator: (_) => _validate(),
         fieldKey: const Key('topup-amount'),
@@ -660,15 +706,15 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
         hint: _error ?? 'Tối thiểu ${formatWalletVnd(_min)} mỗi lần nạp',
         onChanged: () => setState(() => _error = null),
       ),
-      InvoiceBuyerSection(form: _invoice, enabled: !_busy),
+      InvoiceChoiceSection(form: _invoice, enabled: !_busy),
       if (_feeFree) const N11Banner(key: Key('topup-fee-free-banner'), kind: BannerKind.info, title: 'Đang miễn phí nền tảng', text: kFeeFreeNotice),
       if (_closing) const N11Banner(key: Key('topup-closing-banner'), kind: BannerKind.info, title: 'Đang đóng hoạt động', text: 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.'),
       if (state is! WalletReady<BankTransferInfo>) walletStateView<BankTransferInfo>(state, retry: _retry) ?? const SizedBox.shrink(),
       ReasonNote(source is HttpShopWalletSource ? 'Tạo yêu cầu để nhận mã chuyển khoản. Phí dịch vụ tự cập nhật khi hệ thống ghi nhận tiền nạp.' : 'Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: const Key('topup-request-first-note')),
       if (_createError != null) N11Banner(key: const Key('topup-create-error'), kind: BannerKind.error, title: 'Chưa tạo được', text: _createError),
-      N11Button(key: const Key('topup-continue'), validate: true, label: 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.topupWriter != null && !_closing && !_feeFree && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
+      N11Button(key: const Key('topup-continue'), validate: true, label: _invoice.want ? 'Tiếp tục' : 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.topupWriter != null && !_closing && !_feeFree && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
       if (source.topupWriter == null) ReasonNote(source.notWiredReason),
-    ]);
+    ]));
   }
 }
 

@@ -46,6 +46,13 @@ class _PromptSource extends SampleWalletSource {
   final Completer<void>? gate;
   final List<InvoiceBuyer?> sent = <InvoiceBuyer?>[];
   int calls = 0;
+  bool expired = false;
+
+  @override
+  bool topupReplayExpired(int amount, {InvoiceBuyer? invoiceBuyer}) => expired;
+
+  @override
+  void clearExpiredTopupReplay(int amount, {InvoiceBuyer? invoiceBuyer}) => expired = false;
 
   @override
   Future<WalletLoad<Wallet>> wallet() async => WalletReady<Wallet>(Wallet(total: 150000, held: 0, invoicePrompt: prompt));
@@ -262,170 +269,293 @@ void main() {
     });
   });
 
-  group('the Nạp tiền screen', () {
-    testWidgets('an old server (no fields) shows no question and sends no buyer', (WidgetTester tester) async {
+  group('the Nạp tiền flow in steps', () {
+    Future<void> pump(WidgetTester tester, WalletSource source, {double scale = 1, double keyboard = 0, Size size = const Size(1080, 6200)}) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 3;
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 3);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildN11Theme(),
+        builder: (BuildContext c, Widget? w) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: w!),
+        home: Builder(builder: (BuildContext context) => Scaffold(body: TextButton(key: const Key('open-topup'), onPressed: () => Navigator.of(context).push(n11Route(TopupAmountScreen(source: source))), child: const Text('mở')))),
+      ));
+      await tester.tap(find.byKey(const Key('open-topup')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> toInfo(WidgetTester tester) async {
+      await tapKey(tester, 'invoice-want');
+      await typeKey(tester, 'topup-amount', '150000');
+      await tapKey(tester, 'topup-continue');
+    }
+
+    Future<void> toReview(WidgetTester tester, {String email = ''}) async {
+      await toInfo(tester);
+      await fillPersonal(tester, email: email);
+      await tapKey(tester, 'invoice-next');
+    }
+
+    bool onHost(WidgetTester tester) => find.byKey(const Key('open-topup')).hitTestable().evaluate().isNotEmpty;
+
+    testWidgets('an old server: no question, the button creates at once with no buyer', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource(prompt: InvoicePrompt.off);
-      await mount(tester, source);
+      await pump(tester, source);
       expect(find.byKey(const Key('invoice-section')), findsNothing);
       await typeKey(tester, 'topup-amount', '150000');
       await tapKey(tester, 'topup-continue');
       expect(source.sent, <InvoiceBuyer?>[null]);
     });
 
-    testWidgets('with the prompt on, "Không lấy" is chosen and says the invoice is still issued to a consumer', (WidgetTester tester) async {
+    testWidgets('page 1 has the question and no input field; "Không lấy" is chosen and creates at once', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource();
-      await mount(tester, source);
+      await pump(tester, source);
       expect(find.text('Bạn có muốn lấy hóa đơn không?'), findsOneWidget);
       expect(find.text('Hóa đơn vẫn được xuất cho người tiêu dùng, không ghi tên bạn.'), findsOneWidget);
       expect(find.byKey(const Key('invoice-name')), findsNothing);
+      expect(find.text('Tạo yêu cầu nạp'), findsOneWidget);
       await typeKey(tester, 'topup-amount', '150000');
       await tapKey(tester, 'topup-continue');
       expect(source.sent, <InvoiceBuyer?>[null]);
+      expect(find.byKey(const Key('topup-cancel')), findsOneWidget);
     });
 
-    testWidgets('"Lấy hóa đơn" shows the personal fields; a valid form sends the buyer without an empty email', (WidgetTester tester) async {
+    testWidgets('"Lấy hóa đơn" turns the button into "Tiếp tục", checks the amount, then opens page 2 without calling the server', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource();
-      await mount(tester, source);
+      await pump(tester, source);
       await tapKey(tester, 'invoice-want');
-      expect(find.byKey(const Key('invoice-identity')), findsOneWidget);
-      expect(find.text('Số định danh cá nhân (12 số)'), findsOneWidget);
-      expect(find.byKey(const Key('invoice-note')), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-identity'))).keyboardType, TextInputType.number);
-      await fillPersonal(tester, name: '  Nguyễn  Văn An ', address: ' 12 Lê Lợi, Quận 1 ');
-      await typeKey(tester, 'topup-amount', '150000');
+      expect(find.text('Tiếp tục'), findsOneWidget);
+      expect(find.text('Tạo yêu cầu nạp'), findsNothing);
       await tapKey(tester, 'topup-continue');
-      expect(source.sent.single!.toJson(), personal.toJson());
-    });
-
-    testWidgets('switching to a company shows the tax code, clears the old number and sends no personal field', (WidgetTester tester) async {
-      final _PromptSource source = _PromptSource();
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      await fillPersonal(tester);
-      await tapKey(tester, 'invoice-type-company');
-      expect(find.text('Mã số thuế'), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-identity'))).controller!.text, '');
-      await typeKey(tester, 'invoice-identity', '0101234567-001');
-      await typeKey(tester, 'topup-amount', '150000');
-      await tapKey(tester, 'topup-continue');
-      final Map<String, Object?> json = source.sent.single!.toJson();
-      expect(json['tax_code'], '0101234567-001');
-      expect(json.containsKey('national_id'), isFalse);
-      expect(json['type'], 'company');
-    });
-
-    testWidgets('choosing Có then Không sends no buyer even though details were typed', (WidgetTester tester) async {
-      final _PromptSource source = _PromptSource();
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      await fillPersonal(tester);
-      await tapKey(tester, 'invoice-none');
+      expect(find.text('Hãy nhập số tiền muốn nạp.'), findsOneWidget);
       expect(find.byKey(const Key('invoice-name')), findsNothing);
       await typeKey(tester, 'topup-amount', '150000');
       await tapKey(tester, 'topup-continue');
+      expect(find.text('Thông tin hóa đơn'), findsOneWidget);
+      expect(find.byKey(const Key('invoice-identity')), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const Key('invoice-identity'))).keyboardType, TextInputType.number);
+      expect(source.calls, 0);
+    });
+
+    testWidgets('page 2 marks every wrong field and scrolls to the first wrong one on a short screen', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource();
+      await pump(tester, source);
+      await toInfo(tester);
+      tester.view.physicalSize = const Size(1080, 1500);
+      await tester.pumpAndSettle();
+      await typeKey(tester, 'invoice-name', 'Nguyễn Văn An');
+      await typeKey(tester, 'invoice-identity', '012345678901');
+      await typeKey(tester, 'invoice-address', '12 Lê Lợi');
+      await typeKey(tester, 'invoice-email', 'a@b..com');
+      await tapKey(tester, 'invoice-next');
+      await tester.pumpAndSettle();
+      expect(find.text('Email chưa đúng. Có thể để trống.'), findsOneWidget);
+      expect(find.text('Kiểm tra và xác nhận'), findsNothing);
+      final Rect email = tester.getRect(find.byKey(const Key('invoice-email')));
+      expect(email.top >= 0 && email.bottom <= 1500 / 3, isTrue, reason: '$email');
+      await typeKey(tester, 'invoice-name', '');
+      await typeKey(tester, 'invoice-identity', '123');
+      await tapKey(tester, 'invoice-next');
+      await tester.pumpAndSettle();
+      expect(find.text('Nhập họ tên người mua.'), findsOneWidget);
+      expect(find.text('Số định danh cá nhân gồm đúng 12 số.'), findsOneWidget);
+      expect(tester.getRect(find.byKey(const Key('invoice-name'))).top >= 0, isTrue);
+      expect(source.calls, 0);
+    });
+
+    testWidgets('page 3 only reads: amount, type, name, id, address, email (empty = "Không có"), nothing cut, and the server is not called yet', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource();
+      await pump(tester, source);
+      await tapKey(tester, 'invoice-want');
+      await typeKey(tester, 'topup-amount', '150000');
+      await tapKey(tester, 'topup-continue');
+      const String longName = 'Nguyễn Thị Thanh Hương Trần Lê Phạm Hoàng Vũ Đặng Bùi Đỗ Ngô Dương Lý';
+      const String longAddress = 'Số 123, Đường Nguyễn Thị Minh Khai, Phường Võ Thị Sáu, Quận 3, Thành phố Hồ Chí Minh, Việt Nam';
+      await fillPersonal(tester, name: longName, address: longAddress);
+      await tapKey(tester, 'invoice-next');
+      expect(find.text('Kiểm tra và xác nhận'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('review-amount'))).data, '150.000đ');
+      expect(tester.widget<Text>(find.byKey(const Key('review-type'))).data, 'Cá nhân');
+      expect(tester.widget<Text>(find.byKey(const Key('review-name'))).data, longName);
+      expect(tester.widget<Text>(find.byKey(const Key('review-identity'))).data, '012345678901');
+      expect(tester.widget<Text>(find.byKey(const Key('review-address'))).data, longAddress);
+      expect(tester.widget<Text>(find.byKey(const Key('review-address'))).maxLines, isNull);
+      expect(tester.widget<Text>(find.byKey(const Key('review-email'))).data, 'Không có');
+      expect(find.text('Kiểm tra kỹ: thông tin in lên hóa đơn không tự sửa được sau khi xuất.'), findsOneWidget);
+      expect(find.byKey(const Key('invoice-name')), findsNothing);
+      expect(source.calls, 0);
+    });
+
+    testWidgets('a company shows its tax code on page 3 and sends no personal field', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource();
+      await pump(tester, source);
+      await toInfo(tester);
+      await tapKey(tester, 'invoice-type-company');
+      await typeKey(tester, 'invoice-name', 'Công ty TNHH An Phát');
+      await typeKey(tester, 'invoice-identity', '0101234567-001');
+      await typeKey(tester, 'invoice-address', '1 Pasteur');
+      await typeKey(tester, 'invoice-email', 'ketoan@anphat.vn');
+      await tapKey(tester, 'invoice-next');
+      expect(tester.widget<Text>(find.byKey(const Key('review-type'))).data, 'Doanh nghiệp');
+      expect(find.text('Mã số thuế'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('review-email'))).data, 'ketoan@anphat.vn');
+      await tapSoft(tester, 'invoice-confirm');
+      final Map<String, Object?> json = source.sent.single!.toJson();
+      expect(json['tax_code'], '0101234567-001');
+      expect(json.containsKey('national_id'), isFalse);
+    });
+
+    testWidgets('going back from 3 to 2 to 1 keeps everything; switching to "Không lấy" then creates at once with no buyer', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource();
+      await pump(tester, source);
+      await toReview(tester, email: 'an@example.vn');
+      await tapKey(tester, 'invoice-edit');
+      expect(find.text('Thông tin hóa đơn'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, 'Nguyễn Văn An');
+      expect(tester.widget<TextField>(find.byKey(const Key('invoice-email'))).controller!.text, 'an@example.vn');
+      await back(tester);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byKey(const Key('topup-amount'))).controller!.text, '150000');
+      expect(find.text('Tiếp tục'), findsOneWidget);
+      await tapKey(tester, 'topup-continue');
+      expect(tester.widget<TextField>(find.byKey(const Key('invoice-identity'))).controller!.text, '012345678901');
+      await back(tester);
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'invoice-none');
+      expect(find.text('Tạo yêu cầu nạp'), findsOneWidget);
+      await tapKey(tester, 'topup-continue');
       expect(source.sent, <InvoiceBuyer?>[null]);
     });
 
-    testWidgets('errors appear at the fields and nothing is sent', (WidgetTester tester) async {
+    testWidgets('confirming creates once with the buyer and lands on the request; Back from there leaves the whole flow', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource();
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      await tapKey(tester, 'invoice-type-company');
-      await typeKey(tester, 'invoice-name', '   ');
-      await typeKey(tester, 'invoice-identity', '12345');
-      await typeKey(tester, 'invoice-email', 'a@b..com');
+      await pump(tester, source);
+      await toReview(tester);
+      await tapSoft(tester, 'invoice-confirm');
+      expect(source.sent.single!.toJson(), personal.toJson());
+      expect(find.byKey(const Key('topup-cancel')), findsOneWidget);
+      await back(tester);
+      await tester.pumpAndSettle();
+      expect(onHost(tester), isTrue);
+      expect(find.byKey(const Key('topup-amount')), findsNothing);
+      expect(find.byKey(const Key('invoice-confirm')), findsNothing);
+      expect(find.byKey(const Key('invoice-name')), findsNothing);
+    });
+
+    testWidgets('Back from the request after "Không lấy" also leaves the flow', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource();
+      await pump(tester, source);
       await typeKey(tester, 'topup-amount', '150000');
       await tapKey(tester, 'topup-continue');
-      expect(source.calls, 0);
-      expect(find.text('Nhập tên đơn vị.'), findsOneWidget);
-      expect(find.text('Mã số thuế gồm 10 số, 12 số hoặc dạng 10 số-3 số.'), findsOneWidget);
-      expect(find.text('Nhập địa chỉ.'), findsOneWidget);
-      expect(find.text('Email chưa đúng. Có thể để trống.'), findsOneWidget);
-      expect(find.byKey(const Key('topup-create-error')), findsOneWidget);
-      await typeKey(tester, 'invoice-identity', '0101234567');
-      expect(find.text('Mã số thuế gồm 10 số, 12 số hoặc dạng 10 số-3 số.'), findsNothing);
+      await back(tester);
+      await tester.pumpAndSettle();
+      expect(onHost(tester), isTrue);
     });
 
-    testWidgets('the last buyer fills the form and can be edited', (WidgetTester tester) async {
-      final _PromptSource source = _PromptSource(prompt: InvoicePrompt.fromWallet(<String, Object?>{'invoice_prompt_enabled': true, 'last_invoice_buyer': kLast}));
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, 'Nguyễn Văn An');
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-email'))).controller!.text, 'an@example.vn');
-      await typeKey(tester, 'invoice-address', '5 Pasteur');
-      await typeKey(tester, 'topup-amount', '150000');
-      await tapKey(tester, 'topup-continue');
-      expect(source.sent.single!.address, '5 Pasteur');
-      expect(source.sent.single!.email, 'an@example.vn');
-    });
-
-    testWidgets('a malformed last buyer leaves the form empty', (WidgetTester tester) async {
-      final _PromptSource broken = _PromptSource(prompt: InvoicePrompt.fromWallet(<String, Object?>{'invoice_prompt_enabled': true, 'last_invoice_buyer': <String, Object?>{'type': 'x'}}));
-      await mount(tester, broken);
-      await tapKey(tester, 'invoice-want');
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, '');
-    });
-
-    testWidgets('a field the server rejects is marked and everything typed stays', (WidgetTester tester) async {
+    testWidgets('a field the server rejects sends the user back to page 2 with that field marked and everything kept', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource(failure: const WalletFailure('Hãy sửa ô được đánh dấu.', invoiceField: InvoiceBuyerField.address));
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      await fillPersonal(tester, email: 'an@example.vn');
-      await typeKey(tester, 'topup-amount', '150000');
-      await tapKey(tester, 'topup-continue');
+      await pump(tester, source);
+      await toReview(tester, email: 'an@example.vn');
+      await tapSoft(tester, 'invoice-confirm');
+      expect(find.text('Thông tin hóa đơn'), findsOneWidget);
       expect(find.text('Máy chủ báo ô này chưa hợp lệ. Hãy sửa lại.'), findsOneWidget);
       expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, 'Nguyễn Văn An');
       expect(tester.widget<TextField>(find.byKey(const Key('invoice-email'))).controller!.text, 'an@example.vn');
-      expect(isEnabled(tester, 'topup-continue'), isTrue);
     });
 
-    testWidgets('a lost network keeps the typed details, and pressing again sends the same buyer', (WidgetTester tester) async {
+    testWidgets('a lost network stays on page 3 with the details, and pressing again sends the same buyer', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource(failure: const WalletFailure('Mất kết nối.', outcomeUnknown: true));
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      await fillPersonal(tester);
-      await typeKey(tester, 'topup-amount', '150000');
-      await tapKey(tester, 'topup-continue');
+      await pump(tester, source);
+      await toReview(tester);
+      await tapSoft(tester, 'invoice-confirm');
       expect(find.text('Mất kết nối.'), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, 'Nguyễn Văn An');
-      await tapKey(tester, 'topup-continue');
+      expect(find.byKey(const Key('review-name')), findsOneWidget);
+      await tapSoft(tester, 'invoice-confirm');
       expect(source.sent.length, 2);
       expect(source.sent[0]!.fingerprint, source.sent[1]!.fingerprint);
     });
 
-    testWidgets('pressing twice while sending creates once, and the fields are locked', (WidgetTester tester) async {
+    testWidgets('while sending the buttons are locked, a second press does nothing and Back is refused', (WidgetTester tester) async {
       final Completer<void> gate = Completer<void>();
       final _PromptSource source = _PromptSource(gate: gate);
-      await mount(tester, source);
-      await tapKey(tester, 'invoice-want');
-      await fillPersonal(tester);
-      await typeKey(tester, 'topup-amount', '150000');
-      await tester.ensureVisible(find.byKey(const Key('topup-continue')));
-      await tester.tap(find.byKey(const Key('topup-continue')));
+      await pump(tester, source);
+      await toReview(tester);
+      await tester.tap(find.byKey(const Key('invoice-confirm')));
       await tester.pump();
-      await tester.tap(find.byKey(const Key('topup-continue')), warnIfMissed: false);
+      await tester.tap(find.byKey(const Key('invoice-confirm')), warnIfMissed: false);
       await tester.pump();
       expect(source.calls, 1);
-      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).enabled, isFalse);
+      expect(tester.widget<N11Button>(find.byKey(const Key('invoice-edit'))).onPressed, isNull);
+      await back(tester);
+      await tester.pump();
+      expect(find.byKey(const Key('invoice-confirm')), findsOneWidget);
       gate.complete();
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('topup-cancel')), findsOneWidget);
     });
 
-    testWidgets('a long accented name and wide text scale do not overflow', (WidgetTester tester) async {
+    testWidgets('an expired earlier request asks "Tạo yêu cầu nạp mới?" on page 3: No keeps the page, Yes creates', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource()..expired = true;
+      await pump(tester, source);
+      await toReview(tester);
+      await tapSoft(tester, 'invoice-confirm');
+      expect(find.text('Tạo yêu cầu nạp mới?'), findsOneWidget);
+      await tapSoft(tester, 'confirm-no');
+      expect(source.calls, 0);
+      expect(tester.widget<N11Button>(find.byKey(const Key('invoice-confirm'))).onPressed, isNotNull);
+      await tapSoft(tester, 'invoice-confirm');
+      await tapSoft(tester, 'confirm-yes');
+      expect(source.calls, 1);
+      expect(find.byKey(const Key('topup-cancel')), findsOneWidget);
+    });
+
+    testWidgets('the last buyer fills page 2 and can be edited; a malformed one leaves it empty', (WidgetTester tester) async {
+      final _PromptSource source = _PromptSource(prompt: InvoicePrompt.fromWallet(<String, Object?>{'invoice_prompt_enabled': true, 'last_invoice_buyer': kLast}));
+      await pump(tester, source);
+      await toInfo(tester);
+      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, 'Nguyễn Văn An');
+      await typeKey(tester, 'invoice-address', '5 Pasteur');
+      await tapKey(tester, 'invoice-next');
+      await tapSoft(tester, 'invoice-confirm');
+      expect(source.sent.single!.address, '5 Pasteur');
+      expect(source.sent.single!.email, 'an@example.vn');
+    });
+
+    testWidgets('a malformed last buyer leaves page 2 empty', (WidgetTester tester) async {
+      final _PromptSource broken = _PromptSource(prompt: InvoicePrompt.fromWallet(<String, Object?>{'invoice_prompt_enabled': true, 'last_invoice_buyer': <String, Object?>{'type': 'x'}}));
+      await pump(tester, broken);
+      await toInfo(tester);
+      expect(tester.widget<TextField>(find.byKey(const Key('invoice-name'))).controller!.text, '');
+    });
+
+    testWidgets('wide text, a low screen and the keyboard up do not overflow on pages 1, 2 and 3', (WidgetTester tester) async {
       final _PromptSource source = _PromptSource();
-      tester.view.physicalSize = const Size(900, 2400);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(theme: buildN11Theme(), builder: (BuildContext c, Widget? w) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: const TextScaler.linear(1.6)), child: w!), home: TopupAmountScreen(source: source)));
-      await tester.pump();
-      await tester.pump();
-      await tapKey(tester, 'invoice-want');
-      await tapKey(tester, 'invoice-type-company');
+      await pump(tester, source, scale: 1.6, keyboard: 300, size: const Size(900, 1700));
+      await toInfo(tester);
       await typeKey(tester, 'invoice-name', 'Công ty Trách nhiệm hữu hạn Thương mại và Dịch vụ Vận tải Nguyễn Thị Thanh Hương');
+      await typeKey(tester, 'invoice-identity', '0101234567');
       await typeKey(tester, 'invoice-address', 'Số 123, Đường Nguyễn Thị Minh Khai, Phường Võ Thị Sáu, Quận 3, Thành phố Hồ Chí Minh');
+      await tapKey(tester, 'invoice-type-company');
+      await typeKey(tester, 'invoice-identity', '0101234567');
       expect(tester.takeException(), isNull);
+      await tapKey(tester, 'invoice-next');
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('invoice-confirm')), findsOneWidget);
     });
   });
 }
 
-bool isEnabled(WidgetTester tester, String key) => tester.widget<N11Button>(find.byKey(Key(key))).onPressed != null;
+Future<void> back(WidgetTester tester) async {
+  await Navigator.of(tester.element(find.byType(Scaffold).last)).maybePop();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+Future<void> tapSoft(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.tap(find.byKey(Key(key)));
+  for (int i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 150));
+  }
+}
