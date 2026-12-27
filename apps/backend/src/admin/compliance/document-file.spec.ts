@@ -76,6 +76,8 @@ describe('administrative document validation', () => {
     for (let n = 0; n < random.length; n++) random[n] = (n * 2654435761 + (n >> 7)) & 255;
     random.write('/JS /AA ', 1000, 'latin1');
     expect((await file(wrap(`/Length ${random.length}`, random))).sha256).toHaveLength(64);
+    const spaced = wrap('/Length 3000000', random).toString('latin1').replace('>>\nstream', '>>\n         \r\n  stream');
+    expect((await file(Buffer.from(spaced, 'latin1'))).sha256).toHaveLength(64);
     await expect(file(wrap(`/Length ${body.length - 1}`, body))).rejects.toThrow();
     await expect(file(wrap(`/Length ${body.length} /Length 5`, body))).rejects.toThrow();
     await expect(file(wrap(`/JS 9 0 R /Length ${body.length}`, body))).rejects.toThrow();
