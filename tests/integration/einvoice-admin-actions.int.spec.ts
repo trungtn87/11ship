@@ -304,6 +304,23 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
     await setSwitch(true);
   });
 
+  it('a wrong base URL has no environment: record is refused as not ready and touches nothing', async () => {
+    const failed = await seed('FAILED', { error: 'X' });
+    const saved = process.env.EINVOICE_BASE_URL;
+    process.env.EINVOICE_BASE_URL = 'https://wrong.example';
+    try {
+      const body = { reason: 'Xuất tay', kind: 'shipper', invoice_series: 'C26TSE', invoice_number: '00000902', invoice_date: new Date().toISOString().slice(0, 10) };
+      expect(code(await act(failed, 'record', body))).toEqual({ status: 409, code: 'EINVOICE_NOT_READY' });
+    } finally {
+      if (saved === undefined) {
+        delete process.env.EINVOICE_BASE_URL;
+      } else {
+        process.env.EINVOICE_BASE_URL = saved;
+      }
+    }
+    expect(await row(failed)).toMatchObject({ state: 'FAILED' });
+  });
+
   it('record for a top-up that has no job and does not exist is refused', async () => {
     const body = { reason: 'Xuất tay', kind: 'shop', invoice_series: 'C26TSE', invoice_number: '00000901', invoice_date: new Date().toISOString().slice(0, 10) };
     expect(code(await act(randomUUID(), 'record', body))).toEqual({ status: 404, code: 'TOPUP_REQUEST_NOT_FOUND' });

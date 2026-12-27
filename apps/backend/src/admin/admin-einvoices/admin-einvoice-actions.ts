@@ -101,7 +101,11 @@ export class AdminEinvoiceActions {
 
   async record(sessionToken: string | undefined, csrf: unknown, topupId: string, body: RecordBody, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrf });
-    const config = { environment: einvoiceEnvironmentOf(process.env) };
+    const environment = einvoiceEnvironmentOf(process.env);
+    if (environment === null) {
+      throw new EinvoiceNotReadyError('EINVOICE_BASE_URL');
+    }
+    const config = { environment };
     const logical = { topup_id: topupId, reason: body.reason, kind: body.sourceKind, invoice_series: body.invoiceSeries, invoice_number: body.invoiceNumber, invoice_date: body.invoiceDate, note: body.note };
     return this.#run(known, OPERATION.record, logical, key, async (context, locked) => {
       const nowMs = await freshClockMs(context);
