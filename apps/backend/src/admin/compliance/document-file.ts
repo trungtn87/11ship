@@ -111,6 +111,70 @@ async function office(bytes: Buffer, word: boolean) {
   }
 }
 
+function withoutStreamData(text: string): string {
+  const lengths = new Map<string, number | null>();
+  for (const match of text.matchAll(/(?:^|[\r\n])[ \t]*(\d+)[ \t]+(\d+)[ \t]+obj\s+(\d+)\s+endobj/g)) {
+    const key = `${match[1]} ${match[2]}`;
+    lengths.set(key, lengths.has(key) ? null : Number(match[3]));
+  }
+  const objects = /(?:^|[\r\n])[ \t]*\d+[ \t]+\d+[ \t]+obj\b/g;
+  let out = '';
+  let from = 0;
+  for (let found = objects.exec(text); found; found = objects.exec(text)) {
+    let i = found.index + found[0].length;
+    let depth = 0;
+    let top = '';
+    let closedAt = -1;
+    for (;;) {
+      if (i >= text.length) return text;
+      const c = text[i];
+      if (!text.startsWith('stream', i) && c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t' && c !== '\f' && c !== '\0') closedAt = -1;
+      if (c === '(') {
+        let open = 1;
+        for (i++; i < text.length && open; i++) {
+          if (text[i] === '\\') i++;
+          else if (text[i] === '(') open++;
+          else if (text[i] === ')') open--;
+        }
+        if (open) return text;
+        if (depth === 1) top += ' ';
+      } else if (c === '%') {
+        while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i++;
+      } else if (c === '<' && text[i + 1] === '<') {
+        depth++;
+        i += 2;
+      } else if (c === '>' && text[i + 1] === '>') {
+        if (--depth < 0) return text;
+        i += 2;
+        closedAt = depth === 0 ? i : -1;
+      } else if (c === '<') {
+        const close = text.indexOf('>', i);
+        if (close < 0) return text;
+        i = close + 1;
+        if (depth === 1) top += ' ';
+      } else if (depth === 0 && text.startsWith('endobj', i)) {
+        objects.lastIndex = i + 6;
+        break;
+      } else if (depth === 0 && text.startsWith('stream', i) && closedAt >= 0 && /^(?:\r\n|\n)/.test(text.slice(i + 6, i + 8))) {
+        const declared = [...top.matchAll(/\/Length\s+(\d+)(?:\s+(\d+)\s+R\b)?/g)];
+        if (declared.length !== 1) return text;
+        const length = declared[0][2] === undefined ? Number(declared[0][1]) : lengths.get(`${declared[0][1]} ${declared[0][2]}`);
+        if (length === undefined || length === null) return text;
+        const start = i + (text[i + 6] === '\r' ? 8 : 7);
+        const end = start + length;
+        if (!Number.isSafeInteger(end) || !/^(?:\r\n|\n|\r)?endstream\b/.test(text.slice(end, end + 12))) return text;
+        out += text.slice(from, start);
+        from = end;
+        i = end;
+      } else {
+        if (depth === 1) top += c;
+        i++;
+      }
+    }
+  }
+  return out + text.slice(from);
+}
+
 export async function parseFile(body: Record<string, unknown>) {
   const filename = line(body.filename, 160, true);
   const ext = filename.slice(filename.lastIndexOf('.') + 1).toLowerCase();
@@ -126,7 +190,7 @@ export async function parseFile(body: Record<string, unknown>) {
     checkText(text);
     if (ext === 'xml') xml(bytes);
     else if (ext === 'pdf') {
-      const decoded = text.replace(/#([0-9a-f]{2})/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)));
+      const decoded = withoutStreamData(text).replace(/#([0-9a-f]{2})/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)));
       if (!/^%PDF-[12]\.\d[\r\n]/.test(text) || !/startxref\s+\d+\s+%%EOF\s*$/.test(text) || !/\/Type\s*\/Catalog\b/.test(decoded) ||
           /\/(?:JS|JavaScript|AA|Launch|EmbeddedFile[s]?|RichMedia|XFA|Encrypt|ObjStm|SubmitForm|GoToR)\b/i.test(decoded)) invalid();
     } else if (ext === 'docx' || ext === 'xlsx') await office(bytes, ext === 'docx');
