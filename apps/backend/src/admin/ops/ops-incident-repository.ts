@@ -445,21 +445,28 @@ export class OpsIncidentRepository {
     return result.rows.map(notificationOf);
   }
 
-  async markSent(context: TransactionContext, id: string, httpStatus: number): Promise<void> {
-    await context.query(
-      `UPDATE app.ops_notifications SET status = 'SENT', sent_at = ${CLOCK}, last_attempt_at = ${CLOCK}, attempts = attempts + 1, last_http_status = $2, last_error_code = NULL, lease_until = NULL WHERE notification_id = $1::uuid`,
-      [id, httpStatus],
-    );
+  async stillPending(context: TransactionContext, id: string): Promise<boolean> {
+    const result = await context.query(`SELECT 1 FROM app.ops_notifications WHERE notification_id = $1::uuid AND status = 'PENDING' FOR SHARE`, [id]);
+    return (result.rowCount ?? 0) > 0;
   }
 
-  async markAttemptFailed(context: TransactionContext, id: string, o: { errorCode: string; httpStatus: number | null; giveUp: boolean; delaySeconds: number; countAttempt: boolean }): Promise<void> {
-    await context.query(
+  async markSent(context: TransactionContext, id: string, httpStatus: number): Promise<boolean> {
+    const result = await context.query(
+      `UPDATE app.ops_notifications SET status = 'SENT', sent_at = ${CLOCK}, last_attempt_at = ${CLOCK}, attempts = attempts + 1, last_http_status = $2, last_error_code = NULL, lease_until = NULL WHERE notification_id = $1::uuid AND status = 'PENDING'`,
+      [id, httpStatus],
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async markAttemptFailed(context: TransactionContext, id: string, o: { errorCode: string; httpStatus: number | null; giveUp: boolean; delaySeconds: number; countAttempt: boolean }): Promise<boolean> {
+    const result = await context.query(
       `UPDATE app.ops_notifications
           SET status = CASE WHEN $2::boolean THEN 'FAILED' ELSE 'PENDING' END, attempts = attempts + (CASE WHEN $5::boolean THEN 1 ELSE 0 END), last_attempt_at = ${CLOCK},
               last_error_code = $3, last_http_status = $4, next_attempt_at = ${CLOCK} + make_interval(secs => $6::int), lease_until = NULL
-        WHERE notification_id = $1::uuid`,
+        WHERE notification_id = $1::uuid AND status = 'PENDING'`,
       [id, o.giveUp, o.errorCode.slice(0, 32), o.httpStatus, o.countAttempt, Math.max(0, Math.round(o.delaySeconds))],
     );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async markSkipped(context: TransactionContext, id: string, reason: string): Promise<void> {
