@@ -3,8 +3,8 @@ import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
 import { OTP_POLICY_FIELDS } from './otp-policy.js';
 
-export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'RANKING' | 'REMEMBER_PHONE' | 'MENU_MODERATION' | 'ZALO_ORDERING';
-export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering' | 'map_gps' | 'storage_backup';
+export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'RANKING' | 'REMEMBER_PHONE' | 'MENU_MODERATION' | 'ZALO_ORDERING' | 'EINVOICE';
+export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering' | 'einvoice' | 'map_gps' | 'storage_backup';
 
 export interface ConfigValue {
   readonly key: string;
@@ -89,6 +89,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
   REMEMBER_PHONE: [{ key: 'remember_phone_enabled', label: 'Ghi nhớ số điện thoại đăng nhập', type: 'boolean' }],
   MENU_MODERATION: [{ key: 'menu_moderation_enabled', label: 'Kiểm duyệt món trước khi hiển thị', type: 'boolean' }],
   ZALO_ORDERING: [{ key: 'zalo_ordering_enabled', label: 'Đặt hàng qua Zalo Mini App', type: 'boolean' }],
+  EINVOICE: [{ key: 'einvoice_enabled', label: 'Tự xuất hóa đơn khi nạp tiền', type: 'boolean' }],
   ORDER: [{ key: 'fee_answer_minutes', label: 'Thời gian trả lời đề xuất phí', type: 'integer', min: 1, max: 1440, unit: 'phút' }],
   NOTIFICATION: [
     { key: 'push_enabled', label: 'Bật thông báo đẩy', type: 'boolean' },
@@ -121,10 +122,11 @@ export const CONFIG_REFUSAL: Record<string, string> = {
   SYSTEM_SETTING_VERSION_CONFLICT: 'Cấu hình vừa được người khác thay đổi. Hãy tải lại.',
   ORDER_PARAMETER_VERSION_CONFLICT: 'Cấu hình vừa được người khác thay đổi. Hãy tải lại.',
   OTP_POLICY_VERSION_CONFLICT: 'Cấu hình vừa được người khác thay đổi. Hãy tải lại.',
+  EINVOICE_NOT_READY: 'Chưa bật được: kết nối SePay, ký hiệu hóa đơn năm hiện tại hoặc hạn mức chưa đạt. Công tắc vẫn tắt.',
   ADMIN_INPUT_INVALID: 'Giá trị hoặc lý do không hợp lệ (lý do bắt buộc, tối đa 500 ký tự).',
 };
 
-export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'map_gps', 'storage_backup'];
+export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice', 'map_gps', 'storage_backup'];
 
 export function describeChange(change: ConfigChange): string {
   const m = change.metadata;
@@ -136,7 +138,7 @@ export function describeChange(change: ConfigChange): string {
     return lines.length === 0 ? 'Đã thay đổi giới hạn SMS & OTP' : lines.join('; ');
   }
   if ('setting_key' in m) {
-    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.RANKING, ...CONFIG_FIELDS.REMEMBER_PHONE, ...CONFIG_FIELDS.MENU_MODERATION, ...CONFIG_FIELDS.ZALO_ORDERING].find((item) => item.key === m.setting_key);
+    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.RANKING, ...CONFIG_FIELDS.REMEMBER_PHONE, ...CONFIG_FIELDS.MENU_MODERATION, ...CONFIG_FIELDS.ZALO_ORDERING, ...CONFIG_FIELDS.EINVOICE].find((item) => item.key === m.setting_key);
     return `${field?.label ?? String(m.setting_key)}: ${yesNo(m.old_value)} → ${yesNo(m.new_value)}`;
   }
   if ('param_key' in m) {

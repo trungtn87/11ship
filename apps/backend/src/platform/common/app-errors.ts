@@ -271,6 +271,7 @@ export const APP_ERROR_DEFINITIONS = {
   ACCOUNT_DELETE_BALANCE_REMAINS: { status: 409, message: 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và yêu cầu hoàn hết số dư trước khi xóa.' },
   USER_ACCOUNT_IMPACT_REVIEW_REQUIRED: { status: 409, message: 'This account change is not available until its business impact is reviewed' },
 
+  EINVOICE_NOT_READY: { status: 409, message: 'The e-invoice connection is not ready, so the switch cannot be turned on' },
   SYSTEM_SETTING_VERSION_CONFLICT: { status: 409, message: 'The settings were changed by another request' },
   PHONE_VERIFICATION_NOT_REQUIRED: { status: 409, message: 'Phone verification is not used for this action' },
   PHONE_VERIFICATION_REQUIRED: { status: 409, message: 'Phone verification is required for this action' },
@@ -353,6 +354,16 @@ export class OtpRefusalError extends AppError {
     this.details = details;
     this.retryAfterSeconds =
       retryAfterSeconds === undefined ? undefined : Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds >= 1 ? retryAfterSeconds : 1;
+  }
+}
+
+export class EinvoiceNotReadyError extends AppError {
+  readonly details: Readonly<Record<string, string>>;
+
+  constructor(reason: string) {
+    super('EINVOICE_NOT_READY');
+    this.name = 'EinvoiceNotReadyError';
+    this.details = { reason };
   }
 }
 

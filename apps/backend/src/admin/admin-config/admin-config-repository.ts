@@ -3,8 +3,8 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering';
-export const CONFIG_GROUP_KEYS: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering'];
+export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering' | 'einvoice';
+export const CONFIG_GROUP_KEYS: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice'];
 
 export const CONFIG_AUDIT_ACTIONS: Readonly<Record<string, ConfigGroupKey>> = {
   'admin.system_setting.update.v1': 'security',
@@ -18,6 +18,7 @@ export const CONFIG_AUDIT_ACTIONS: Readonly<Record<string, ConfigGroupKey>> = {
   'admin.remember_phone_setting.update.v1': 'remember_phone',
   'admin.menu_moderation_setting.update.v1': 'menu_moderation',
   'admin.zalo_ordering_setting.update.v1': 'zalo_ordering',
+  'admin.einvoice_setting.update.v1': 'einvoice',
 };
 
 export interface ConfigChangeRow {

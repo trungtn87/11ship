@@ -5,7 +5,8 @@ import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { AuditWriter } from '../../platform/audit/audit-writer';
-import { AppError } from '../../platform/common/app-errors';
+import { AppError, EinvoiceNotReadyError } from '../../platform/common/app-errors';
+import { EinvoiceCheckReport, EinvoiceConnectionCheck } from '../../integrations/einvoice/einvoice-connection-check';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
@@ -13,6 +14,10 @@ import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
+  EINVOICE_ENABLED,
+  EINVOICE_KEYS,
+  EINVOICE_SETTING_ACTION,
+  EINVOICE_SETTINGS_GROUP,
   MENU_MODERATION_ENABLED,
   MENU_MODERATION_KEYS,
   MENU_MODERATION_SETTING_ACTION,
@@ -40,7 +45,7 @@ import {
   ZALO_ORDERING_SETTINGS_GROUP,
 } from './system-settings-constants';
 import { SettingState, SystemSettingsRepository } from './system-settings-repository';
-import { MenuModerationSettingBody, PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody, ZaloOrderingSettingBody } from './system-settings-validation';
+import { EinvoiceSettingBody, MenuModerationSettingBody, PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody, ZaloOrderingSettingBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -53,6 +58,7 @@ interface SettingsChange {
   readonly wanted: Readonly<Partial<Record<SystemSettingKey, boolean>>>;
   readonly reason: string | null;
   readonly payload: (context: TransactionContext) => Promise<JsonObject>;
+  readonly gateWhenTurningOn?: { readonly key: SystemSettingKey; readonly check: () => Promise<void> };
 }
 
 @Injectable()
@@ -65,6 +71,7 @@ export class SystemSettingsService {
     private readonly actor: AdminSystemActor,
     private readonly settings: SystemSettingsRepository,
     private readonly audit: AuditWriter,
+    private readonly einvoice: EinvoiceConnectionCheck,
     @Inject(APP_CONFIG) appConfig: AppConfig,
   ) {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
@@ -171,6 +178,42 @@ export class SystemSettingsService {
     });
   }
 
+  updateEinvoice(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: EinvoiceSettingBody,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+  ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: EINVOICE_SETTINGS_GROUP,
+      operationId: EINVOICE_SETTING_ACTION,
+      action: EINVOICE_SETTING_ACTION,
+      keys: EINVOICE_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: { [EINVOICE_ENABLED]: body.einvoiceEnabled },
+      reason: body.reason,
+      payload: async (context) => {
+        const states = await this.settings.readAll(context, EINVOICE_KEYS);
+        return { version: groupVersion(states), einvoice_enabled: states[0]?.value ?? false };
+      },
+      gateWhenTurningOn: { key: EINVOICE_ENABLED, check: () => this.#requireEinvoiceReady() },
+    });
+  }
+
+  async checkEinvoice(sessionToken: string | undefined, csrfHeader: unknown): Promise<JsonObject> {
+    const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
+    await this.transactions.withTransaction((context) => this.#lockSystem(context, known));
+    return reportView(await this.einvoice.check());
+  }
+
+  async #requireEinvoiceReady(): Promise<void> {
+    const report = await this.einvoice.check();
+    if (!report.ok) {
+      throw new EinvoiceNotReadyError(report.reason ?? 'UNKNOWN');
+    }
+  }
+
   updateRememberPhone(
     sessionToken: string | undefined,
     csrfHeader: unknown,
@@ -201,6 +244,16 @@ export class SystemSettingsService {
     change: SettingsChange,
   ): Promise<IdempotentOutcome> {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
+    const gate = change.gateWhenTurningOn;
+    if (gate !== undefined && change.wanted[gate.key] === true) {
+      const wasOn = await this.transactions.withTransaction(async (context) => {
+        await this.#lockSystem(context, known);
+        return (await this.settings.readAll(context, [gate.key]))[0]?.value === true;
+      });
+      if (!wasOn) {
+        await gate.check();
+      }
+    }
     return this.executor.execute(
       {
         scopeType: PROVISIONING_SCOPE_TYPE,
@@ -267,6 +320,18 @@ export class SystemSettingsService {
     await this.#lockSystem(context, known);
     return true;
   }
+}
+
+function reportView(report: EinvoiceCheckReport): JsonObject {
+  return {
+    ok: report.ok,
+    reason: report.reason,
+    environment: report.environment,
+    account_active: report.accountActive,
+    tax_authority_approved_date: report.taxApprovedDate,
+    invoice_series: report.invoiceSeries,
+    quota_remaining: report.quotaRemaining,
+  };
 }
 
 function groupVersion(states: readonly SettingState[]): number {

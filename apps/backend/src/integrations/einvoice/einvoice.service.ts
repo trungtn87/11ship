@@ -1,10 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EINVOICE_ENABLED } from '../../admin/system-settings/system-settings-constants';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { safeErrorCode } from '../../platform/common/safe-error';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
+import { EinvoiceAccountSource } from './einvoice-account';
 import { EINVOICE_CLIENT, EinvoiceClient, FoundInvoice } from './einvoice-client';
 import { EinvoiceConfig, readEinvoiceConfig } from './einvoice-config';
 import { buildInvoiceRequest, einvoiceReference, vietnamDateTime } from './einvoice-payload';
 import { EinvoiceQueue } from './einvoice-queue';
+import { chooseSeries } from './einvoice-series';
 import { CLAIM_LEASE_SECONDS, EinvoiceJob, EinvoiceJobUpdate, EinvoiceRepository } from './einvoice-repository';
 
 const BATCH_SIZE = 20;
@@ -26,24 +30,28 @@ export class EinvoiceService {
     private readonly jobs: EinvoiceRepository,
     private readonly queue: EinvoiceQueue,
     @Inject(EINVOICE_CLIENT) private readonly client: EinvoiceClient,
+    private readonly settings: SystemSettingsReader,
+    private readonly accounts: EinvoiceAccountSource,
   ) {}
 
   async runOnce(env: NodeJS.ProcessEnv, now: () => number = Date.now): Promise<EinvoiceRunResult> {
     const settings = readEinvoiceConfig(env);
+    const switchState = await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED));
+    const sinceMs = switchState.value ? switchState.updatedAtMs : null;
     if (settings.kind === 'MISCONFIGURED') {
-      return { outcome: 'MISCONFIGURED', reason: settings.reason };
-    }
-    if (settings.kind === 'OFF' || now() < Date.parse(settings.config.enabledFromIso)) {
-      return { outcome: 'OFF' };
+      return sinceMs === null ? { outcome: 'OFF' } : { outcome: 'MISCONFIGURED', reason: settings.reason };
     }
     const { config } = settings;
     const needsAttention: string[] = [];
-    await this.transactions
-      .withTransaction((context) => this.queue.enqueue(context, config))
-      .catch((error: unknown) => needsAttention.push(`QUEUE_${safeErrorCode(error)}`));
+    if (sinceMs !== null) {
+      const sinceIso = new Date(sinceMs).toISOString();
+      await this.transactions
+        .withTransaction((context) => this.queue.enqueue(context, config, sinceIso))
+        .catch((error: unknown) => needsAttention.push(`QUEUE_${safeErrorCode(error)}`));
+    }
     for (let handled = 0; handled < BATCH_SIZE; handled += 1) {
       const sendBeforeMs = now() + SEND_WINDOW_MS;
-      const job = await this.transactions.withTransaction((context) => this.jobs.claimNext(context, config.environment));
+      const job = await this.transactions.withTransaction((context) => this.jobs.claimNext(context, config.environment, sinceMs !== null));
       if (job === null) {
         break;
       }
@@ -74,11 +82,31 @@ export class EinvoiceService {
     if (refused !== null) {
       return { state: 'PENDING', error: refused, delaySeconds: backoff(job) };
     }
-    if (!(await this.transactions.withTransaction((context) => this.jobs.markSending(context, job)))) {
+    const account = await this.accounts.read(config, now()).catch((error: unknown) => ({ kind: 'UNKNOWN' as const, code: safeErrorCode(error) }));
+    if (account.kind !== 'OK') {
+      return { state: 'PENDING', error: `ACCOUNT_${account.code}`.slice(0, 64), delaySeconds: backoff(job) };
+    }
+    if (!account.account.active) {
+      return { state: 'PENDING', error: 'ACCOUNT_INACTIVE', delaySeconds: backoff(job) };
+    }
+    const series = chooseSeries(account.account.templates, config.templateCode, now());
+    if (series.kind !== 'OK') {
+      return { state: 'PENDING', error: series.kind, delaySeconds: backoff(job) };
+    }
+    const marked = await this.transactions.withTransaction(async (context) => {
+      if (!(await this.settings.isEnabledIn(context, EINVOICE_ENABLED))) {
+        return 'SWITCH_OFF' as const;
+      }
+      return (await this.jobs.markSending(context, job)) ? ('MARKED' as const) : ('TAKEN' as const);
+    });
+    if (marked === 'SWITCH_OFF') {
+      return { state: 'PENDING', error: 'SWITCH_OFF', delaySeconds: POLL_SECONDS };
+    }
+    if (marked === 'TAKEN') {
       return null;
     }
     const maySend = (): boolean => now() < sendBeforeMs && !dayPassed(job, now);
-    const created = await this.client.create(config, buildInvoiceRequest(config, job), maySend).catch((error: unknown) => ({ kind: 'UNCERTAIN' as const, code: safeErrorCode(error) }));
+    const created = await this.client.create(config, buildInvoiceRequest(config, job, series.series), maySend).catch((error: unknown) => ({ kind: 'UNCERTAIN' as const, code: safeErrorCode(error) }));
     switch (created.kind) {
       case 'ACCEPTED':
         return { state: 'SUBMITTED', trackingCode: created.trackingCode, delaySeconds: POLL_SECONDS };

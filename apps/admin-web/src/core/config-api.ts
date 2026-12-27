@@ -5,7 +5,7 @@ import { CommandResult, commandResultOf } from './commands.js';
 import { ConfigChange, ConfigGroup, ConfigGroupKey, ConfigKind, ConfigRead, ConfigSave, ConfigSource, ConfigValue, GROUP_ORDER, HistoryRead } from './config.js';
 
 export const CONFIG_BASE = '/v1';
-const KINDS: readonly string[] = ['OTP', 'WALLET', 'ELIGIBILITY', 'ORDER', 'NOTIFICATION', 'RANKING', 'REMEMBER_PHONE', 'MENU_MODERATION', 'ZALO_ORDERING'];
+const KINDS: readonly string[] = ['OTP', 'WALLET', 'ELIGIBILITY', 'ORDER', 'NOTIFICATION', 'RANKING', 'REMEMBER_PHONE', 'MENU_MODERATION', 'ZALO_ORDERING', 'EINVOICE'];
 const iso = (value: unknown): string | undefined => {
   const text = str(value);
   return text !== undefined && !Number.isNaN(Date.parse(text)) ? text : undefined;
@@ -106,6 +106,8 @@ function ownerRequest(save: ConfigSave): { path: string; body: Record<string, un
       return { path: '/admin/system-settings/menu-moderation', body: { expected_version: save.version, menu_moderation_enabled: v.menu_moderation_enabled, reason: save.reason } };
     case 'ZALO_ORDERING':
       return { path: '/admin/system-settings/zalo-ordering', body: { expected_version: save.version, zalo_ordering_enabled: v.zalo_ordering_enabled, reason: save.reason } };
+    case 'EINVOICE':
+      return { path: '/admin/system-settings/einvoice', body: { expected_version: save.version, einvoice_enabled: v.einvoice_enabled, reason: save.reason } };
     case 'REMEMBER_PHONE':
       return { path: '/admin/system-settings/remember-phone', body: { expected_version: save.version, remember_phone_enabled: v.remember_phone_enabled, reason: save.reason } };
     case 'WALLET':

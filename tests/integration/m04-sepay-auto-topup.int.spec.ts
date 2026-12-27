@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { EinvoiceAccountSource } from '../../apps/backend/src/integrations/einvoice/einvoice-account';
 import { EinvoiceClient } from '../../apps/backend/src/integrations/einvoice/einvoice-client';
 import { EinvoiceRepository } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
 import { vietnamDateTime } from '../../apps/backend/src/integrations/einvoice/einvoice-payload';
@@ -12,6 +13,7 @@ import { WalletInvoiceSourceReader } from '../../apps/backend/src/finance/wallet
 import { ShopInvoiceBuyerReader } from '../../apps/backend/src/merchants/shop/shop-invoice-buyer-reader';
 import { DriverInvoiceBuyerReader } from '../../apps/backend/src/orders-delivery/driver/driver-invoice-buyer-reader';
 import { EinvoiceService } from '../../apps/backend/src/integrations/einvoice/einvoice.service';
+import { accountParts, switchStub } from './support/einvoice-fixtures';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
@@ -164,10 +166,11 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
         },
         checkCreation: async () => ({ kind: 'SUCCESS', invoice: { status: 'issued', referenceCode: String(sent[0]?.reference_code), invoiceNumber: '1', totalVnd: 150000, pdfUrl: null } }),
         lookup: async () => ({ kind: 'NOT_FOUND' }),
+        ...accountParts,
       };
       const transactions = { withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(ctx()) };
-      const einvoices = new EinvoiceService(transactions as never, new EinvoiceRepository(), new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverInvoiceBuyerReader(), new ShopInvoiceBuyerReader()), client);
-      const env = { EINVOICE_ENABLED_FROM: since, EINVOICE_CLIENT_ID: 'i', EINVOICE_CLIENT_SECRET: 's', EINVOICE_PROVIDER_ACCOUNT_ID: 'p', EINVOICE_SERIES: 'C26TXX' } as NodeJS.ProcessEnv;
+      const einvoices = new EinvoiceService(transactions as never, new EinvoiceRepository(), new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverInvoiceBuyerReader(), new ShopInvoiceBuyerReader()), client, switchStub(true, Date.parse(since)), new EinvoiceAccountSource(client));
+      const env = { EINVOICE_CLIENT_ID: 'i', EINVOICE_CLIENT_SECRET: 's', EINVOICE_PROVIDER_ACCOUNT_ID: 'p' } as NodeJS.ProcessEnv;
       const jobs = async () => (await connection.query('SELECT source_kind, amount_vnd::text AS amount, state, invoice_number FROM app.einvoice_jobs')).rows;
       const now = () => paidAtMs;
       await einvoices.runOnce(env, now);
@@ -176,7 +179,8 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       await einvoices.runOnce(env, now);
       expect(await jobs()).toEqual([{ source_kind: 'SHIPPER_TOPUP', amount: '150000', state: 'ISSUED', invoice_number: '1' }]);
       expect(sent).toHaveLength(1);
-      expect(sent[0]).toMatchObject({ total_amount: 150000 });
+      expect(sent[0]).toMatchObject({ total_amount: 150000, buyer: { type: 'personal', name: 'Bán cho người tiêu dùng' } });
+      expect(JSON.stringify(sent[0])).not.toContain('phone');
     });
   });
 

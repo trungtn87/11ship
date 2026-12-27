@@ -1,13 +1,12 @@
 import { EinvoiceConfig } from './einvoice-config';
 
 export const EINVOICE_ITEM_NAME = 'Phí dịch vụ nền tảng 11Ship';
+export const EINVOICE_BUYER_NAME = 'Bán cho người tiêu dùng';
 const VIETNAM_OFFSET_MS = 7 * 60 * 60_000;
 
 export interface EinvoiceSale {
   readonly topupId: string;
   readonly amountVnd: number;
-  readonly buyerName: string;
-  readonly buyerPhone: string;
   readonly paidAtMs: number;
 }
 
@@ -28,7 +27,7 @@ export function splitTax(totalVnd: number, taxRate: number): { readonly beforeTa
   return { beforeTaxVnd, taxVnd: totalVnd - beforeTaxVnd };
 }
 
-export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale): Record<string, unknown> {
+export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale, series: string): Record<string, unknown> {
   const line = { line_number: 1, line_type: 1, item_name: EINVOICE_ITEM_NAME, quantity: 1 };
   const { beforeTaxVnd, taxVnd } = splitTax(sale.amountVnd, config.taxRate);
   const item =
@@ -37,14 +36,14 @@ export function buildInvoiceRequest(config: EinvoiceConfig, sale: EinvoiceSale):
       : { ...line, unit_price: beforeTaxVnd, tax_rate: config.taxRate, tax_amount: taxVnd };
   return {
     template_code: config.templateCode,
-    invoice_series: config.series,
+    invoice_series: series,
     issued_date: vietnamDateTime(sale.paidAtMs),
     currency: 'VND',
     provider_account_id: config.providerAccountId,
     reference_code: einvoiceReference(sale.topupId),
     payment_method: 'CK',
     is_draft: false,
-    buyer: { type: 'personal', name: sale.buyerName, phone: sale.buyerPhone },
+    buyer: { type: 'personal', name: EINVOICE_BUYER_NAME },
     items: [item],
     total_amount: sale.amountVnd,
   };

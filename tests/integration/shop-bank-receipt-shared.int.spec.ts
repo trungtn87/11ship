@@ -200,9 +200,9 @@ describe('One bank transaction serves one purpose: shop wallet top-up and shop p
     try {
       await client.query('BEGIN');
       const jobs = new EinvoiceQueue(new EinvoiceRepository(), new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverInvoiceBuyerReader(), new ShopInvoiceBuyerReader());
-      const config = { environment: 'SANDBOX', providerAccountId: 'p', enabledFromIso: since } as EinvoiceConfig;
-      await jobs.enqueue(contextOf(client), config);
-      await jobs.enqueue(contextOf(client), config);
+      const config = { environment: 'SANDBOX', providerAccountId: 'p' } as EinvoiceConfig;
+      await jobs.enqueue(contextOf(client), config, since);
+      await jobs.enqueue(contextOf(client), config, since);
       const rows = (await client.query(`SELECT source_kind, amount_vnd::text AS amount, state, buyer_phone FROM app.einvoice_jobs WHERE topup_id = (SELECT topup_id FROM app.shop_wallet_topups WHERE canonical_transaction_id = $1)`, [txid])).rows;
       expect(rows).toEqual([{ source_kind: 'SHOP_TOPUP', amount: String(AMOUNT), state: 'PENDING', buyer_phone: expect.stringMatching(/^\+84/) }]);
     } finally {

@@ -256,6 +256,10 @@
     "1801353600000_agreed-fee-address-change": {
       "sha256": "6c1719bad83ec2160474e0a94ce9126bb585270f05b11d6f65473f864a4d6d62",
       "review": "2026-12-26, lets an approved address change reprice an agreed shipping fee (database area: replaces the guard function app.shipping_fee_agreements_guard so that proposed_fee_vnd may change only inside an approved address change, app.address_change_in_progress = on, for an AGREED agreement that ends PROPOSED (asked again, the bound Shipper released); every other identity column stays immutable; widens the event type CHECK with ADDRESS_FEE_APPLIED; no row is rewritten, no table or column added). The previous backend keeps working after Up because it never changes the proposal. Apply the schema before starting the new backend. Down restores the previous guard and CHECK and refuses while an ADDRESS_FEE_APPLIED event exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801440000000_einvoice-setting-key": {
+      "sha256": "710c77819c265f1ce3f8b5208433fa4963fff8164a39aca057242fdf8f177c6b",
+      "review": "2026-12-27, switch for automatic e-invoices on wallet top-ups (database and money area, pending review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept einvoice_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any einvoice_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
