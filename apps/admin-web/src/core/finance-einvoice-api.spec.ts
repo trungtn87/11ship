@@ -41,6 +41,10 @@ describe('e-invoice API - parsers', () => {
     expect(parseDetail({ ...base, buyer: null })).toMatchObject({ attempts: 2, buyer: null });
     expect(parseDetail({ ...base, buyer: { type: 'personal', name: 'A', address: 'B', email_masked: 'a***@x.vn', national_id_masked: '*********789' } })?.buyer).toMatchObject({ type: 'personal', nationalIdMasked: '*********789', taxCode: null });
     expect(parseDetail({ ...base, buyer: { type: 'company', name: 'A', address: 'B', email_masked: null, tax_code: '0101234567' } })?.buyer).toMatchObject({ taxCode: '0101234567' });
+    expect(parseDetail({ ...base, buyer: null })).toMatchObject({ invoiceSeries: null, invoiceDate: null, manualNote: null });
+    expect(parseDetail({ ...base, buyer: null, invoice_series: 'C26TSE', invoice_date: '2026-12-27', manual_note: 'Xuất tay' })).toMatchObject({ invoiceSeries: 'C26TSE', invoiceDate: '2026-12-27', manualNote: 'Xuất tay' });
+    expect(parseDetail({ ...base, buyer: null, invoice_date: '2026-02-30' })).toBeUndefined();
+    expect(parseDetail({ ...base, buyer: null, invoice_series: 5 })).toBeUndefined();
     expect(parseDetail({ ...base, buyer: { type: 'robot', name: 'A', address: 'B', email_masked: null } })).toBeUndefined();
     expect(parseDetail({ ...base, buyer: undefined })).toBeUndefined();
   });

@@ -6335,6 +6335,10 @@ tr:nth-child(3n) .user-initials,
   white-space: normal;
 }
 
+.einvoice-hint {
+  margin-bottom: 16px;
+}
+
 .einvoice-owner {
   overflow-wrap: anywhere;
 }

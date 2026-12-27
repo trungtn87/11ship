@@ -312,13 +312,13 @@ export class EinvoiceListView {
   }
 
   #drawTabs(): void {
-    const all = h('button', { type: 'button', role: 'tab', class: 'tab', 'aria-selected': this.query.status === undefined ? 'true' : 'false' }, 'Tất cả');
+    const all = h('button', { type: 'button', role: 'tab', class: `tab${this.query.status === undefined ? ' tab-active' : ''}`, 'aria-selected': this.query.status === undefined ? 'true' : 'false' }, 'Tất cả');
     all.addEventListener('click', () => this.host.go({ name: 'finance-einvoices', ...this.#keep({ status: undefined }) }));
     this.#tabs.replaceChildren(
       all,
       ...EINVOICE_FILTERS.map((item) => {
         const label = item === 'ATTENTION' && this.#attention > 0 ? `${EINVOICE_FILTER_LABEL[item]} (${this.#attention})` : EINVOICE_FILTER_LABEL[item];
-        const tab = h('button', { type: 'button', role: 'tab', class: 'tab', 'aria-selected': this.query.status === item ? 'true' : 'false' }, label);
+        const tab = h('button', { type: 'button', role: 'tab', class: `tab${this.query.status === item ? ' tab-active' : ''}`, 'aria-selected': this.query.status === item ? 'true' : 'false' }, label);
         tab.addEventListener('click', () => this.host.go({ name: 'finance-einvoices', ...this.#keep({ status: item }) }));
         return tab;
       }),
@@ -596,7 +596,7 @@ export class EinvoiceDetailView {
           ];
     const children: HTMLElement[] = [];
     if (hint !== undefined) {
-      children.push(h('p', { class: 'message message-warning', role: 'status' }, hint));
+      children.push(h('p', { class: 'message message-warning einvoice-hint', role: 'status' }, hint));
     }
     children.push(
       h(
@@ -609,6 +609,7 @@ export class EinvoiceDetailView {
           ['Số tiền', formatVndAmount(detail.amountVnd)],
           ['Ngày nạp', when(detail.paidAt)],
           ['Số hóa đơn', detail.invoiceNumber ?? '—'],
+          ...(detail.state === 'RECORDED' ? ([['Ký hiệu hóa đơn', detail.invoiceSeries ?? '—'], ['Ngày hóa đơn', detail.invoiceDate ?? '—'], ['Ghi chú ghi tay', detail.manualNote ?? '—']] as const) : []),
           ['PDF', pdfLink(detail.pdfUrl)],
           ['Số lần thử', String(detail.attempts)],
           ['Gửi SePay lúc', when(detail.sentAt)],

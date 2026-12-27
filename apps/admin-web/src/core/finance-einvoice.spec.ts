@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { canOpenRoute, visibleMenu } from './menu';
-import { canRecheck, canRecord, canResend, checkReasonText, checkRecord, displayState, einvoiceMessage, errorText, isRealDay, safePdfUrl, vietnamDay } from './finance-einvoice';
+import { EINVOICE_FILTERS, canRecheck, canRecord, canResend, checkReasonText, checkRecord, displayState, einvoiceMessage, errorText, isRealDay, safePdfUrl, vietnamDay } from './finance-einvoice';
 import { formatRoute, parseRoute } from './routes';
 
 const NOW = Date.parse('2026-12-27T05:00:00.000Z');
@@ -79,6 +79,10 @@ describe('e-invoice screen - routes and menu', () => {
     expect(formatRoute({ name: 'finance-einvoices' })).toBe('/finance/einvoices');
     expect(formatRoute({ name: 'finance-einvoices', status: 'FAILED', q: 'a b' })).toBe('/finance/einvoices?status=FAILED&q=a+b');
     expect(formatRoute({ name: 'finance-einvoice', id: ID })).toBe(`/finance/einvoices/${ID}`);
+  });
+  it('has no separate tab for the hand-work state; the attention tab covers it', () => {
+    expect(EINVOICE_FILTERS).not.toContain('MANUAL');
+    expect(parseRoute('/finance/einvoices', '?status=MANUAL')).toEqual({ name: 'finance-einvoices' });
   });
   it('the finance READ right opens the screen, an application right does not, and it shows in the menu', () => {
     expect(canOpenRoute('ADMIN', new Set(['topups'] as const), { name: 'finance-einvoices' })).toBe(true);

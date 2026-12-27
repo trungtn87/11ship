@@ -13,6 +13,7 @@ import {
   EinvoiceRow,
   EinvoiceSource,
   EINVOICE_PAGE_SIZE,
+  isRealDay,
   RecheckCommand,
   RecordCommand,
   ResendCommand,
@@ -76,10 +77,13 @@ export function parseDetail(data: Record<string, unknown>): EinvoiceDetail | und
   const updatedAt = iso(data.updated_at);
   const tracking = nullableText(data.tracking_code);
   const buyer = parseBuyer(data.buyer);
-  if (row === undefined || sentAt === undefined || updatedAt === undefined || tracking === undefined || buyer === undefined || !whole(data.attempts)) {
+  const series = data.invoice_series === undefined ? null : nullableText(data.invoice_series);
+  const note = data.manual_note === undefined ? null : nullableText(data.manual_note);
+  const day = data.invoice_date === undefined || data.invoice_date === null ? null : typeof data.invoice_date === 'string' && isRealDay(data.invoice_date) ? data.invoice_date : undefined;
+  if (series === undefined || note === undefined || day === undefined || row === undefined || sentAt === undefined || updatedAt === undefined || tracking === undefined || buyer === undefined || !whole(data.attempts)) {
     return undefined;
   }
-  return { ...row, attempts: data.attempts, sentAt, updatedAt, trackingCode: tracking, buyer };
+  return { ...row, attempts: data.attempts, sentAt, updatedAt, trackingCode: tracking, invoiceSeries: series, invoiceDate: day, manualNote: note, buyer };
 }
 
 export function parsePage(data: Record<string, unknown>): EinvoicePage | undefined {

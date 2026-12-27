@@ -1,6 +1,6 @@
 import { FinanceOutcome, FinanceRead } from './finance-admin.js';
 
-export const EINVOICE_FILTERS = ['ATTENTION', 'PENDING', 'SENDING', 'ISSUED', 'FAILED', 'MANUAL', 'RECORDED'] as const;
+export const EINVOICE_FILTERS = ['ATTENTION', 'PENDING', 'SENDING', 'ISSUED', 'FAILED', 'RECORDED'] as const;
 export type EinvoiceFilter = (typeof EINVOICE_FILTERS)[number];
 export const EINVOICE_FILTER_LABEL: Record<EinvoiceFilter, string> = {
   ATTENTION: 'Cần xử lý',
@@ -8,7 +8,6 @@ export const EINVOICE_FILTER_LABEL: Record<EinvoiceFilter, string> = {
   SENDING: 'Đang gửi SePay',
   ISSUED: 'Đã xuất',
   FAILED: 'Bị từ chối',
-  MANUAL: 'Cần xử lý tay',
   RECORDED: 'Đã ghi tay',
 };
 export const EINVOICE_KINDS = ['shipper', 'shop'] as const;
@@ -54,6 +53,9 @@ export interface EinvoiceDetail extends EinvoiceRow {
   readonly sentAt: string | null;
   readonly updatedAt: string;
   readonly trackingCode: string | null;
+  readonly invoiceSeries: string | null;
+  readonly invoiceDate: string | null;
+  readonly manualNote: string | null;
   readonly buyer: EinvoiceBuyerDetail | null;
 }
 
