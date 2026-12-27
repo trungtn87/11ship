@@ -47,6 +47,7 @@ interface Script {
   readonly env?: NodeJS.ProcessEnv;
   readonly buyer?: InvoiceBuyer;
   readonly openJobs?: boolean;
+  readonly stuck?: readonly string[];
 }
 
 interface Outcome {
@@ -71,6 +72,7 @@ async function run(due: EinvoiceJob, script: Script): Promise<Outcome> {
       return waiting.shift() ?? null;
     },
     hasOpen: async () => script.openJobs ?? false,
+    stuckReasons: async () => [...(script.stuck ?? [])],
     markSending: async () => script.marked ?? true,
     finish: async (_context: unknown, _job: EinvoiceJob, value: EinvoiceJobUpdate) => {
       update = value;
@@ -373,7 +375,12 @@ describe('the switch, the series and the buyer when sending', () => {
   it('hands every job that ends FAILED or MANUAL, with its top-up id, to the Discord notice', async () => {
     const due = job();
     const result = await run(due, { ...sent, create: { kind: 'REFUSED', code: 'BUYER_REJECTED' } });
-    expect(result.result).toEqual({ outcome: 'OK', needsAttention: ['BUYER_REJECTED'], attention: [{ code: 'BUYER_REJECTED', topupId: due.topupId }] });
+    expect(result.result).toEqual({ outcome: 'OK', needsAttention: ['BUYER_REJECTED'], attention: [{ code: 'BUYER_REJECTED', topupId: due.topupId, attempts: due.attempts }], stuck: [], queueIssues: [] });
+  });
+
+  it('reports the reasons of jobs stuck in PENDING only while the switch is on', async () => {
+    expect((await run(job(), { ...sent, stuck: ['SERIES_NOT_FOUND'] })).result).toMatchObject({ outcome: 'OK', stuck: ['SERIES_NOT_FOUND'] });
+    expect((await run(job(), { ...sent, enabled: false, stuck: ['SERIES_NOT_FOUND'] })).result).toMatchObject({ outcome: 'OK', stuck: [] });
   });
 
   it('sends the series of the year from the account, for the template code in use', async () => {

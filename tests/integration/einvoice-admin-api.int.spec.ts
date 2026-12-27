@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { EinvoiceRepository } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { EinvoiceAttentionNotifier } from '../../apps/backend/src/integrations/einvoice/einvoice-attention-notifier';
 import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, AdminResponse, cookieFrom, loginStep, preauthCookies, rewindAcceptedStep, sessionCookies, startAdminApp, totpNow } from './support/admin-fixtures';
@@ -142,14 +144,14 @@ describe('E-invoice list and detail for the Web Admin', () => {
 
     it('queues one notice grouped by reason, repeats nothing for the same jobs, and carries no personal data', async () => {
       await admin.pool.query("DELETE FROM app.ops_notifications WHERE kind = 'EINVOICE_ALERT'");
-      const jobs = [{ code: 'RESULT_UNCONFIRMED', topupId: ids[5] as string }, { code: 'BUYER_REJECTED', topupId: ids[4] as string }, { code: 'BUYER_REJECTED', topupId: randomUUID() }];
+      const jobs = [{ code: 'RESULT_UNCONFIRMED', topupId: ids[5] as string, attempts: 1 }, { code: 'BUYER_REJECTED', topupId: ids[4] as string, attempts: 1 }, { code: 'BUYER_REJECTED', topupId: randomUUID(), attempts: 1 }];
       await notifier().notify(jobs);
       await notifier().notify([...jobs].reverse());
       const queued = await notices();
       expect(queued).toHaveLength(1);
       expect(queued[0]?.content).toMatchObject({ title: 'Hóa đơn điện tử cần xử lý: 3', detail: 'BUYER_REJECTED: 2; Chưa xác nhận được kết quả: 1' });
       expect(JSON.stringify(queued[0])).not.toContain(ids[5] as string);
-      await notifier().notify([{ code: 'ISSUE_DATE_PASSED', topupId: randomUUID() }]);
+      await notifier().notify([{ code: 'ISSUE_DATE_PASSED', topupId: randomUUID(), attempts: 1 }]);
       expect(await notices()).toHaveLength(2);
       await notifier().notify([]);
       expect(await notices()).toHaveLength(2);
@@ -158,7 +160,7 @@ describe('E-invoice list and detail for the Web Admin', () => {
 
     it('migration Down refuses while such a notice exists and restores the old CHECK once none does', async () => {
       const down = readFileSync(join(REPO_ROOT, 'database', 'migrations', '1801612800000_einvoice-attention-notice.sql'), 'utf8').split('-- Down Migration')[1] as string;
-      await notifier().notify([{ code: 'FAILED', topupId: randomUUID() }]);
+      await notifier().notify([{ code: 'FAILED', topupId: randomUUID(), attempts: 1 }]);
       const client = await admin.pool.connect();
       try {
         await client.query('BEGIN');
@@ -173,6 +175,30 @@ describe('E-invoice list and detail for the Web Admin', () => {
         await client.query('ROLLBACK').catch(() => undefined);
         client.release();
       }
+    });
+  });
+
+  describe('jobs stuck in PENDING', () => {
+    const insert = (values: { attempts: number; error: string | null; createdAgo: string; paidAgo: string }): Promise<unknown> =>
+      admin.pool.query(
+        `INSERT INTO app.einvoice_jobs (environment, topup_id, provider_account_id, source_kind, amount_vnd, paid_at, state, attempts, last_error, created_at)
+         VALUES ('SANDBOX', $1::uuid, 'acct', 'SHIPPER_TOPUP', 100000, now() - $2::interval, 'PENDING', $3, $4, now() - $5::interval)`,
+        [randomUUID(), values.paidAgo, values.attempts, values.error, values.createdAgo],
+      ).then(() => undefined);
+
+    it('counts only today, still failing after 30 minutes, and not because the switch is off', async () => {
+      await admin.pool.query("DELETE FROM app.einvoice_jobs WHERE state = 'PENDING'");
+      const reasons = (): Promise<string[]> => admin.running.app.get(TransactionManager, { strict: false }).withTransaction((context) => admin.running.app.get(EinvoiceRepository, { strict: false }).stuckReasons(context, 'SANDBOX'));
+      await insert({ attempts: 3, error: 'SERIES_NOT_FOUND', createdAgo: '29 minutes', paidAgo: '1 second' });
+      await insert({ attempts: 0, error: 'SERIES_NOT_FOUND', createdAgo: '2 hours', paidAgo: '1 second' });
+      await insert({ attempts: 2, error: null, createdAgo: '2 hours', paidAgo: '1 second' });
+      await insert({ attempts: 2, error: 'SWITCH_OFF', createdAgo: '2 hours', paidAgo: '1 second' });
+      await insert({ attempts: 2, error: 'SERIES_NOT_FOUND', createdAgo: '2 days', paidAgo: '2 days' });
+      expect(await reasons()).toEqual([]);
+      await insert({ attempts: 2, error: 'TOKEN_HTTP_401', createdAgo: '31 minutes', paidAgo: '1 second' });
+      await insert({ attempts: 5, error: 'TOKEN_HTTP_401', createdAgo: '3 hours', paidAgo: '1 second' });
+      expect(await reasons()).toEqual(['TOKEN_HTTP_401', 'TOKEN_HTTP_401']);
+      await admin.pool.query("DELETE FROM app.einvoice_jobs WHERE state = 'PENDING'");
     });
   });
 });

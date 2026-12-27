@@ -37,13 +37,13 @@ export class EinvoiceSweeper implements OnModuleInit, OnModuleDestroy {
     this.#running = true;
     try {
       const result = await this.job.runOnce(process.env);
+      await this.notifier.handle(result);
       if (result.outcome === 'MISCONFIGURED') {
         this.logger.log('warn', 'einvoice_misconfigured', { code: result.reason });
       } else if (result.outcome === 'OK') {
         for (const code of result.needsAttention) {
           this.logger.log('warn', 'einvoice_needs_attention', { code });
         }
-        await this.notifier.notify(result.attention);
       }
     } catch (error) {
       this.logger.log('warn', 'einvoice_run_failed', { code: safeErrorCode(error) });

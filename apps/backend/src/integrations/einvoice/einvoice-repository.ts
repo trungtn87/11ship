@@ -71,6 +71,14 @@ const MARK_SENDING_SQL = `
      SET state = 'SENDING', sent_at = clock_timestamp(), updated_at = clock_timestamp()
    WHERE environment = $1 AND topup_id = $2 AND attempts = $3 AND state = 'PENDING' AND next_attempt_at > clock_timestamp()`;
 
+export const STUCK_AFTER_MINUTES = 30;
+
+const STUCK_SQL = `
+  SELECT last_error FROM app.einvoice_jobs
+   WHERE environment = $1 AND state = 'PENDING' AND attempts > 0 AND last_error IS NOT NULL AND last_error <> 'SWITCH_OFF'
+     AND created_at <= clock_timestamp() - make_interval(mins => $2::int)
+     AND (paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
+
 const FINISH_SQL = `
   UPDATE app.einvoice_jobs
      SET state = $4, next_attempt_at = clock_timestamp() + make_interval(secs => $5), tracking_code = COALESCE($6, tracking_code),
@@ -113,6 +121,11 @@ export class EinvoiceRepository {
 
   async hasOpen(context: TransactionContext): Promise<boolean> {
     return (await context.query("SELECT 1 FROM app.einvoice_jobs WHERE state IN ('PENDING', 'SENDING', 'SUBMITTED') LIMIT 1")).rowCount === 1;
+  }
+
+  async stuckReasons(context: TransactionContext, environment: EinvoiceEnvironment): Promise<string[]> {
+    const result = await context.query<{ last_error: string }>(STUCK_SQL, [environment, STUCK_AFTER_MINUTES]);
+    return result.rows.map((row) => row.last_error);
   }
 
   async markSending(context: TransactionContext, job: EinvoiceJob): Promise<boolean> {

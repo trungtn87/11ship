@@ -22,12 +22,13 @@ export const GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
 export interface AttentionJob {
   readonly code: string;
   readonly topupId: string;
+  readonly attempts: number;
 }
 
 export type EinvoiceRunResult =
   | { readonly outcome: 'OFF' }
   | { readonly outcome: 'MISCONFIGURED'; readonly reason: string }
-  | { readonly outcome: 'OK'; readonly needsAttention: readonly string[]; readonly attention: readonly AttentionJob[] };
+  | { readonly outcome: 'OK'; readonly needsAttention: readonly string[]; readonly attention: readonly AttentionJob[]; readonly stuck: readonly string[]; readonly queueIssues: readonly string[] };
 
 @Injectable()
 export class EinvoiceService {
@@ -52,6 +53,7 @@ export class EinvoiceService {
     const { config } = settings;
     const needsAttention: string[] = [];
     const attention: AttentionJob[] = [];
+    const queueIssues: string[] = [];
     let sinceMs: number | null;
     try {
       sinceMs = await this.transactions.withTransaction(async (context) => {
@@ -63,6 +65,7 @@ export class EinvoiceService {
       });
     } catch (error) {
       needsAttention.push(`QUEUE_${safeErrorCode(error)}`);
+      queueIssues.push(`QUEUE_${safeErrorCode(error)}`);
       sinceMs = sinceOf(await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED)));
     }
     for (let handled = 0; handled < BATCH_SIZE; handled += 1) {
@@ -78,10 +81,11 @@ export class EinvoiceService {
       await this.transactions.withTransaction((context) => this.jobs.finish(context, job, update));
       if (update.state === 'FAILED' || update.state === 'MANUAL') {
         needsAttention.push(update.error ?? update.state);
-        attention.push({ code: update.error ?? update.state, topupId: job.topupId });
+        attention.push({ code: update.error ?? update.state, topupId: job.topupId, attempts: job.attempts });
       }
     }
-    return { outcome: 'OK', needsAttention, attention };
+    const stuck = sinceMs === null ? [] : await this.transactions.withTransaction((context) => this.jobs.stuckReasons(context, config.environment));
+    return { outcome: 'OK', needsAttention, attention, stuck, queueIssues };
   }
 
   async #advance(config: EinvoiceConfig, job: EinvoiceJob, now: () => number, sendBeforeMs: number): Promise<EinvoiceJobUpdate | null> {

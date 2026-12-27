@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { attentionGroups, EinvoiceAttentionNotifier } from './einvoice-attention-notifier';
+import { attentionGroups, EinvoiceAttentionNotifier, reasonLabel } from './einvoice-attention-notifier';
+import { EinvoiceRunResult } from './einvoice.service';
 
 function build(overrides: Record<string, unknown> = {}) {
   const calls: unknown[][] = [];
@@ -11,38 +12,86 @@ function build(overrides: Record<string, unknown> = {}) {
 }
 
 const jobs = [
-  { code: 'RESULT_UNCONFIRMED', topupId: 'b' },
-  { code: 'ISSUE_DATE_PASSED', topupId: 'a' },
-  { code: 'RESULT_UNCONFIRMED', topupId: 'c' },
-  { code: 'weird code with Tên Người', topupId: 'd' },
+  { code: 'RESULT_UNCONFIRMED', topupId: 'b', attempts: 1 },
+  { code: 'ISSUE_DATE_PASSED', topupId: 'a', attempts: 1 },
+  { code: 'RESULT_UNCONFIRMED', topupId: 'c', attempts: 2 },
+  { code: 'weird code with Tên Người', topupId: 'd', attempts: 1 },
 ];
+const ok = (extra: Partial<Extract<EinvoiceRunResult, { outcome: 'OK' }>>): EinvoiceRunResult => ({ outcome: 'OK', needsAttention: [], attention: [], stuck: [], queueIssues: [], ...extra });
+const keyOf = (call: unknown): string => (call as unknown[])[4] as string;
+const contentOf = (call: unknown): Record<string, string> => (call as unknown[])[3] as Record<string, string>;
+const HOUR = 3_600_000;
 
-describe('thông báo Discord khi hóa đơn lỗi hoặc cần xử lý tay', () => {
-  it('gộp theo nhóm lý do và số lượng, mã lạ về OTHER', () => {
-    expect(attentionGroups(jobs)).toEqual([
-      { label: 'Chưa xác nhận được kết quả', count: 2 },
-      { label: 'Qua ngày xuất hóa đơn', count: 1 },
-      { label: 'OTHER', count: 1 },
-    ]);
+describe('thông báo Discord cho hóa đơn lỗi', () => {
+  it('nhãn tiếng Việt: mã biết trước, hạn mức, kết nối, mã lạ về OTHER', () => {
+    expect(reasonLabel('SERIES_NOT_FOUND')).toBe('Chưa có ký hiệu hóa đơn của năm');
+    expect(reasonLabel('SERIES_AMBIGUOUS')).toBe('Có nhiều ký hiệu hóa đơn trùng trong năm');
+    expect(reasonLabel('ACCOUNT_INACTIVE')).toBe('Tài khoản SePay không hoạt động');
+    expect(reasonLabel('ACCOUNT_QUOTA_HAS_BEEN_USERD_UP')).toBe('Hết hạn mức hóa đơn');
+    expect(reasonLabel('QUOTA_EXCEEDED')).toBe('Hết hạn mức hóa đơn');
+    expect(reasonLabel('TOKEN_HTTP_401')).toBe('Không kết nối được SePay');
+    expect(reasonLabel('ACCOUNT_HTTP_503')).toBe('Không kết nối được SePay');
+    expect(reasonLabel('bad code')).toBe('OTHER');
+    expect(attentionGroups(['TOKEN_A', 'ACCOUNT_B', 'SERIES_NOT_FOUND'])).toEqual([{ label: 'Không kết nối được SePay', count: 2 }, { label: 'Chưa có ký hiệu hóa đơn của năm', count: 1 }]);
   });
 
-  it('xếp một tin có tổng, nhóm lý do, link; khóa chống trùng không phụ thuộc thứ tự; không chứa mã lần nạp', async () => {
+  it('một tin gộp theo nhóm lý do; khóa không phụ thuộc thứ tự và không lộ mã lần nạp', async () => {
     const first = build();
     await first.notifier.notify(jobs);
     const second = build();
     await second.notifier.notify([...jobs].reverse());
-    const [, kind, severity, content, dedupe] = first.calls[0] as [unknown, string, string, Record<string, string>, string];
-    expect(kind).toBe('EINVOICE_ALERT');
-    expect(severity).toBe('INFO');
+    const content = contentOf(first.calls[0]);
+    expect(first.calls[0]?.[1]).toBe('EINVOICE_ALERT');
     expect(content.title).toBe('Hóa đơn điện tử cần xử lý: 4');
-    expect(content.detail).toBe('Chưa xác nhận được kết quả: 2; Qua ngày xuất hóa đơn: 1; OTHER: 1');
-    expect(content.link).toBe('https://admin.example');
-    expect(dedupe).toMatch(/^einvoice-attention:[0-9a-f]{24}$/);
-    expect(dedupe).toBe((second.calls[0] as unknown[])[4]);
+    expect(content.detail).toBe('Chưa xác nhận được kết quả: 2; OTHER: 1; Qua ngày xuất hóa đơn: 1');
+    expect(keyOf(first.calls[0])).toMatch(/^einvoice-attention:[0-9a-f]{24}$/);
+    expect(keyOf(first.calls[0])).toBe(keyOf(second.calls[0]));
     expect(JSON.stringify(content)).not.toMatch(/Người|"a"|"b"/);
   });
 
-  it('không có hóa đơn mới thì không xếp tin; lỗi khi xếp tin bị nuốt và ghi log', async () => {
+  it('gửi lại rồi lỗi lại (số lần thử tăng) thì có tin mới', async () => {
+    const { notifier, calls } = build();
+    await notifier.notify([{ code: 'FAILED', topupId: 'x', attempts: 1 }]);
+    await notifier.notify([{ code: 'FAILED', topupId: 'x', attempts: 1 }]);
+    await notifier.notify([{ code: 'FAILED', topupId: 'x', attempts: 3 }]);
+    const keys = calls.map(keyOf);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('kẹt: một tin mỗi nhóm lý do, hai lượt quét trong cùng 6 giờ dùng cùng khóa, sang 6 giờ sau thì khóa mới', async () => {
+    const { notifier, calls } = build();
+    const stuck = ok({ stuck: ['SERIES_NOT_FOUND', 'SERIES_NOT_FOUND', 'TOKEN_HTTP_401'] });
+    const t0 = 100 * 6 * HOUR;
+    await notifier.handle(stuck, t0);
+    await notifier.handle(stuck, t0 + 5 * HOUR);
+    await notifier.handle(stuck, t0 + 6 * HOUR);
+    const keys = calls.map(keyOf);
+    expect(calls).toHaveLength(6);
+    expect(new Set(keys.slice(0, 2)).size).toBe(2);
+    expect(keys.slice(0, 2)).toEqual(keys.slice(2, 4));
+    expect(keys.slice(4)).not.toEqual(keys.slice(0, 2));
+    expect(contentOf(calls[0]).detail).toBe('Chưa có ký hiệu hóa đơn của năm: 2 hóa đơn');
+    expect(contentOf(calls[0]).title).toBe('Hóa đơn đang kẹt, chưa gửi được');
+  });
+
+  it('không kẹt thì không báo; thiếu cấu hình và lỗi hàng đợi báo một lần mỗi 6 giờ, chỉ nêu tên biến hoặc mã', async () => {
+    const { notifier, calls } = build();
+    await notifier.handle(ok({}), 0);
+    expect(calls).toHaveLength(0);
+    const config: EinvoiceRunResult = { outcome: 'MISCONFIGURED', reason: 'EINVOICE_CLIENT_ID' };
+    await notifier.handle(config, 7 * HOUR);
+    await notifier.handle(config, 8 * HOUR);
+    expect(calls.map(keyOf)[0]).toBe(keyOf(calls[1]));
+    expect(contentOf(calls[0]).detail).toBe('Biến cấu hình: EINVOICE_CLIENT_ID');
+    await notifier.handle(ok({ queueIssues: ['QUEUE_TIMEOUT'] }), 7 * HOUR);
+    expect(contentOf(calls[2]).title).toBe('Không xếp được hóa đơn vào hàng đợi');
+    expect(contentOf(calls[2]).detail).toBe('Lỗi: QUEUE_TIMEOUT');
+    await notifier.handle({ outcome: 'OFF' }, 0);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('lỗi khi xếp tin bị nuốt và ghi log', async () => {
     const quiet = build();
     await quiet.notifier.notify([]);
     expect(quiet.calls).toHaveLength(0);
