@@ -95,6 +95,11 @@ export class AdminFactorRepository {
     await context.query(`DELETE FROM app.admin_totp_factors WHERE user_id = $1::uuid AND state = 'PENDING'`, [userId]);
   }
 
+  async deleteForUser(context: TransactionContext, userId: string): Promise<boolean> {
+    const result = await context.query(`DELETE FROM app.admin_totp_factors WHERE user_id = $1::uuid`, [userId]);
+    return result.rowCount === 1;
+  }
+
   async activate(context: TransactionContext, input: { factorId: string; step: number }): Promise<void> {
     const result = await context.query(
       `UPDATE app.admin_totp_factors f

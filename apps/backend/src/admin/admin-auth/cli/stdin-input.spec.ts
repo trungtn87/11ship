@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { describe, expect, it } from '@jest/globals';
-import { CliInputError, readBootstrapInput, readSystemRecoveryApplyInput, readSystemRecoveryCheckInput } from './stdin-input';
+import { CliInputError, readBootstrapInput, readServerRecoveryApplyInput, readSystemRecoveryApplyInput, readSystemRecoveryCheckInput } from './stdin-input';
 
 const from = (text: string | Buffer[]): Readable => Readable.from(typeof text === 'string' ? [text] : text);
 const GOOD = { phone: '0912345678', password: 'Correct-Horse-Battery-9' };
@@ -73,5 +73,38 @@ describe('system recovery input (M01-RESET)', () => {
     }
     expect(await fail(() => readSystemRecoveryCheckInput(from(JSON.stringify({ phone: GOOD.phone, password: GOOD.password }))))).toBeInstanceOf(CliInputError);
     expect(await fail(() => readSystemRecoveryCheckInput(from('{}')))).toBeInstanceOf(CliInputError);
+  });
+});
+
+describe('server recovery input', () => {
+  const SERVER = { phone: GOOD.phone, password: GOOD.password, expected_version: 3, confirmation: 'RECOVER_SYSTEM_ON_SERVER', reset_totp: true };
+  const fail = (value: unknown) => readServerRecoveryApplyInput(from(JSON.stringify(value))).then(() => undefined, (caught: unknown) => caught);
+
+  it('reads the exact object with an explicit reset_totp boolean', async () => {
+    expect(await readServerRecoveryApplyInput(from(JSON.stringify(SERVER)))).toMatchObject({ expectedVersion: 3, resetTotp: true });
+    expect(await readServerRecoveryApplyInput(from(JSON.stringify({ ...SERVER, reset_totp: false })))).toMatchObject({ resetTotp: false });
+  });
+
+  it('refuses a missing or non-boolean reset_totp, the local confirmation, extra fields and bad versions', async () => {
+    const bad: unknown[] = [
+      { ...SERVER, reset_totp: undefined },
+      { ...SERVER, reset_totp: 'true' },
+      { ...SERVER, reset_totp: 1 },
+      { ...SERVER, confirmation: 'RESET_SYSTEM_LOCAL_TEST' },
+      { ...SERVER, confirmation: 'yes' },
+      { ...SERVER, role: 'SYSTEM' },
+      { ...SERVER, expected_version: 0 },
+      { ...SERVER, expected_version: '3' },
+      { ...SERVER, password: 'short' },
+    ];
+    for (const value of bad) {
+      expect(await fail(value)).toBeInstanceOf(CliInputError);
+    }
+  });
+
+  it('the local confirmation is refused by the server reader and the server one by the local reader', async () => {
+    const local = { phone: GOOD.phone, password: GOOD.password, expected_version: 3, confirmation: 'RESET_SYSTEM_LOCAL_TEST' };
+    expect(await fail(local)).toBeInstanceOf(CliInputError);
+    await expect(readSystemRecoveryApplyInput(from(JSON.stringify({ ...SERVER, reset_totp: undefined })))).rejects.toBeInstanceOf(CliInputError);
   });
 });

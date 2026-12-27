@@ -265,8 +265,7 @@ export ADMIN_RATE_LIMIT_HMAC_KEY="$(openssl rand -base64 32)"      # giữ bản
 node scripts/admin-auth-init-limit-config.js                        # lần đầu "created"; cùng khóa chạy lại "unchanged"; khóa khác bị từ chối
 ```
 
-`admin-auth-bootstrap-system.js` (một tài khoản SYSTEM, chỉ sau khi Owner duyệt; **không có đường khôi phục** nếu mất mật khẩu
-hoặc authenticator của tài khoản duy nhất này) đọc dữ liệu **chỉ từ stdin**, từ file quyền 600
+`admin-auth-bootstrap-system.js` (một tài khoản SYSTEM, chỉ sau khi Owner duyệt; khôi phục khi mất mật khẩu hoặc authenticator: xem `system-recovery-server.md`) đọc dữ liệu **chỉ từ stdin**, từ file quyền 600
 rồi xóa ngay; không đưa vào argv, log, PR hay evidence:
 
 ```bash
