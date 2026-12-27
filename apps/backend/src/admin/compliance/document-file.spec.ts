@@ -65,6 +65,24 @@ describe('administrative document validation', () => {
     await expect(pdf('/OpenAction << /S /Launch >>')).rejects.toThrow();
     expect((await pdf('/OpenAction [3 0 R /Fit]')).sha256).toHaveLength(64);
     expect((await pdf('')).sha256).toHaveLength(64);
+    const file = (body: string | Buffer) => parseFile({ filename: 'scan.pdf', mime: 'application/pdf', data: Buffer.from(body).toString('base64') });
+    const wrap = (dict: string, data: string | Buffer, tail = 'endstream\nendobj') => Buffer.concat([
+      Buffer.from('%PDF-1.7\n1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n3 0 obj\n<<' + dict + '>>\nstream\n', 'latin1'), Buffer.from(data),
+      Buffer.from('\n' + tail + '\ntrailer <</Root 1 0 R>>\nstartxref\n12\n%%EOF', 'latin1')]);
+    const body = '/JS /AA /Launch /Encrypt /ObjStm /OpenAction';
+    expect((await file(wrap(`/Length ${body.length}`, body))).sha256).toHaveLength(64);
+    expect((await file(wrap('/Length 4 0 R', body, `endstream\nendobj\n4 0 obj\n${body.length}\nendobj`))).sha256).toHaveLength(64);
+    const random = Buffer.alloc(3_000_000);
+    for (let n = 0; n < random.length; n++) random[n] = (n * 2654435761 + (n >> 7)) & 255;
+    random.write('/JS /AA ', 1000, 'latin1');
+    expect((await file(wrap(`/Length ${random.length}`, random))).sha256).toHaveLength(64);
+    await expect(file(wrap(`/Length ${body.length - 1}`, body))).rejects.toThrow();
+    await expect(file(wrap(`/Length ${body.length} /Length 5`, body))).rejects.toThrow();
+    await expect(file(wrap(`/JS 9 0 R /Length ${body.length}`, body))).rejects.toThrow();
+    await expect(file(wrap('/Length 4 0 R', body, 'endstream\nendobj'))).rejects.toThrow();
+    const trick = `/Note (2 0 obj <</Length ${'/JS 5 0 R'.length}>>\nstream\n/JS 5 0 R\nendstream) `;
+    await expect(file(Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog ' + trick + '>> endobj\nstartxref\n12\n%%EOF'))).rejects.toThrow();
+    await expect(file(Buffer.from('%PDF-1.7\n1 0 obj <</Type /Catalog >> endobj\n% 3 0 obj <</Length 9>>\nstream\n/JS 5 0 R\nendstream\nstartxref\n12\n%%EOF'))).rejects.toThrow();
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     expect((await parseFile({ filename: 'a.png', mime: 'image/png', data: png })).bytes.length).toBe(68);
     const sof = [0xff, 0xc0, 0, 17, 8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1];
