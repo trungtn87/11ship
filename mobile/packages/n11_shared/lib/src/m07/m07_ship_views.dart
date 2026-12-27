@@ -818,8 +818,16 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
   }
 
   Future<void> _decideAddressChange(DeliveryView d, bool accept, String? reason) async {
-    if (await act('address-change-decide-$accept-${d.addressChange?.changeRequestId}', (String key) => widget.source.decideAddressChange(d.deliveryId, accept: accept, reason: reason, expectedVersion: d.addressChange?.version ?? 1, changeRequestId: d.addressChange?.changeRequestId, seenFeeVnd: accept ? d.addressChange?.seenFeeVnd : null, key: key), onConflict: _reload)) {
+    final int? promised = accept ? d.addressChange?.seenFeeVnd : null;
+    DeliveryView? answer;
+    if (await act('address-change-decide-$accept-${d.addressChange?.changeRequestId}', (String key) async {
+      answer = await widget.source.decideAddressChange(d.deliveryId, accept: accept, reason: reason, expectedVersion: d.addressChange?.version ?? 1, changeRequestId: d.addressChange?.changeRequestId, seenFeeVnd: promised, key: key);
+    }, onConflict: _reload)) {
       await _reload();
+      final int? applied = answer?.fee.amountVnd;
+      if (promised != null && applied != null && applied != promised && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(key: Key('m07-ship-address-fee-not-applied'), content: Text('Địa chỉ đã được đổi nhưng phí giữ như hiện tại, không đổi sang phí mới.')));
+      }
     }
   }
 

@@ -183,7 +183,7 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: AddressChangeBanner(request: applies))));
       expect(find.byKey(const Key('address-change-new-fee')), findsOneWidget);
-      expect(find.textContaining('phí mới được áp dụng'), findsOneWidget);
+      expect(find.textContaining('Khi shipper đồng ý, phí mới được áp dụng'), findsOneWidget);
       expect(find.textContaining('giữ nguyên cước hiện tại'), findsNothing);
 
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: AddressChangeBanner(request: keeps))));
