@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { EinvoiceRepository, EinvoiceJob } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { EINVOICE_CLIENT, EinvoiceClient, FoundInvoice, LookupResult } from '../../apps/backend/src/integrations/einvoice/einvoice-client';
 import { einvoiceReference } from '../../apps/backend/src/integrations/einvoice/einvoice-payload';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } from './support/admin-fixtures';
-import { activatedAdmin, loginAdmin, Login, permission, postAs, systemLoginOf } from './support/m12-fixtures';
+import { activatedAdmin, getAs, loginAdmin, Login, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { REPO_ROOT } from './support/test-helpers';
 
@@ -252,7 +254,7 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
 
   it('record refuses a job still being sent or issued, a wrong kind, a future date and malformed input', async () => {
     const base = { reason: 'Xuất tay', kind: 'shipper', invoice_series: 'C26TSE', invoice_number: '00000900', invoice_date: new Date().toISOString().slice(0, 10) };
-    for (const state of ['PENDING', 'SENDING', 'SUBMITTED', 'ISSUED']) {
+    for (const state of ['SENDING', 'SUBMITTED', 'ISSUED']) {
       expect(code(await act(await seed(state), 'record', base))).toEqual({ status: 409, code: 'EINVOICE_JOB_STATE_CONFLICT' });
     }
     const failed = await seed('FAILED', { error: 'X' });
@@ -264,6 +266,41 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
     expect(await row(failed)).toMatchObject({ state: 'FAILED' });
   });
 
+
+  it('record accepts a PENDING job only after its Vietnam day has passed; a same-day PENDING job is refused', async () => {
+    const body = { reason: 'Xuất tay', kind: 'shipper', invoice_series: 'C26TSE', invoice_number: '00000950', invoice_date: new Date().toISOString().slice(0, 10) };
+    const sameDay = await seed('PENDING', { error: 'SWITCH_OFF' });
+    expect(code(await act(sameDay, 'record', body))).toEqual({ status: 409, code: 'EINVOICE_JOB_STATE_CONFLICT' });
+    const stale = await seed('PENDING', { error: 'SWITCH_OFF', paidAgo: '2 days' });
+    expect((await act(stale, 'record', body)).status).toBe(200);
+    expect(await row(stale)).toMatchObject({ state: 'RECORDED', invoice_number: '00000950' });
+  });
+
+  it('a worker that finishes after the job was recorded changes nothing', async () => {
+    const id = await seed('PENDING', { paidAgo: '2 days', attempts: 1 });
+    const body = { reason: 'Xuất tay', kind: 'shipper', invoice_series: 'C26TSE', invoice_number: '00000951', invoice_date: new Date().toISOString().slice(0, 10) };
+    expect((await act(id, 'record', body)).status).toBe(200);
+    const context = { query: (text: string, params?: unknown[]) => admin.pool.query(text, params) } as unknown as TransactionContext;
+    const stale = { environment: 'SANDBOX', topupId: id, attempts: 1 } as unknown as EinvoiceJob;
+    await new EinvoiceRepository().finish(context, stale, { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' });
+    await new EinvoiceRepository().finish(context, stale, { state: 'ISSUED', invoiceNumber: '1' });
+    expect(await row(id)).toMatchObject({ state: 'RECORDED', invoice_number: '00000951', last_error: null });
+  });
+
+  it('the list and the attention count include a PENDING job from a past day and not a same-day one', async () => {
+    await admin.pool.query('DELETE FROM app.einvoice_jobs');
+    await seed('PENDING');
+    const old = await seed('PENDING', { paidAgo: '2 days' });
+    await seed('FAILED', { error: 'X' });
+    await setSwitch(false);
+    const response = await getAs(admin, login, `${PATH}?status=ATTENTION`);
+    const data = adminData(response);
+    expect(data.needs_attention_count).toBe(2);
+    expect((data.items as Array<{ topup_id: string }>).map((item) => item.topup_id)).toContain(old);
+    expect(data.items).toHaveLength(2);
+    await setSwitch(true);
+  });
+
   it('record for a top-up that has no job and does not exist is refused', async () => {
     const body = { reason: 'Xuất tay', kind: 'shop', invoice_series: 'C26TSE', invoice_number: '00000901', invoice_date: new Date().toISOString().slice(0, 10) };
     expect(code(await act(randomUUID(), 'record', body))).toEqual({ status: 404, code: 'TOPUP_REQUEST_NOT_FOUND' });
@@ -271,6 +308,8 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
 
   it('the migration refuses to go down while a hand-made record or a consumer override exists, and goes down once none does', async () => {
     const down = readFileSync(join(REPO_ROOT, 'database', 'migrations', MIGRATION), 'utf8').split('-- Down Migration')[1] as string;
+    const kept = await seed('FAILED', { error: 'X' });
+    await act(kept, 'record', { reason: 'Xuất tay', kind: 'shipper', invoice_series: 'C26TSE', invoice_number: '00000960', invoice_date: new Date().toISOString().slice(0, 10) });
     const client2 = await admin.pool.connect();
     try {
       await client2.query('BEGIN');

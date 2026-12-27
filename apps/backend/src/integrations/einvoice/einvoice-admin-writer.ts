@@ -60,7 +60,7 @@ const RECORD_SQL = `
   UPDATE app.einvoice_jobs
      SET state = 'RECORDED', invoice_series = $3, invoice_number = $4, invoice_date = $5::date, manual_note = $6, recorded_by = $7::uuid,
          pdf_url = NULL, last_error = NULL, updated_at = clock_timestamp()
-   WHERE environment = $1 AND topup_id = $2::uuid AND state IN ('FAILED', 'MANUAL')`;
+   WHERE environment = $1 AND topup_id = $2::uuid AND state IN ('FAILED', 'MANUAL', 'PENDING')`;
 
 const INSERT_RECORDED_SQL = `
   INSERT INTO app.einvoice_jobs (environment, topup_id, provider_account_id, source_kind, amount_vnd, paid_at, state, invoice_series, invoice_number, invoice_date, manual_note, recorded_by)

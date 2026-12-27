@@ -89,7 +89,7 @@ describe('E-invoice list and detail for the Web Admin', () => {
   it('lists the configured environment only, newest first, with the count that needs a hand', async () => {
     const response = await get(PATH);
     expect(response.status).toBe(200);
-    expect(adminData(response)).toMatchObject({ environment: 'SANDBOX', needs_attention_count: 2, next_cursor: null });
+    expect(adminData(response)).toMatchObject({ environment: 'SANDBOX', needs_attention_count: 3, next_cursor: null });
     expect(states(response)).toEqual(['MANUAL', 'FAILED', 'ISSUED', 'SUBMITTED', 'SENDING', 'PENDING']);
     expect(items(response)[2]).toEqual({ topup_id: ids[3], kind: 'shop', owner_name: null, amount_vnd: 400000, paid_at: iso(30), state: 'ISSUED', invoice_number: '00000123', pdf_url: 'https://example.test/pdf/123', error_code: null, buyer_type: 'consumer' });
   });

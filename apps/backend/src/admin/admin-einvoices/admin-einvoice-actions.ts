@@ -59,7 +59,7 @@ export class AdminEinvoiceActions {
     const config = this.#config();
     const seen = await this.#peek(known, config, topupId);
     const answer = this.#recheckable(seen, config) ? await askProvider(this.client, config, seen) : undefined;
-    return this.#run(known, OPERATION.recheck, { topup_id: topupId, reason: body.reason }, key, meta, async (context, locked) => {
+    return this.#run(known, OPERATION.recheck, { topup_id: topupId, reason: body.reason }, key, async (context, locked) => {
       const job = await this.#lockedJob(context, config, topupId);
       if (answer === undefined || !this.#recheckable(job, config) || job.state !== seen.state || job.attempts !== seen.attempts) {
         return conflict();
@@ -76,7 +76,7 @@ export class AdminEinvoiceActions {
     const seen = await this.#peek(known, config, topupId);
     const open = this.#resendable(seen, config, Date.now());
     const asked = open ? await this.client.lookup(config, einvoiceReference(topupId)).catch(() => ({ kind: 'UNKNOWN' as const, code: 'ERROR' })) : undefined;
-    return this.#run(known, OPERATION.resend, { topup_id: topupId, reason: body.reason, as_consumer: body.asConsumer }, key, meta, async (context, locked) => {
+    return this.#run(known, OPERATION.resend, { topup_id: topupId, reason: body.reason, as_consumer: body.asConsumer }, key, async (context, locked) => {
       const job = await this.#lockedJob(context, config, topupId);
       this.#assertResendable(job, config, await freshClockMs(context));
       if (asked === undefined || job.state !== seen.state || job.attempts !== seen.attempts || job.lastError !== seen.lastError) {
@@ -103,8 +103,9 @@ export class AdminEinvoiceActions {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrf });
     const config = { environment: einvoiceEnvironmentOf(process.env) };
     const logical = { topup_id: topupId, reason: body.reason, kind: body.sourceKind, invoice_series: body.invoiceSeries, invoice_number: body.invoiceNumber, invoice_date: body.invoiceDate, note: body.note };
-    return this.#run(known, OPERATION.record, logical, key, meta, async (context, locked) => {
-      const today = vietnamDateTime(await freshClockMs(context)).slice(0, 10);
+    return this.#run(known, OPERATION.record, logical, key, async (context, locked) => {
+      const nowMs = await freshClockMs(context);
+      const today = vietnamDateTime(nowMs).slice(0, 10);
       if (body.invoiceDate > today) {
         throw new AppError('ADMIN_INPUT_INVALID');
       }
@@ -113,7 +114,7 @@ export class AdminEinvoiceActions {
       let before = 'NONE';
       try {
         if (job !== undefined) {
-          if (job.sourceKind !== body.sourceKind || !RESENDABLE.includes(job.state)) {
+          if (job.sourceKind !== body.sourceKind || !(RESENDABLE.includes(job.state) || (job.state === 'PENDING' && !sameDay(job.paidAtMs, nowMs)))) {
             conflict();
           }
           before = job.state;
@@ -213,10 +214,8 @@ export class AdminEinvoiceActions {
     operationId: string,
     logicalRequest: JsonObject,
     key: string | readonly string[] | undefined,
-    meta: { requestId: string },
     work: (context: TransactionContext, locked: LockedActor) => Promise<{ status: number; replayGuard: JsonObject; payload: JsonObject }>,
   ): Promise<IdempotentOutcome> {
-    void meta;
     return this.executor.execute(
       {
         scopeType: PROVISIONING_SCOPE_TYPE,

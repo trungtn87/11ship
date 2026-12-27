@@ -10,6 +10,7 @@ const STATES: Readonly<Record<string, readonly EinvoiceJobState[]>> = {
   ISSUED: ['ISSUED'],
   FAILED: ['FAILED'],
   MANUAL: ['MANUAL'],
+  RECORDED: ['RECORDED'],
 };
 const KINDS: Readonly<Record<string, EinvoiceSourceKind>> = { shipper: 'SHIPPER_TOPUP', shop: 'SHOP_TOPUP' };
 const DAY_MS = 86_400_000;
@@ -44,7 +45,7 @@ export function parseAdminEinvoiceListQuery(query: unknown): EinvoiceAdminFilter
   const q = text('q');
   const limitText = text('limit');
   const cursor = text('cursor');
-  if ((status !== undefined && !Object.hasOwn(STATES, status)) || (kind !== undefined && !Object.hasOwn(KINDS, kind))) {
+  if ((status !== undefined && status !== 'ATTENTION' && !Object.hasOwn(STATES, status)) || (kind !== undefined && !Object.hasOwn(KINDS, kind))) {
     return invalid();
   }
   const fromMs = from === undefined ? undefined : dayStartMs(from);
@@ -71,7 +72,8 @@ export function parseAdminEinvoiceListQuery(query: unknown): EinvoiceAdminFilter
     return invalid();
   }
   return {
-    states: status === undefined ? undefined : STATES[status],
+    states: status === undefined || status === 'ATTENTION' ? undefined : STATES[status],
+    attention: status === 'ATTENTION',
     sourceKind: kind === undefined ? undefined : KINDS[kind],
     fromMs,
     toMs,
