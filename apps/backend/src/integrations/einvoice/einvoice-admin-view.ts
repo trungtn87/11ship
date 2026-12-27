@@ -46,6 +46,9 @@ export function einvoiceDetailView(row: EinvoiceAdminRow): JsonObject {
     sent_at: row.sentAtMs === null ? null : iso(row.sentAtMs),
     updated_at: iso(row.updatedAtMs),
     tracking_code: row.trackingCode,
+    invoice_series: row.invoiceSeries,
+    invoice_date: row.invoiceDate,
+    manual_note: row.manualNote,
     buyer: buyerDetail(row.buyer),
   };
 }

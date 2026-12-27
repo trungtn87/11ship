@@ -9,6 +9,7 @@ import { ShopNameReader } from '../../merchants/shop/shop-name-reader';
 import { OpsCoreModule } from '../../admin/ops/ops-core.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { EinvoiceAccountSource } from './einvoice-account';
+import { EinvoiceAdminWriter } from './einvoice-admin-writer';
 import { EinvoiceAdminReader } from './einvoice-admin-reader';
 import { EinvoiceAttentionNotifier } from './einvoice-attention-notifier';
 import { EinvoiceBuyerSource } from './einvoice-buyer-source';
@@ -21,7 +22,7 @@ import { EinvoiceService } from './einvoice.service';
 
 @Module({
   imports: [TransactionModule, OpsCoreModule],
-  providers: [SystemSettingsRepository, SystemSettingsReader, EinvoiceAccountSource, EinvoiceConnectionCheck, WalletInvoiceSourceReader, ShopWalletInvoiceSourceReader, TopupInvoiceBuyers, EinvoiceBuyerSource, EinvoiceAttentionNotifier, EinvoiceAdminReader, DriverNameReader, ShopNameReader, EinvoiceRepository, EinvoiceQueue, EinvoiceService, EinvoiceSweeper, { provide: EINVOICE_CLIENT, useClass: HttpEinvoiceClient }],
-  exports: [EinvoiceConnectionCheck, EinvoiceAdminReader],
+  providers: [SystemSettingsRepository, SystemSettingsReader, EinvoiceAccountSource, EinvoiceConnectionCheck, WalletInvoiceSourceReader, ShopWalletInvoiceSourceReader, TopupInvoiceBuyers, EinvoiceBuyerSource, EinvoiceAttentionNotifier, EinvoiceAdminReader, EinvoiceAdminWriter, DriverNameReader, ShopNameReader, EinvoiceRepository, EinvoiceQueue, EinvoiceService, EinvoiceSweeper, { provide: EINVOICE_CLIENT, useClass: HttpEinvoiceClient }],
+  exports: [EinvoiceConnectionCheck, EinvoiceAdminReader, EinvoiceAdminWriter, WalletInvoiceSourceReader, ShopWalletInvoiceSourceReader, EINVOICE_CLIENT],
 })
 export class EinvoiceModule {}

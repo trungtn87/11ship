@@ -28,12 +28,19 @@ const FACTS_SQL = `
     JOIN app.driver_wallets w ON w.wallet_id = t.wallet_id
    WHERE t.topup_id = ANY($1::uuid[])`;
 
+const AMOUNT_SQL = 'SELECT actual_amount_vnd, received_at FROM app.wallet_topups WHERE topup_id = $1::uuid';
+
 const REQUEST_SQL = 'SELECT request_id FROM app.wallet_topups WHERE topup_id = $1::uuid';
 
 @Injectable()
 export class WalletInvoiceSourceReader {
   async requestIdOf(context: TransactionContext, topupId: string): Promise<string | undefined> {
     return (await context.query<{ request_id: string | null }>(REQUEST_SQL, [topupId])).rows[0]?.request_id ?? undefined;
+  }
+
+  async amountOf(context: TransactionContext, topupId: string): Promise<{ readonly amountVnd: number; readonly paidAtIso: string } | undefined> {
+    const row = (await context.query<{ actual_amount_vnd: string; received_at: Date }>(AMOUNT_SQL, [topupId])).rows[0];
+    return row === undefined ? undefined : { amountVnd: Number(row.actual_amount_vnd), paidAtIso: row.received_at.toISOString() };
   }
 
   async factsOf(context: TransactionContext, topupIds: readonly string[]): Promise<TopupFact[]> {
