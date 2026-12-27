@@ -1,3 +1,5 @@
+import 'invoice_buyer.dart';
+
 
 const int kMinTopup = 100000;
 const int kMinWithdraw = 10000;
@@ -36,7 +38,7 @@ String walletShortCode(String code) => RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-'
 const String kFeeFreeNotice = 'Hiện nền tảng đang miễn phí phí nền tảng. Bạn chưa cần nạp tiền.';
 
 class Wallet {
-  const Wallet({required this.total, required this.held, this.driverStatus, this.withdrawalAllowed, this.limitedAccess = false, this.feeFreeNow = false});
+  const Wallet({required this.total, required this.held, this.driverStatus, this.withdrawalAllowed, this.limitedAccess = false, this.feeFreeNow = false, this.invoicePrompt = InvoicePrompt.off});
 
   final int total;
   final int held;
@@ -45,6 +47,7 @@ class Wallet {
   final bool? withdrawalAllowed;
   final bool limitedAccess;
   final bool feeFreeNow;
+  final InvoicePrompt invoicePrompt;
 
   bool get topupBlocked => driverStatus == 'CLOSING' || driverStatus == 'CLOSED';
 

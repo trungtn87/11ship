@@ -4,6 +4,7 @@ import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
 import '../flows/driver_controller.dart' show BankOption;
+import 'invoice_buyer.dart';
 import 'wallet_models.dart';
 import 'wallet_source.dart';
 
@@ -314,6 +315,10 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
       }
       if (_keys[intent]?.key == key) _keys.remove(intent);
       if (path.startsWith('/bank')) throw refusal;
+      if (refusal.code == 'INVOICE_BUYER_INVALID') {
+        final InvoiceBuyerField? field = invoiceFieldFromServer(refusal.field);
+        throw WalletFailure(field == null ? 'Thông tin hóa đơn chưa hợp lệ. Hãy kiểm tra lại các ô thông tin.' : 'Hãy sửa ô được đánh dấu.', invoiceField: field);
+      }
       final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded || refusal.code == 'ROLE_NOT_AVAILABLE' ? _walletError(refusal) : _refusalText(refusal.code);
       throw WalletFailure(withRequestTrace(safeMessage, refusal.requestId));
     }
@@ -353,17 +358,19 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
   }
 
   @override
-  bool topupReplayExpired(int amount) => _keys['topup:$amount']?.replayExpired ?? false;
+  bool topupReplayExpired(int amount, {InvoiceBuyer? invoiceBuyer}) => _keys[_topupIntent(amount, invoiceBuyer)]?.replayExpired ?? false;
 
   @override
-  void clearExpiredTopupReplay(int amount) {
-    if (topupReplayExpired(amount)) _keys.remove('topup:$amount');
+  void clearExpiredTopupReplay(int amount, {InvoiceBuyer? invoiceBuyer}) {
+    if (topupReplayExpired(amount, invoiceBuyer: invoiceBuyer)) _keys.remove(_topupIntent(amount, invoiceBuyer));
   }
 
+  String _topupIntent(int amount, InvoiceBuyer? buyer) => buyer == null ? 'topup:$amount' : 'topup:$amount:${buyer.fingerprint}';
+
   @override
-  Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
+  Future<TopupRequest> createTopup(int amount, {String? proofName, InvoiceBuyer? invoiceBuyer}) async {
     try {
-      return await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _request);
+      return await _write(_topupIntent(amount, invoiceBuyer), 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount, if (invoiceBuyer != null) 'invoice_buyer': invoiceBuyer.toJson()}, ok: const <int>{201}, parse: _request);
     } on FormatException {
       throw const WalletFailure('Máy chủ đã nhận yêu cầu nhưng phản hồi không đúng định dạng. Hãy mở lại phí dịch vụ để xem yêu cầu.', outcomeUnknown: true);
     }
@@ -428,6 +435,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
           withdrawalAllowed: withdrawalAllowed is bool ? withdrawalAllowed : null,
           limitedAccess: data['limited_access'] == true,
           feeFreeNow: data['fee_free_now'] == true,
+          invoicePrompt: InvoicePrompt.fromWallet(data),
         );
       });
 
@@ -541,7 +549,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
 }
 
 class ShopWalletOverview extends Wallet {
-  const ShopWalletOverview({required int balance, required this.monthFees, required this.arrears, required this.promo, required this.month, required this.canAccept, required this.minimum, super.feeFreeNow})
+  const ShopWalletOverview({required int balance, required this.monthFees, required this.arrears, required this.promo, required this.month, required this.canAccept, required this.minimum, super.feeFreeNow, super.invoicePrompt})
       : super(total: balance, held: 0);
 
   final int monthFees;
@@ -558,7 +566,7 @@ class ShopWalletOverview extends Wallet {
       throw const FormatException('month or order status');
     }
     return ShopWalletOverview(balance: _whole(raw['balance_vnd']), monthFees: _whole(raw['month_fees_vnd']), arrears: _whole(raw['arrears_vnd']),
-      promo: _whole(raw['promo_remaining_vnd']), month: DateTime.parse('${key}T00:00:00Z'), canAccept: raw['can_accept_orders'] as bool, minimum: _whole(raw['topup_min_vnd']), feeFreeNow: raw['fee_free_now'] == true);
+      promo: _whole(raw['promo_remaining_vnd']), month: DateTime.parse('${key}T00:00:00Z'), canAccept: raw['can_accept_orders'] as bool, minimum: _whole(raw['topup_min_vnd']), feeFreeNow: raw['fee_free_now'] == true, invoicePrompt: InvoicePrompt.fromWallet(raw));
   }
 }
 

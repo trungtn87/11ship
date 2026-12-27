@@ -9,6 +9,8 @@ import '../account/session_guard.dart';
 import '../tokens.dart';
 import '../m07/m07_widgets.dart' show KeyValueRows;
 import '../widgets/components.dart';
+import 'invoice_buyer.dart';
+import 'invoice_buyer_form.dart';
 import 'vietqr.dart';
 import 'wallet_models.dart';
 import 'wallet_http.dart';
@@ -508,6 +510,7 @@ class TopupAmountScreen extends StatefulWidget {
 
 class _TopupAmountScreenState extends State<TopupAmountScreen> {
   final TextEditingController _amount = TextEditingController();
+  final InvoiceBuyerFormController _invoice = InvoiceBuyerFormController();
   WalletLoad<BankTransferInfo> _info = WalletLoading<BankTransferInfo>();
   bool _closing = false;
   bool _feeFree = false;
@@ -524,6 +527,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   @override
   void dispose() {
     _amount.dispose();
+    _invoice.dispose();
     super.dispose();
   }
 
@@ -536,12 +540,15 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
     }
     bool closing = false;
     bool feeFree = false;
+    InvoicePrompt prompt = InvoicePrompt.off;
     try {
       final WalletLoad<Wallet> wallet = await widget.source.wallet();
       closing = wallet is WalletReady<Wallet> && wallet.value.topupBlocked;
       feeFree = wallet is WalletReady<Wallet> && wallet.value.feeFreeNow;
+      if (wallet is WalletReady<Wallet>) prompt = wallet.value.invoicePrompt;
     } catch (_) {}
     if (mounted) {
+      _invoice.configure(prompt);
       setState(() {
         _info = result;
         _closing = closing;
@@ -584,12 +591,21 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       return;
     }
     final int amount = parseVndInput(_amount.text)!;
+    InvoiceBuyer? buyer;
+    if (_invoice.want) {
+      final InvoiceBuyerCheck check = _invoice.check();
+      buyer = check.buyer;
+      if (buyer == null) {
+        setState(() => _createError = 'Hãy sửa các ô hóa đơn được đánh dấu, hoặc chọn Không lấy.');
+        return;
+      }
+    }
     setState(() {
       _error = null;
       _busy = true;
     });
     try {
-      if (source.topupReplayExpired(amount)) {
+      if (source.topupReplayExpired(amount, invoiceBuyer: buyer)) {
         final bool confirmed = await _confirm(
           context,
           title: 'Tạo yêu cầu nạp mới?',
@@ -601,10 +617,10 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
           setState(() => _busy = false);
           return;
         }
-        source.clearExpiredTopupReplay(amount);
+        source.clearExpiredTopupReplay(amount, invoiceBuyer: buyer);
       }
       setState(() => _createError = null);
-      final TopupRequest created = await writes.createTopup(amount);
+      final TopupRequest created = await writes.createTopup(amount, invoiceBuyer: buyer);
       if (!mounted) {
         return;
       }
@@ -616,6 +632,8 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       await Navigator.of(context).pushReplacement(n11Route(TopupDetailScreen(source: widget.source, code: created.code)));
     } catch (error) {
       if (mounted) {
+        final InvoiceBuyerField? rejected = error is WalletFailure ? error.invoiceField : null;
+        if (rejected != null) _invoice.rejected(rejected);
         setState(() {
           _busy = false;
           _createError = error is WalletFailure ? error.message : 'Chưa tạo được yêu cầu nạp. Vui lòng thử lại.';
@@ -642,6 +660,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
         hint: _error ?? 'Tối thiểu ${formatWalletVnd(_min)} mỗi lần nạp',
         onChanged: () => setState(() => _error = null),
       ),
+      InvoiceBuyerSection(form: _invoice, enabled: !_busy),
       if (_feeFree) const N11Banner(key: Key('topup-fee-free-banner'), kind: BannerKind.info, title: 'Đang miễn phí nền tảng', text: kFeeFreeNotice),
       if (_closing) const N11Banner(key: Key('topup-closing-banner'), kind: BannerKind.info, title: 'Đang đóng hoạt động', text: 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.'),
       if (state is! WalletReady<BankTransferInfo>) walletStateView<BankTransferInfo>(state, retry: _retry) ?? const SizedBox.shrink(),
