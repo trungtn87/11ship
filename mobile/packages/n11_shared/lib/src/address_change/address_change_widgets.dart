@@ -327,7 +327,7 @@ class _AddressChangeRequestSheetState extends State<AddressChangeRequestSheet> {
       builder: (BuildContext dialog) => AlertDialog(
         title: const Text('Phí giao hàng sẽ đổi'),
         content: Text(
-          'Phí giao hàng đổi từ ${AddressChangeBanner._formatMoney(preview.originalFeeVnd!)} thành ${AddressChangeBanner._formatMoney(preview.newFeeVnd!)}. Nếu shipper đã nhận chuyến và đồng ý, phí mới được áp dụng. Bạn vẫn gửi yêu cầu?',
+          'Phí giao hàng đổi từ ${preview.originalFeeVnd == null ? 'chưa có' : AddressChangeBanner._formatMoney(preview.originalFeeVnd!)} thành ${AddressChangeBanner._formatMoney(preview.newFeeVnd!)}. Phí mới chỉ được áp dụng khi người duyệt (quán hoặc shipper đang giữ chuyến) đồng ý. Bạn vẫn gửi yêu cầu?',
           key: const Key('address-change-fee-confirm-text'),
         ),
         actions: <Widget>[
@@ -391,8 +391,8 @@ class _AddressChangeRequestSheetState extends State<AddressChangeRequestSheet> {
         name: name,
         phone: phone,
         address: address,
-        lat: _lat,
-        lng: _lng,
+        lat: lat,
+        lng: lng,
         note: note.isNotEmpty ? note : null,
         seenFeeVnd: seenFeeVnd,
       );

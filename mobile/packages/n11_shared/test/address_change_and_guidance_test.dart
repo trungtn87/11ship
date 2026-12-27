@@ -238,11 +238,57 @@ void main() {
         expect(sent, <int?>[null]);
       });
 
+      testWidgets('a fee that cannot apply (the shop or the recipient pays) asks nothing and sends no fee', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<int?> sent = await run(tester, preview: () async => const AddressFeePreview(originalFeeVnd: 25000, newFeeVnd: 35000, feeDifferenceVnd: 10000, recalculated: true, applicable: false), log: log);
+        expect(log, <String>['preview', 'submit']);
+        expect(sent, <int?>[null]);
+      });
+
+      testWidgets('a fee that did not exist before is shown as not set and still asks', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        await run(tester, preview: () async => const AddressFeePreview(newFeeVnd: 35000, recalculated: true), log: log);
+        final Text text = tester.widget<Text>(find.byKey(const Key('address-change-fee-confirm-text')));
+        expect(text.data, contains('chưa có'));
+        expect(text.data, contains('35.000 đ'));
+      });
+
+      testWidgets('submits the pin that was priced', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<double?> pins = <double?>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AddressChangeRequestSheet(
+                initialName: 'Lê Văn C',
+                initialPhone: '0933333333',
+                initialAddress: '789 Giải Phóng',
+                initialLat: 20.99,
+                initialLng: 105.84,
+                previewFee: ({required String name, required String phone, required String address, required double lat, required double lng, String? note}) async => changed,
+                onSubmit: ({required String name, required String phone, required String address, double? lat, double? lng, String? note, int? seenFeeVnd}) async {
+                  log.add('submit');
+                  pins.add(lat);
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Gửi yêu cầu đổi địa chỉ'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Gửi yêu cầu').last);
+        await tester.pumpAndSettle();
+        expect(pins, <double?>[20.99]);
+      });
+
       test('the preview answer is read from the server fields', () {
         final AddressFeePreview p = AddressFeePreview.fromJson(<String, Object?>{'original_fee_vnd': 25000, 'new_fee_vnd': 35000, 'fee_difference_vnd': 10000, 'fee_recalculated': true});
         expect(p.changesFee, isTrue);
         expect(AddressFeePreview.fromJson(<String, Object?>{'original_fee_vnd': 25000, 'new_fee_vnd': 35000, 'fee_recalculated': false}).changesFee, isFalse);
         expect(AddressFeePreview.fromJson(null).changesFee, isFalse);
+        expect(AddressFeePreview.fromJson(<String, Object?>{'new_fee_vnd': 35000, 'fee_recalculated': true}).changesFee, isTrue);
+        expect(AddressFeePreview.fromJson(<String, Object?>{'original_fee_vnd': 25000, 'new_fee_vnd': 35000, 'fee_recalculated': true, 'fee_applicable': false}).changesFee, isFalse);
       });
     });
 
