@@ -23,6 +23,7 @@ export interface RecordBody {
 const KINDS: Readonly<Record<string, EinvoiceSourceKind>> = { shipper: 'SHIPPER_TOPUP', shop: 'SHOP_TOPUP' };
 const SERIES = /^[A-Z0-9]{1,16}$/;
 const NUMBER = /^[0-9]{1,32}$/;
+const ZEROS = /^0+$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
 const NOTE_MAX = 200;
@@ -63,7 +64,7 @@ export function isRealDay(value: string): boolean {
 export function parseRecordBody(body: unknown): RecordBody {
   const parsed = exact(body, ['reason', 'kind', 'invoice_series', 'invoice_number', 'invoice_date'], ['note']);
   const { kind, invoice_series: series, invoice_number: number, invoice_date: date, note } = parsed;
-  if (typeof kind !== 'string' || KINDS[kind] === undefined || typeof series !== 'string' || !SERIES.test(series) || typeof number !== 'string' || !NUMBER.test(number) || typeof date !== 'string' || !isRealDay(date)) {
+  if (typeof kind !== 'string' || !Object.hasOwn(KINDS, kind) || typeof series !== 'string' || !SERIES.test(series) || typeof number !== 'string' || !NUMBER.test(number) || ZEROS.test(number) || typeof date !== 'string' || !isRealDay(date)) {
     return invalid();
   }
   let text: string | null = null;

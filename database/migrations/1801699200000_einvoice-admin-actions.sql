@@ -10,7 +10,7 @@ ALTER TABLE app.einvoice_jobs ADD CONSTRAINT einvoice_jobs_state_ck CHECK (state
 ALTER TABLE app.einvoice_jobs ADD CONSTRAINT einvoice_jobs_recorded_ck CHECK (
   (state = 'RECORDED' AND invoice_series IS NOT NULL AND invoice_number IS NOT NULL AND invoice_date IS NOT NULL AND recorded_by IS NOT NULL)
   OR (state <> 'RECORDED' AND invoice_series IS NULL AND invoice_date IS NULL AND manual_note IS NULL AND recorded_by IS NULL));
-CREATE UNIQUE INDEX einvoice_jobs_recorded_number_uq ON app.einvoice_jobs (environment, invoice_series, invoice_number) WHERE state = 'RECORDED';
+CREATE UNIQUE INDEX einvoice_jobs_recorded_number_uq ON app.einvoice_jobs (environment, invoice_series, (ltrim(invoice_number, '0'))) WHERE state = 'RECORDED';
 
 -- Down Migration
 LOCK TABLE app.einvoice_jobs IN ACCESS EXCLUSIVE MODE;

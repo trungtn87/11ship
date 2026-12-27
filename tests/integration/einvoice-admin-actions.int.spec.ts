@@ -6,7 +6,7 @@ import { EinvoiceRepository, EinvoiceJob } from '../../apps/backend/src/integrat
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { EINVOICE_CLIENT, EinvoiceClient, FoundInvoice, LookupResult } from '../../apps/backend/src/integrations/einvoice/einvoice-client';
 import { einvoiceReference } from '../../apps/backend/src/integrations/einvoice/einvoice-payload';
-import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } from './support/admin-fixtures';
+import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, startAdminApp } from './support/admin-fixtures';
 import { activatedAdmin, getAs, loginAdmin, Login, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { REPO_ROOT } from './support/test-helpers';
@@ -68,12 +68,12 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
       [value, system.account.userId],
     );
 
-  async function seed(state: string, over: { error?: string | null; paidAgo?: string; attempts?: number; kind?: string; provider?: string } = {}): Promise<string> {
+  async function seed(state: string, over: { error?: string | null; paidAgo?: string; attempts?: number; kind?: string; provider?: string; tracking?: string } = {}): Promise<string> {
     const topupId = randomUUID();
     await admin.pool.query(
       `INSERT INTO app.einvoice_jobs (environment, topup_id, provider_account_id, source_kind, amount_vnd, paid_at, state, attempts, last_error, sent_at, tracking_code, invoice_number)
-       VALUES ('SANDBOX', $1::uuid, $2, $3, 100000, now() - $4::interval, $5::text, $6, $7, CASE WHEN $5::text IN ('SENDING', 'SUBMITTED') THEN now() END, CASE WHEN $5::text = 'SUBMITTED' THEN 'trk-1' END, CASE WHEN $5::text = 'ISSUED' THEN '00000001' END)`,
-      [topupId, over.provider ?? 'acct-test', over.kind ?? 'SHIPPER_TOPUP', over.paidAgo ?? '1 second', state, over.attempts ?? 2, over.error ?? null],
+       VALUES ('SANDBOX', $1::uuid, $2, $3, 100000, now() - $4::interval, $5::text, $6, $7, CASE WHEN $5::text IN ('SENDING', 'SUBMITTED') THEN now() END, COALESCE($8, CASE WHEN $5::text = 'SUBMITTED' THEN 'trk-1' END), CASE WHEN $5::text = 'ISSUED' THEN '00000001' END)`,
+      [topupId, over.provider ?? 'acct-test', over.kind ?? 'SHIPPER_TOPUP', over.paidAgo ?? '1 second', state, over.attempts ?? 2, over.error ?? null, over.tracking ?? null],
     );
     return topupId;
   }
@@ -167,10 +167,10 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
     lookupImpl = async () => ({ kind: 'NOT_FOUND' });
     expect(code(await act(id, 'recheck', RECHECK, undefined, plain))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     await admin.clearLimits();
-    const noCsrf = await admin.call('POST', `${PATH}/${id}/recheck`, { basePath: '/v1/admin', body: RECHECK, cookies: { [Object.keys(admin.config).length > -1 ? 'session' : 'x']: '' }, headers: { 'idempotency-key': randomUUID() } });
-    expect(noCsrf.status).toBeGreaterThanOrEqual(400);
-    const noKey = await admin.call('POST', `${PATH}/${id}/recheck`, { basePath: '/v1/admin', body: RECHECK, cookies: { session: login.cookie }, csrf: login.csrf });
-    expect(noKey.status).toBeGreaterThanOrEqual(400);
+    const noCsrf = await admin.call('POST', `${PATH}/${id}/recheck`, { basePath: '/v1/admin', body: RECHECK, cookies: sessionCookies(login), headers: { 'idempotency-key': randomUUID() } });
+    expect(code(noCsrf)).toEqual({ status: 403, code: 'ADMIN_CSRF_INVALID' });
+    const noKey = await admin.call('POST', `${PATH}/${id}/recheck`, { basePath: '/v1/admin', body: RECHECK, cookies: sessionCookies(login), csrf: login.csrf });
+    expect(code(noKey)).toEqual({ status: 400, code: 'IDEMPOTENCY_KEY_REQUIRED' });
     for (const bad of [{}, { reason: '' }, { reason: 'ok', extra: 1 }, { reason: 5 }]) {
       expect(code(await act(id, 'recheck', bad))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     }
@@ -235,6 +235,60 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
     expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
     expect(await audits(id, 'admin.einvoice.resend.v1')).toHaveLength(1);
     expect(await row(id)).toMatchObject({ state: 'PENDING' });
+  });
+
+  it('re-send is refused when there may already be an invoice: unconfirmed, mismatch, cancelled, another account, or a tracking code without CREATION_FAILED', async () => {
+    await setSwitch(true);
+    const body = { reason: 'Gửi lại', as_consumer: false };
+    lookupImpl = async () => ({ kind: 'NOT_FOUND' });
+    lookups = 0;
+    const blocked = [
+      await seed('MANUAL', { error: 'INVOICE_MISMATCH', tracking: 'trk-9' }),
+      await seed('MANUAL', { error: 'INVOICE_MISMATCH' }),
+      await seed('MANUAL', { error: 'INVOICE_CANCELLED' }),
+      await seed('MANUAL', { error: 'RESULT_UNCONFIRMED' }),
+      await seed('MANUAL', { error: 'PROVIDER_ACCOUNT_CHANGED' }),
+      await seed('FAILED', { error: 'BUYER_REJECTED', tracking: 'trk-9' }),
+    ];
+    for (const id of blocked) {
+      expect(code(await act(id, 'resend', body))).toEqual({ status: 409, code: 'EINVOICE_JOB_STATE_CONFLICT' });
+      expect(await row(id)).toMatchObject({ state: expect.stringMatching(/^(MANUAL|FAILED)$/) });
+    }
+    expect(lookups).toBe(0);
+    const failedCreation = await seed('FAILED', { error: 'CREATION_FAILED', tracking: 'trk-9' });
+    expect((await act(failedCreation, 'resend', body)).status).toBe(200);
+    expect(await row(failedCreation)).toMatchObject({ state: 'PENDING', tracking_code: null });
+  });
+
+  it('re-send twice with the same key answers the same and queues once', async () => {
+    await setSwitch(true);
+    const id = await seed('FAILED', { error: 'CREATION_FAILED' });
+    lookupImpl = async () => ({ kind: 'NOT_FOUND' });
+    const key = randomUUID();
+    const body = { reason: 'Gửi lại hai lần', as_consumer: false };
+    const first = await act(id, 'resend', body, key);
+    const second = await act(id, 'resend', body, key);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(await audits(id, 'admin.einvoice.resend.v1')).toHaveLength(1);
+    expect(code(await act(id, 'resend', body))).toEqual({ status: 409, code: 'EINVOICE_JOB_STATE_CONFLICT' });
+  });
+
+  it('record treats 777 and 00000777 as one number, refuses an all-zero number, and keeps what was typed', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const body = { reason: 'Xuất tay', kind: 'shipper', invoice_series: 'C26TSN', invoice_number: '00000555', invoice_date: day };
+    const first = await seed('FAILED', { error: 'CREATION_FAILED' });
+    expect((await act(first, 'record', body)).status).toBe(200);
+    expect(await row(first)).toMatchObject({ state: 'RECORDED', invoice_number: '00000555' });
+    const second = await seed('FAILED', { error: 'CREATION_FAILED' });
+    expect(code(await act(second, 'record', { ...body, invoice_number: '555' }))).toEqual({ status: 409, code: 'EINVOICE_NUMBER_DUPLICATE' });
+    expect(code(await act(second, 'record', { ...body, invoice_number: '0000555' }))).toEqual({ status: 409, code: 'EINVOICE_NUMBER_DUPLICATE' });
+    for (const zero of ['0', '00000000']) {
+      expect(code(await act(second, 'record', { ...body, invoice_number: zero }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    }
+    expect(code(await act(second, 'record', { ...body, kind: 'constructor' }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
+    expect(await row(second)).toMatchObject({ state: 'FAILED' });
+    expect((await act(second, 'record', { ...body, invoice_number: '556' })).status).toBe(200);
+    expect(await row(second)).toMatchObject({ invoice_number: '556' });
   });
 
   it('record writes a hand-made invoice on a FAILED job, one invoice per top-up, and refuses a repeated series and number', async () => {
@@ -324,6 +378,24 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
   it('record for a top-up that has no job and does not exist is refused', async () => {
     const body = { reason: 'Xuất tay', kind: 'shop', invoice_series: 'C26TSE', invoice_number: '00000901', invoice_date: new Date().toISOString().slice(0, 10) };
     expect(code(await act(randomUUID(), 'record', body))).toEqual({ status: 404, code: 'TOPUP_REQUEST_NOT_FOUND' });
+  });
+
+  it('the migration refuses to go down while only a consumer override exists', async () => {
+    const down = readFileSync(join(REPO_ROOT, 'database', 'migrations', MIGRATION), 'utf8').split('-- Down Migration')[1] as string;
+    await admin.pool.query('DELETE FROM app.einvoice_jobs');
+    await setSwitch(true);
+    const id = await seed('FAILED', { error: 'BUYER_REJECTED' });
+    lookupImpl = async () => ({ kind: 'NOT_FOUND' });
+    expect((await act(id, 'resend', { reason: 'Xuất cho người tiêu dùng', as_consumer: true })).status).toBe(200);
+    expect(await row(id)).toMatchObject({ state: 'PENDING', as_consumer: true });
+    const client2 = await admin.pool.connect();
+    try {
+      await client2.query('BEGIN');
+      await expect(client2.query(down)).rejects.toThrow('EINVOICE_ADMIN_ACTIONS_EXIST');
+    } finally {
+      await client2.query('ROLLBACK').catch(() => undefined);
+      client2.release();
+    }
   });
 
   it('the migration refuses to go down while a hand-made record or a consumer override exists, and goes down once none does', async () => {

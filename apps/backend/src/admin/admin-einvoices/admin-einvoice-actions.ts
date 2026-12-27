@@ -27,6 +27,7 @@ const OPERATION = { recheck: 'admin.einvoice.recheck.v1', resend: 'admin.einvoic
 const RESOURCE = 'einvoice_job';
 const RECHECKABLE: readonly string[] = ['SENDING', 'SUBMITTED', 'FAILED', 'MANUAL'];
 const RESENDABLE: readonly string[] = ['FAILED', 'MANUAL'];
+const NO_RESEND: readonly string[] = ['RESULT_UNCONFIRMED', 'INVOICE_MISMATCH', 'INVOICE_CANCELLED', 'PROVIDER_ACCOUNT_CHANGED'];
 const NUMBER_INDEX = 'einvoice_jobs_recorded_number_uq';
 
 const sameDay = (a: number, b: number): boolean => vietnamDateTime(a).slice(0, 10) === vietnamDateTime(b).slice(0, 10);
@@ -150,14 +151,21 @@ export class AdminEinvoiceActions {
     return RECHECKABLE.includes(job.state) && job.providerAccountId === config.providerAccountId;
   }
 
-  #resendable(job: AdminJob, config: EinvoiceConfig, nowMs: number): boolean {
+  #mayResend(job: AdminJob, config: EinvoiceConfig): boolean {
     return (
-      RESENDABLE.includes(job.state) && !(job.state === 'MANUAL' && job.lastError === 'RESULT_UNCONFIRMED') && job.providerAccountId === config.providerAccountId && sameDay(job.paidAtMs, nowMs)
+      RESENDABLE.includes(job.state) &&
+      job.providerAccountId === config.providerAccountId &&
+      !NO_RESEND.includes(job.lastError ?? '') &&
+      (job.trackingCode === null || job.lastError === 'CREATION_FAILED')
     );
   }
 
+  #resendable(job: AdminJob, config: EinvoiceConfig, nowMs: number): boolean {
+    return this.#mayResend(job, config) && sameDay(job.paidAtMs, nowMs);
+  }
+
   #assertResendable(job: AdminJob, config: EinvoiceConfig, nowMs: number): void {
-    if (!RESENDABLE.includes(job.state) || (job.state === 'MANUAL' && job.lastError === 'RESULT_UNCONFIRMED') || job.providerAccountId !== config.providerAccountId) {
+    if (!this.#mayResend(job, config)) {
       conflict();
     }
     if (!sameDay(job.paidAtMs, nowMs)) {
