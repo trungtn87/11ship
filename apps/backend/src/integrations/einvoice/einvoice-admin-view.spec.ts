@@ -16,6 +16,9 @@ const row: EinvoiceAdminRow = {
   sentAtMs: null,
   updatedAtMs: 0,
   trackingCode: null,
+  invoiceSeries: null,
+  invoiceDate: null,
+  manualNote: null,
   buyer: undefined,
 };
 

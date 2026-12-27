@@ -243,6 +243,9 @@ describe('E-invoice actions of the Web Admin: re-check, re-send and manual recor
     const done = await act(id, 'record', body);
     expect(done.status).toBe(200);
     expect(adminData(done)).toMatchObject({ state: 'RECORDED', invoice_number: '00000777' });
+    expect(adminData(await getAs(admin, login, `${PATH}/${id}`))).toMatchObject({ state: 'RECORDED', invoice_series: 'C26TSE', invoice_number: '00000777', invoice_date: body.invoice_date, manual_note: 'Xuất tay do lỗi' });
+    const other = await seed('FAILED', { error: 'CREATION_FAILED' });
+    expect(adminData(await getAs(admin, login, `${PATH}/${other}`))).toMatchObject({ invoice_series: null, invoice_date: null, manual_note: null });
     expect(await row(id)).toMatchObject({ state: 'RECORDED', invoice_series: 'C26TSE', manual_note: 'Xuất tay do lỗi', recorded_by: system.account.userId });
     expect((await audits(id, 'admin.einvoice.record.v1'))[0]?.metadata).toEqual({ reason: body.reason, state_before: 'FAILED', state: 'RECORDED', invoice_series: 'C26TSE', invoice_number: '00000777' });
     expect(code(await act(id, 'record', { ...body, invoice_number: '00000778' }))).toEqual({ status: 409, code: 'EINVOICE_JOB_STATE_CONFLICT' });

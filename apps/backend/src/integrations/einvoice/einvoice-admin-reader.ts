@@ -37,6 +37,9 @@ export interface EinvoiceAdminRow {
   readonly sentAtMs: number | null;
   readonly updatedAtMs: number;
   readonly trackingCode: string | null;
+  readonly invoiceSeries: string | null;
+  readonly invoiceDate: string | null;
+  readonly manualNote: string | null;
   readonly buyer: InvoiceBuyer | undefined;
 }
 
@@ -53,9 +56,12 @@ interface Row {
   sent_at: Date | null;
   updated_at: Date;
   tracking_code: string | null;
+  invoice_series: string | null;
+  invoice_date: string | null;
+  manual_note: string | null;
 }
 
-const COLUMNS = 'topup_id, source_kind, amount_vnd, paid_at, state, invoice_number, pdf_url, last_error, attempts, sent_at, updated_at, tracking_code';
+const COLUMNS = "topup_id, source_kind, amount_vnd, paid_at, state, invoice_number, pdf_url, last_error, attempts, sent_at, updated_at, tracking_code, invoice_series, to_char(invoice_date, 'YYYY-MM-DD') AS invoice_date, manual_note";
 
 const STALE_PENDING = "(state = 'PENDING' AND paid_at < date_trunc('day', clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh')";
 const NEEDS_HAND = `(state IN ('FAILED', 'MANUAL') OR ${STALE_PENDING})`;
@@ -147,6 +153,9 @@ export class EinvoiceAdminReader {
       sentAtMs: row.sent_at === null ? null : row.sent_at.getTime(),
       updatedAtMs: row.updated_at.getTime(),
       trackingCode: row.tracking_code,
+      invoiceSeries: row.invoice_series,
+      invoiceDate: row.invoice_date,
+      manualNote: row.manual_note,
       buyer: buyers.get(row.topup_id),
     }));
   }
