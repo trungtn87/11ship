@@ -35,7 +35,7 @@ const agreed = (over: Partial<Agreement> = {}): Agreement => ({
   ...over,
 });
 
-const run = (agreement: Agreement, action: AgreementAction, nowMs = T0, rejected: ReadonlySet<string> = new Set()): Transition => applyAgreementAction(agreement, action, nowMs, rejected);
+const run = (agreement: Agreement, action: AgreementAction, nowMs = T0, rejected: ReadonlySet<string> = new Set(), verified = false): Transition => applyAgreementAction(agreement, action, nowMs, rejected, verified);
 const okOf = (t: Transition) => {
   if (t.kind !== 'ok') {
     throw new Error(`expected ok, got ${JSON.stringify(t)}`);
@@ -94,7 +94,8 @@ describe('M06 fee agreement: proposal, Shipper answers', () => {
 
   it('a fee the customer proposed themself is final when the Shipper agrees, a counter still needs the customer', () => {
     const own = agreed({ payer: 'CUSTOMER', proposedFeeVnd: 20000, reasonNote: CUSTOMER_PROPOSED_FEE_NOTE });
-    expect(okOf(run(own, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'ACCEPTED', finalFeeVnd: 20000, boundDriverId: D1 });
+    expect(okOf(run(own, { type: 'DRIVER_ACCEPT', driverId: D1 }, T0, new Set(), true)).patch).toMatchObject({ status: 'ACCEPTED', finalFeeVnd: 20000, boundDriverId: D1 });
+    expect(okOf(run(own, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'AWAITING_CUSTOMER', pendingFeeVnd: 20000 });
     const shopOffer = agreed({ payer: 'CUSTOMER', proposedFeeVnd: 20000, reasonNote: 'Hàng cồng kềnh' });
     expect(okOf(run(shopOffer, { type: 'DRIVER_ACCEPT', driverId: D1 })).patch).toMatchObject({ status: 'AWAITING_CUSTOMER' });
     const counter = okOf(run({ ...own, status: 'COUNTERED', counterFeeVnd: 30000, counterBy: D1 }, { type: 'SHOP_ACCEPT_COUNTER' }));

@@ -140,6 +140,17 @@ export class ShippingFeeAgreementRepository {
     return result.rows[0] === undefined ? undefined : toAgreement(result.rows[0]);
   }
 
+  async orderFeeOfDelivery(context: TransactionContext, deliveryId: string): Promise<{ readonly feeQuoteVnd: number | null; readonly feeEstimateVnd: number | null } | undefined> {
+    const result = await context.query<{ fee_estimate_vnd: string | null; fee_quote_vnd: string | null }>(
+      `SELECT o.fee_estimate_vnd::text AS fee_estimate_vnd,
+              (SELECT e.details->>'quote_fee_vnd' FROM app.order_events e WHERE e.order_id = o.order_id AND (e.type IN ('order.placed', 'order.customer_edited') OR (e.type = 'order.address_change_accepted' AND e.details ? 'quote_fee_vnd')) ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS fee_quote_vnd
+         FROM app.deliveries d JOIN app.orders o ON o.order_id = d.order_id WHERE d.delivery_id = $1::uuid`,
+      [deliveryId],
+    );
+    const row = result.rows[0];
+    return row === undefined ? undefined : { feeEstimateVnd: row.fee_estimate_vnd === null ? null : Number(row.fee_estimate_vnd), feeQuoteVnd: row.fee_quote_vnd === null ? null : Number(row.fee_quote_vnd) };
+  }
+
   async findByDelivery(context: TransactionContext, deliveryId: string): Promise<Agreement | undefined> {
     const result = await context.query<Raw>(`SELECT ${COLUMNS} FROM app.shipping_fee_agreements WHERE delivery_id = $1::uuid`, [deliveryId]);
     return result.rows[0] === undefined ? undefined : toAgreement(result.rows[0]);

@@ -137,7 +137,7 @@ export const answerDeadline = (nowMs: number, answerMinutes: number, searchExpir
 
 export const rejectedKey = (driverId: string, amountVnd: number): string => `${driverId}:${String(amountVnd)}`;
 
-export function applyAgreementAction(agreement: Agreement, action: AgreementAction, nowMs: number, rejected: ReadonlySet<string> = new Set()): Transition {
+export function applyAgreementAction(agreement: Agreement, action: AgreementAction, nowMs: number, rejected: ReadonlySet<string> = new Set(), customerProposedVerified = false): Transition {
   if (OPEN.includes(agreement.status) && nowMs >= agreement.expiresAtMs && action.type !== 'EXTEND_DEADLINE') {
     return { kind: 'expire' };
   }
@@ -165,7 +165,7 @@ export function applyAgreementAction(agreement: Agreement, action: AgreementActi
     driverId,
   });
   const settle = (amount: number, driverId: string, source: 'PROPOSAL' | 'COUNTER', accepted: EventType): Transition =>
-    needsCustomerConsent(agreement, amount) && !(source === 'PROPOSAL' && agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE)
+    needsCustomerConsent(agreement, amount) && !(source === 'PROPOSAL' && customerProposedVerified && agreement.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE)
       ? ok({ status: 'AWAITING_CUSTOMER', pendingFeeVnd: amount, pendingSource: source, boundDriverId: driverId, ...NO_COUNTER }, accepted, amount, driverId)
       : ok({ status: 'ACCEPTED', finalFeeVnd: amount, boundDriverId: driverId, ...NO_COUNTER, ...NO_PENDING, ...NO_ANSWER_CLOCK }, accepted, amount, driverId);
 

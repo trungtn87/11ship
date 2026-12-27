@@ -16,6 +16,7 @@ import {
   REASON_NOTE_MAX,
   RefusalCode,
   CUSTOMER_PROPOSED_FEE_NOTE,
+  isCustomerProposedFee,
 } from './shipping-fee-agreement';
 import { FeeAnswerParameterReader } from './fee-answer-parameter';
 import { ActorType, ShippingFeeAgreementRepository } from './shipping-fee-agreement-repository';
@@ -185,7 +186,9 @@ export class ShippingFeeAgreementService {
       input.action.type === 'COUNTER' && input.action.answerExpiresAtMs === undefined
         ? { ...input.action, answerExpiresAtMs: answerDeadline(input.nowMs, await this.answerTime.minutes(context), current.expiresAtMs) }
         : input.action;
-    const transition = applyAgreementAction(current, action, input.nowMs, await this.agreements.rejectedCounters(context, input.agreementId));
+    const orderFee = current.reasonNote === CUSTOMER_PROPOSED_FEE_NOTE && current.proposedFeeVnd !== null ? await this.agreements.orderFeeOfDelivery(context, current.deliveryId) : undefined;
+    const customerProposedVerified = orderFee !== undefined && current.proposedFeeVnd !== null && isCustomerProposedFee(current.reasonNote, orderFee, current.proposedFeeVnd);
+    const transition = applyAgreementAction(current, action, input.nowMs, await this.agreements.rejectedCounters(context, input.agreementId), customerProposedVerified);
     if (transition.kind === 'refused') {
       return { kind: 'refused', code: transition.code };
     }
