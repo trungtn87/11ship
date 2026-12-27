@@ -114,6 +114,8 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
     case 'finance-shop-withdrawals':
     case 'finance-shop-withdrawal':
     case 'finance-bank-accounts':
+    case 'finance-einvoices':
+    case 'finance-einvoice':
     case 'shops':
     case 'shop':
     case 'shippers':

@@ -8,6 +8,7 @@ import { ProvisioningController } from '../core/provisioning-controller.js';
 import { parseRoute, tokenFromFragment } from '../core/routes.js';
 import { ActivationPage } from './activation-view.js';
 import { AdminCatalogApi, CATALOG_BASE, createCatalogSource } from '../core/catalog-api.js';
+import { AdminEinvoiceApi, createEinvoiceSource, EINVOICE_BASE } from '../core/finance-einvoice-api.js';
 import { AdminFinanceApi, createFinanceAdminSource, FINANCE_BASE } from '../core/finance-api.js';
 import { AdminFinanceOpsApi, createFinanceOpsSource } from '../core/finance-ops-api.js';
 import { AdminModerationApi, createModerationSource } from '../core/moderation-api.js';
@@ -183,6 +184,10 @@ function startAdmin(host: HTMLElement): void {
       refresh: () => controller.refreshSession(),
     }),
     createModerationSource(new AdminModerationApi(fetchTransport(window.fetch.bind(window), { base: '/v1' })), {
+      csrf: () => controller.sessionCsrf,
+      refresh: () => controller.refreshSession(),
+    }),
+    createEinvoiceSource(new AdminEinvoiceApi(fetchTransport(window.fetch.bind(window), { base: EINVOICE_BASE })), {
       csrf: () => controller.sessionCsrf,
       refresh: () => controller.refreshSession(),
     }),

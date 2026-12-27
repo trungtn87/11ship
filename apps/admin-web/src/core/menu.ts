@@ -205,6 +205,7 @@ export const MENU: readonly MenuGroup[] = [
           { id: 'finance-withdrawals', label: 'Yêu cầu hoàn', route: { name: 'finance-withdrawals' }, ready: true, access: 'withdrawals' },
           { id: 'finance-transactions', label: 'Giao dịch', route: { name: 'finance-transactions' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-reconciliation', label: 'Đối soát', route: { name: 'finance-reconciliation' }, ready: true, access: 'driver-wallets' },
+          { id: 'finance-einvoices', label: 'Hóa đơn', route: { name: 'finance-einvoices' }, ready: true, access: 'topups' },
           { id: 'finance-bank-accounts', label: 'Tài khoản nhận tiền', route: { name: 'finance-bank-accounts' }, ready: true, access: 'system' },
         ],
       },
@@ -362,6 +363,8 @@ export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boo
       return canSee(role, grants, 'driver-wallets');
     case 'finance-topups':
     case 'finance-topup':
+    case 'finance-einvoices':
+    case 'finance-einvoice':
       return canSee(role, grants, 'topups');
     case 'finance-bank-accounts':
     case 'monitoring-errors':
@@ -437,6 +440,9 @@ export function activeMenuId(route: Route): string {
       return 'finance-topups';
     case 'finance-bank-accounts':
       return 'finance-bank-accounts';
+    case 'finance-einvoices':
+    case 'finance-einvoice':
+      return 'finance-einvoices';
     case 'finance-shop-banks': return 'finance-shop-banks';
     case 'finance-shop-withdrawal':
     case 'finance-shop-withdrawals': return 'finance-shop-withdrawals';
@@ -549,6 +555,10 @@ export function breadcrumb(route: Route): readonly string[] {
       return ['Tài chính', 'Nạp tiền', 'Chi tiết'];
     case 'finance-bank-accounts':
       return ['Tài chính', 'Tài khoản nhận tiền'];
+    case 'finance-einvoices':
+      return ['Tài chính', 'Hóa đơn'];
+    case 'finance-einvoice':
+      return ['Tài chính', 'Hóa đơn', 'Chi tiết'];
     case 'finance-shop-banks': return ['Tài chính', 'Tài khoản ngân hàng quán chờ xác minh'];
     case 'finance-shop-withdrawal': return ['Tài chính', 'Yêu cầu hoàn quán', 'Chi tiết'];
     case 'finance-shop-withdrawals': return ['Tài chính', 'Yêu cầu hoàn quán'];
