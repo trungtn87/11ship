@@ -172,6 +172,7 @@ export class ClientLoginLimiter {
 
   async clearPhoneFailures(context: TransactionContext, phoneNormalized: string): Promise<void> {
     const phoneKey = this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized);
+    await this.#lockRow(context, phoneKey);
     await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [phoneKey]);
     const prefix = loginPlacePrefix(phoneKey);
     await context.query('DELETE FROM app.client_login_failures WHERE bucket_key >= $1 AND bucket_key <= $2', [prefix.padEnd(64, '0'), prefix.padEnd(64, 'f')]);

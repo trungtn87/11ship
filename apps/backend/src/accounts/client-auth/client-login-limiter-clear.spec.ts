@@ -8,17 +8,21 @@ describe('ClientLoginLimiter.clearPhoneFailures', () => {
 
   it('deletes the phone bucket and its in-flight places, so the IP bucket stays', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
-    const context = { query: async (sql: string, params: unknown[]) => (calls.push({ sql, params }), { rows: [], rowCount: 1 }) };
+    const row = { failures: 0, lock_rounds: 0, window_age: 0, locked: false };
+    const context = { query: async (sql: string, params: unknown[]) => (calls.push({ sql, params }), { rows: sql.includes('FOR UPDATE') ? [row] : [], rowCount: 1 }) };
     await limiter.clearPhoneFailures(context as never, '+84912345678');
-    expect(calls).toHaveLength(2);
-    expect(calls[0]?.sql).toContain('DELETE FROM app.client_login_failures WHERE bucket_key = $1');
-    expect(calls[0]?.params).toEqual([`h:${JSON.stringify([LOGIN_PHONE_FAILURE_RULE.domain, '+84912345678'])}`]);
-    expect(calls[1]?.sql).toContain('bucket_key >= $1 AND bucket_key <= $2');
-    expect((calls[1]?.params as string[]).map((value) => value.length)).toEqual([64, 64]);
+    expect(calls).toHaveLength(4);
+    expect(calls[0]?.sql).toContain('INSERT INTO app.client_login_failures');
+    expect(calls[1]?.sql).toContain('FOR UPDATE');
+    expect(calls[2]?.sql).toContain('DELETE FROM app.client_login_failures WHERE bucket_key = $1');
+    expect(calls[2]?.params).toEqual([`h:${JSON.stringify([LOGIN_PHONE_FAILURE_RULE.domain, '+84912345678'])}`]);
+    expect(calls[0]?.params).toEqual(calls[2]?.params);
+    expect(calls[3]?.sql).toContain('bucket_key >= $1 AND bucket_key <= $2');
+    expect((calls[3]?.params as string[]).map((value) => value.length)).toEqual([64, 64]);
   });
 
   it('is safe to run twice', async () => {
-    const context = { query: async () => ({ rows: [], rowCount: 0 }) };
+    const context = { query: async () => ({ rows: [{ failures: 0, lock_rounds: 0, window_age: 0, locked: false }], rowCount: 0 }) };
     await limiter.clearPhoneFailures(context as never, '+84912345678');
     await limiter.clearPhoneFailures(context as never, '+84912345678');
   });
