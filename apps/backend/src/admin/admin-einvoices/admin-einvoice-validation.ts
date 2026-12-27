@@ -44,7 +44,7 @@ export function parseAdminEinvoiceListQuery(query: unknown): EinvoiceAdminFilter
   const q = text('q');
   const limitText = text('limit');
   const cursor = text('cursor');
-  if ((status !== undefined && STATES[status] === undefined) || (kind !== undefined && KINDS[kind] === undefined)) {
+  if ((status !== undefined && !Object.hasOwn(STATES, status)) || (kind !== undefined && !Object.hasOwn(KINDS, kind))) {
     return invalid();
   }
   const fromMs = from === undefined ? undefined : dayStartMs(from);
@@ -59,6 +59,9 @@ export function parseAdminEinvoiceListQuery(query: unknown): EinvoiceAdminFilter
   if (cursor !== undefined) {
     try {
       after = decodeCursor(cursor);
+      if (Number.isNaN(new Date(after.createdAtMs).getTime())) {
+        return invalid();
+      }
     } catch {
       return invalid();
     }

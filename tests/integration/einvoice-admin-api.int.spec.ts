@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { encodeCursor } from '../../apps/backend/src/finance/wallet-topup/topup-request-validation';
 import { EinvoiceRepository } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { EinvoiceAttentionNotifier } from '../../apps/backend/src/integrations/einvoice/einvoice-attention-notifier';
@@ -113,7 +114,7 @@ describe('E-invoice list and detail for the Web Admin', () => {
     const second = await get(`${PATH}?limit=4&cursor=${cursor}`);
     expect(states(second)).toEqual(['SENDING', 'PENDING']);
     expect(adminData(second).next_cursor).toBeNull();
-    for (const bad of ['cursor=zzz', 'cursor=', 'status=DONE', 'kind=other', 'from=2026-13-01', 'from=2026-12-21&to=2026-12-20', 'q=abc', 'limit=0', 'limit=1000', 'extra=1']) {
+    for (const bad of ['cursor=zzz', 'cursor=', 'status=DONE', 'kind=other', 'from=2026-13-01', 'from=2026-12-21&to=2026-12-20', 'q=abc', 'limit=0', 'limit=1000', 'extra=1', 'status=constructor', 'kind=toString', `cursor=${encodeCursor(8640000000000001, '11111111-1111-4111-8111-111111111111')}`]) {
       const refused = await get(`${PATH}?${bad}`);
       expect({ bad, status: refused.status, code: adminErrorCode(refused) }).toEqual({ bad, status: 400, code: 'ADMIN_INPUT_INVALID' });
     }
@@ -199,6 +200,38 @@ describe('E-invoice list and detail for the Web Admin', () => {
       await insert({ attempts: 5, error: 'TOKEN_HTTP_401', createdAgo: '3 hours', paidAgo: '1 second' });
       expect(await reasons()).toEqual(['TOKEN_HTTP_401', 'TOKEN_HTTP_401']);
       await admin.pool.query("DELETE FROM app.einvoice_jobs WHERE state = 'PENDING'");
+    });
+  });
+
+  describe('jobs still open for the repeating reminder', () => {
+    const add = (environment: string, state: string, error: string | null, paidAgo: string): Promise<unknown> =>
+      admin.pool.query(
+        `INSERT INTO app.einvoice_jobs (environment, topup_id, provider_account_id, source_kind, amount_vnd, paid_at, state, last_error)
+         VALUES ($1, $2::uuid, 'acct', 'SHIPPER_TOPUP', 100000, now() - $3::interval, $4, $5)`,
+        [environment, randomUUID(), paidAgo, state, error],
+      ).then(() => undefined);
+    const repo = <T>(work: (jobs: EinvoiceRepository, context: Parameters<Parameters<TransactionManager['withTransaction']>[0]>[0]) => Promise<T>): Promise<T> =>
+      admin.running.app.get(TransactionManager, { strict: false }).withTransaction((context) => work(admin.running.app.get(EinvoiceRepository, { strict: false }), context));
+
+    it('lists FAILED, MANUAL and PENDING of an earlier day for the configured environment only; hasOpen looks at that environment only', async () => {
+      await admin.pool.query('DELETE FROM app.einvoice_jobs');
+      await add('SANDBOX', 'FAILED', 'BUYER_REJECTED', '1 second');
+      await add('SANDBOX', 'MANUAL', null, '1 second');
+      await add('SANDBOX', 'PENDING', 'SERIES_NOT_FOUND', '3 days');
+      await add('SANDBOX', 'PENDING', null, '1 second');
+      await add('PRODUCTION', 'FAILED', 'OTHER_ENV', '1 second');
+      expect((await repo((jobs, context) => jobs.unresolvedReasons(context, 'SANDBOX'))).sort()).toEqual(['BUYER_REJECTED', 'ISSUE_DATE_PASSED', 'MANUAL']);
+      expect(await repo((jobs, context) => jobs.unresolvedReasons(context, 'PRODUCTION'))).toEqual(['OTHER_ENV']);
+      expect(await repo((jobs, context) => jobs.hasOpen(context, 'PRODUCTION'))).toBe(false);
+      expect(await repo((jobs, context) => jobs.hasOpen(context, 'SANDBOX'))).toBe(true);
+      await admin.pool.query('DELETE FROM app.einvoice_jobs');
+    });
+
+    it('an update of a job another worker already moved on writes no row and says so', async () => {
+      await admin.pool.query('DELETE FROM app.einvoice_jobs');
+      const stale = { environment: 'SANDBOX', topupId: randomUUID(), providerAccountId: 'acct', amountVnd: 1, sourceKind: 'SHIPPER_TOPUP', paidAtMs: 0, sentAtMs: null, state: 'PENDING', attempts: 1, trackingCode: null } as never;
+      expect(await repo((jobs, context) => jobs.finish(context, stale, { state: 'FAILED', error: 'X' }))).toBe(false);
+      await admin.pool.query('DELETE FROM app.einvoice_jobs');
     });
   });
 });

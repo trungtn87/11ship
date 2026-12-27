@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { InvoiceBuyer } from '../../finance/invoice-buyer/invoice-buyer';
 import { AccountResult, CreateResult, EinvoiceClient, FoundInvoice, HttpEinvoiceClient, LookupResult, StatusResult } from './einvoice-client';
 import { EinvoiceAccountSource } from './einvoice-account';
-import { EINVOICE_SANDBOX_URL, readEinvoiceConfig } from './einvoice-config';
+import { EINVOICE_SANDBOX_URL, einvoiceEnvironmentOf, readEinvoiceConfig } from './einvoice-config';
 import { buildInvoiceRequest, splitTax, vietnamDateTime } from './einvoice-payload';
 import { EinvoiceJob, EinvoiceJobUpdate, EinvoiceRepository } from './einvoice-repository';
 import { EinvoiceRunResult, EinvoiceService, GIVE_UP_AFTER_MS, SEND_WINDOW_MS, SEPAY_SETTLED_AFTER_MS } from './einvoice.service';
@@ -47,6 +47,12 @@ interface Script {
   readonly env?: NodeJS.ProcessEnv;
   readonly buyer?: InvoiceBuyer;
   readonly openJobs?: boolean;
+  readonly unresolved?: readonly string[];
+  readonly finishWrites?: boolean;
+  readonly finishFails?: boolean;
+  readonly stuckFails?: boolean;
+  readonly unresolvedFails?: boolean;
+  readonly onHasOpen?: (environment: string) => void;
   readonly stuck?: readonly string[];
 }
 
@@ -71,11 +77,29 @@ async function run(due: EinvoiceJob, script: Script): Promise<Outcome> {
       includePending = pending;
       return waiting.shift() ?? null;
     },
-    hasOpen: async () => script.openJobs ?? false,
-    stuckReasons: async () => [...(script.stuck ?? [])],
+    hasOpen: async (_context: unknown, environment: string) => {
+      script.onHasOpen?.(environment);
+      return script.openJobs ?? false;
+    },
+    stuckReasons: async () => {
+      if (script.stuckFails) {
+        throw new Error('stuck down');
+      }
+      return [...(script.stuck ?? [])];
+    },
+    unresolvedReasons: async () => {
+      if (script.unresolvedFails) {
+        throw new Error('unresolved down');
+      }
+      return [...(script.unresolved ?? [])];
+    },
     markSending: async () => script.marked ?? true,
     finish: async (_context: unknown, _job: EinvoiceJob, value: EinvoiceJobUpdate) => {
+      if (script.finishFails) {
+        throw new Error('finish down');
+      }
       update = value;
+      return script.finishWrites ?? true;
     },
   } as unknown as EinvoiceRepository;
   const client: EinvoiceClient = {
@@ -375,8 +399,38 @@ describe('the switch, the series and the buyer when sending', () => {
   it('hands every job that ends FAILED or MANUAL, with its top-up id, to the Discord notice', async () => {
     const due = job();
     const result = await run(due, { ...sent, create: { kind: 'REFUSED', code: 'BUYER_REJECTED' } });
-    expect(result.result).toEqual({ outcome: 'OK', needsAttention: ['BUYER_REJECTED'], attention: [{ code: 'BUYER_REJECTED', topupId: due.topupId, attempts: due.attempts }], stuck: [], queueIssues: [] });
+    expect(result.result).toEqual({ outcome: 'OK', needsAttention: ['BUYER_REJECTED'], attention: [{ code: 'BUYER_REJECTED', topupId: due.topupId, attempts: due.attempts }], stuck: [], queueIssues: [], unresolved: [] });
   });
+
+  it('a job whose update wrote no row (another worker took it over) is not reported as failed', async () => {
+    const result = await run(job(), { ...sent, create: { kind: 'REFUSED', code: 'BUYER_REJECTED' }, finishWrites: false });
+    expect(result.result).toMatchObject({ outcome: 'OK', needsAttention: [], attention: [] });
+  });
+
+  it('a failing later step keeps the alerts already collected in the run', async () => {
+    const lost = await run(job(), { ...sent, create: { kind: 'REFUSED', code: 'BUYER_REJECTED' }, stuckFails: true, unresolvedFails: true });
+    expect(lost.result).toMatchObject({ outcome: 'OK', attention: [{ code: 'BUYER_REJECTED' }], stuck: [], unresolved: [] });
+    expect((lost.result as unknown as { queueIssues: string[] }).queueIssues.length).toBe(2);
+    const broken = await run(job(), { ...sent, finishFails: true });
+    expect(broken.result).toMatchObject({ outcome: 'OK' });
+    expect((broken.result as unknown as { queueIssues: string[] }).queueIssues.length).toBe(1);
+  });
+
+  it('lists the unresolved jobs of the run, also while the switch is off', async () => {
+    expect((await run(job(), { ...sent, unresolved: ['MANUAL', 'FAILED'] })).result).toMatchObject({ outcome: 'OK', unresolved: ['MANUAL', 'FAILED'] });
+    expect((await run(job(), { ...sent, enabled: false, unresolved: ['MANUAL'] })).result).toMatchObject({ outcome: 'OK', unresolved: ['MANUAL'] });
+  });
+
+  it('a wrong base URL has no environment: only the configured environment is searched, and none when it is unknown', async () => {
+    const seen: string[] = [];
+    await run(job(), { enabled: false, env: { EINVOICE_BASE_URL: 'https://einvoice-api.sepay.vn' }, onHasOpen: (e) => void seen.push(e) });
+    await run(job(), { enabled: false, env: { EINVOICE_BASE_URL: 'https://wrong.example' }, openJobs: true, onHasOpen: (e) => void seen.push(e) });
+    expect(seen).toEqual(['PRODUCTION']);
+    expect(einvoiceEnvironmentOf({ EINVOICE_BASE_URL: 'https://wrong.example' })).toBeNull();
+    expect(einvoiceEnvironmentOf({})).toBe('SANDBOX');
+    expect(einvoiceEnvironmentOf({ EINVOICE_BASE_URL: ' https://einvoice-api.sepay.vn ' })).toBe('PRODUCTION');
+  });
+
 
   it('reports the reasons of jobs stuck in PENDING only while the switch is on', async () => {
     expect((await run(job(), { ...sent, stuck: ['SERIES_NOT_FOUND'] })).result).toMatchObject({ outcome: 'OK', stuck: ['SERIES_NOT_FOUND'] });

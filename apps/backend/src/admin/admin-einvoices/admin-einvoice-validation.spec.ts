@@ -23,6 +23,7 @@ describe('bộ lọc danh sách hóa đơn', () => {
   it.each([
     [{ status: 'DONE' }], [{ kind: 'x' }], [{ from: '2026-02-30' }], [{ from: '2026-12-21', to: '2026-12-20' }], [{ q: 'abc' }], [{ q: '' }],
     [{ limit: '0' }], [{ limit: '1000' }], [{ cursor: 'zzz' }], [{ cursor: '' }], [{ extra: '1' }], [{ status: ['PENDING'] }], [null], [[]],
+    [{ status: 'constructor' }], [{ status: '__proto__' }], [{ kind: 'toString' }], [{ cursor: encodeCursor(8640000000000001, ID) }],
   ])('từ chối %j', (query) => {
     expect(() => parseAdminEinvoiceListQuery(query)).toThrow();
   });

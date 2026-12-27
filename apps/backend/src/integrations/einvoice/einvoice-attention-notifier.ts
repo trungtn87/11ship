@@ -23,12 +23,15 @@ const REASON_LABEL: Readonly<Record<string, string>> = {
   MANUAL: 'Cần xử lý tay',
 };
 const SAFE_CODE = /^[A-Z0-9_]{1,64}$/;
+const LONG_DIGITS = /[0-9]{6,}/;
+const VN_OFFSET_MS = 7 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 const MAX_REASONS = 6;
 const WINDOW_MS = 6 * 60 * 60_000;
 const CONNECTION_LABEL = 'Không kết nối được SePay';
 
 export function reasonLabel(code: string): string {
-  if (!SAFE_CODE.test(code)) {
+  if (!SAFE_CODE.test(code) || LONG_DIGITS.test(code)) {
     return 'OTHER';
   }
   if (REASON_LABEL[code] !== undefined) {
@@ -71,6 +74,7 @@ export class EinvoiceAttentionNotifier {
     } else if (result.outcome === 'OK') {
       await this.notify(result.attention);
       await this.#windowed(nowMs, 'queue', 'Không xếp được hóa đơn vào hàng đợi', result.queueIssues, (group) => `Lỗi: ${group.label}`);
+      await this.#daily(nowMs, result.unresolved);
       await this.#windowed(nowMs, 'stuck', 'Hóa đơn đang kẹt, chưa gửi được', result.stuck, (group) => `${group.label}: ${group.count} hóa đơn`);
     }
   }
@@ -81,6 +85,14 @@ export class EinvoiceAttentionNotifier {
     }
     const dedupe = hashOf(jobs.map((job) => `${job.topupId}:${job.attempts}`).sort().join(','));
     await this.#enqueue(`einvoice-attention:${dedupe}`, `Hóa đơn điện tử cần xử lý: ${jobs.length}`, `${jobs.length} hóa đơn chưa xuất được`, detailOf(jobs.map((job) => job.code)));
+  }
+
+  async #daily(nowMs: number, codes: readonly string[]): Promise<void> {
+    if (codes.length === 0) {
+      return;
+    }
+    const day = Math.floor((nowMs + VN_OFFSET_MS) / DAY_MS);
+    await this.#enqueue(`einvoice-unresolved:${day}`, 'Hóa đơn điện tử còn tồn đọng', `${codes.length} hóa đơn chưa xử lý xong`, detailOf(codes));
   }
 
   async #windowed(nowMs: number, kind: string, title: string, codes: readonly string[], describe: (group: { readonly label: string; readonly count: number }) => string): Promise<void> {

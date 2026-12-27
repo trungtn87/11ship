@@ -6,7 +6,7 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { EinvoiceAccountSource } from './einvoice-account';
 import { EinvoiceBuyerSource } from './einvoice-buyer-source';
 import { EINVOICE_CLIENT, EinvoiceClient, FoundInvoice } from './einvoice-client';
-import { EinvoiceConfig, readEinvoiceConfig } from './einvoice-config';
+import { EinvoiceConfig, einvoiceEnvironmentOf, readEinvoiceConfig } from './einvoice-config';
 import { buildInvoiceRequest, einvoiceReference, vietnamDateTime } from './einvoice-payload';
 import { EinvoiceQueue } from './einvoice-queue';
 import { chooseSeries } from './einvoice-series';
@@ -28,7 +28,7 @@ export interface AttentionJob {
 export type EinvoiceRunResult =
   | { readonly outcome: 'OFF' }
   | { readonly outcome: 'MISCONFIGURED'; readonly reason: string }
-  | { readonly outcome: 'OK'; readonly needsAttention: readonly string[]; readonly attention: readonly AttentionJob[]; readonly stuck: readonly string[]; readonly queueIssues: readonly string[] };
+  | { readonly outcome: 'OK'; readonly needsAttention: readonly string[]; readonly attention: readonly AttentionJob[]; readonly stuck: readonly string[]; readonly queueIssues: readonly string[]; readonly unresolved: readonly string[] };
 
 @Injectable()
 export class EinvoiceService {
@@ -47,7 +47,8 @@ export class EinvoiceService {
     const sinceOf = (state: { readonly value: boolean; readonly updatedAtMs: number | null }): number | null => (state.value ? state.updatedAtMs : null);
     if (settings.kind === 'MISCONFIGURED') {
       const state = await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED));
-      const watching = sinceOf(state) !== null || (await this.transactions.withTransaction((context) => this.jobs.hasOpen(context)));
+      const environment = einvoiceEnvironmentOf(env);
+      const watching = sinceOf(state) !== null || (environment !== null && (await this.transactions.withTransaction((context) => this.jobs.hasOpen(context, environment))));
       return watching ? { outcome: 'MISCONFIGURED', reason: settings.reason } : { outcome: 'OFF' };
     }
     const { config } = settings;
@@ -68,24 +69,39 @@ export class EinvoiceService {
       queueIssues.push(`QUEUE_${safeErrorCode(error)}`);
       sinceMs = sinceOf(await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED)));
     }
-    for (let handled = 0; handled < BATCH_SIZE; handled += 1) {
-      const sendBeforeMs = now() + SEND_WINDOW_MS;
-      const job = await this.transactions.withTransaction((context) => this.jobs.claimNext(context, config.environment, sinceMs !== null));
-      if (job === null) {
-        break;
+    try {
+      for (let handled = 0; handled < BATCH_SIZE; handled += 1) {
+        const sendBeforeMs = now() + SEND_WINDOW_MS;
+        const job = await this.transactions.withTransaction((context) => this.jobs.claimNext(context, config.environment, sinceMs !== null));
+        if (job === null) {
+          break;
+        }
+        const update = await this.#advance(config, job, now, sendBeforeMs);
+        if (update === null) {
+          continue;
+        }
+        const written = await this.transactions.withTransaction((context) => this.jobs.finish(context, job, update));
+        if (written && (update.state === 'FAILED' || update.state === 'MANUAL')) {
+          needsAttention.push(update.error ?? update.state);
+          attention.push({ code: update.error ?? update.state, topupId: job.topupId, attempts: job.attempts });
+        }
       }
-      const update = await this.#advance(config, job, now, sendBeforeMs);
-      if (update === null) {
-        continue;
-      }
-      await this.transactions.withTransaction((context) => this.jobs.finish(context, job, update));
-      if (update.state === 'FAILED' || update.state === 'MANUAL') {
-        needsAttention.push(update.error ?? update.state);
-        attention.push({ code: update.error ?? update.state, topupId: job.topupId, attempts: job.attempts });
-      }
+    } catch (error) {
+      needsAttention.push(`RUN_${safeErrorCode(error)}`);
+      queueIssues.push(`RUN_${safeErrorCode(error)}`);
     }
-    const stuck = sinceMs === null ? [] : await this.transactions.withTransaction((context) => this.jobs.stuckReasons(context, config.environment));
-    return { outcome: 'OK', needsAttention, attention, stuck, queueIssues };
+    const stuck = sinceMs === null ? [] : await this.#safely(queueIssues, 'STUCK', () => this.transactions.withTransaction((context) => this.jobs.stuckReasons(context, config.environment)));
+    const unresolved = await this.#safely(queueIssues, 'UNRESOLVED', () => this.transactions.withTransaction((context) => this.jobs.unresolvedReasons(context, config.environment)));
+    return { outcome: 'OK', needsAttention, attention, stuck, queueIssues, unresolved };
+  }
+
+  async #safely(issues: string[], tag: string, read: () => Promise<string[]>): Promise<string[]> {
+    try {
+      return await read();
+    } catch (error) {
+      issues.push(`${tag}_${safeErrorCode(error)}`);
+      return [];
+    }
   }
 
   async #advance(config: EinvoiceConfig, job: EinvoiceJob, now: () => number, sendBeforeMs: number): Promise<EinvoiceJobUpdate | null> {

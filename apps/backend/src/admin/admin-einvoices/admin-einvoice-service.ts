@@ -34,6 +34,9 @@ export class AdminEinvoiceService {
     const environment = einvoiceEnvironmentOf(process.env);
     return this.transactions.withTransaction(async (context) => {
       await this.#authorize(context, known);
+      if (environment === null) {
+        return { environment: null, needs_attention_count: 0, items: [], next_cursor: null };
+      }
       const rows = await this.reader.list(context, environment, { ...filter, limit: filter.limit + 1 });
       const page = rows.slice(0, filter.limit);
       const last = page[page.length - 1];
@@ -51,7 +54,7 @@ export class AdminEinvoiceService {
     const environment = einvoiceEnvironmentOf(process.env);
     return this.transactions.withTransaction(async (context) => {
       await this.#authorize(context, known);
-      const row = await this.reader.find(context, environment, topupId);
+      const row = environment === null ? undefined : await this.reader.find(context, environment, topupId);
       if (row === undefined) {
         throw new AppError('EINVOICE_JOB_NOT_FOUND');
       }

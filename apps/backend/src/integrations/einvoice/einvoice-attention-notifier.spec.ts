@@ -17,7 +17,7 @@ const jobs = [
   { code: 'RESULT_UNCONFIRMED', topupId: 'c', attempts: 2 },
   { code: 'weird code with Tên Người', topupId: 'd', attempts: 1 },
 ];
-const ok = (extra: Partial<Extract<EinvoiceRunResult, { outcome: 'OK' }>>): EinvoiceRunResult => ({ outcome: 'OK', needsAttention: [], attention: [], stuck: [], queueIssues: [], ...extra });
+const ok = (extra: Partial<Extract<EinvoiceRunResult, { outcome: 'OK' }>>): EinvoiceRunResult => ({ outcome: 'OK', needsAttention: [], attention: [], stuck: [], queueIssues: [], unresolved: [], ...extra });
 const keyOf = (call: unknown): string => (call as unknown[])[4] as string;
 const contentOf = (call: unknown): Record<string, string> => (call as unknown[])[3] as Record<string, string>;
 const HOUR = 3_600_000;
@@ -32,6 +32,8 @@ describe('thông báo Discord cho hóa đơn lỗi', () => {
     expect(reasonLabel('TOKEN_HTTP_401')).toBe('Không kết nối được SePay');
     expect(reasonLabel('ACCOUNT_HTTP_503')).toBe('Không kết nối được SePay');
     expect(reasonLabel('bad code')).toBe('OTHER');
+    expect(reasonLabel('BUYER_012345678901')).toBe('OTHER');
+    expect(reasonLabel('HTTP_500')).toBe('HTTP_500');
     expect(attentionGroups(['TOKEN_A', 'ACCOUNT_B', 'SERIES_NOT_FOUND'])).toEqual([{ label: 'Không kết nối được SePay', count: 2 }, { label: 'Chưa có ký hiệu hóa đơn của năm', count: 1 }]);
   });
 
@@ -89,6 +91,24 @@ describe('thông báo Discord cho hóa đơn lỗi', () => {
     expect(contentOf(calls[2]).detail).toBe('Lỗi: QUEUE_TIMEOUT');
     await notifier.handle({ outcome: 'OFF' }, 0);
     expect(calls).toHaveLength(3);
+  });
+
+  it('nhắc tồn đọng: một tin gộp theo nhóm lý do, một lần mỗi ngày Việt Nam, kể cả khi lượt này không có job lỗi mới', async () => {
+    const { notifier, calls } = build();
+    const open = ok({ unresolved: ['MANUAL', 'MANUAL', 'ISSUE_DATE_PASSED', 'BUYER_012345678901'] });
+    const day = 20_000 * 24 * HOUR - 7 * HOUR;
+    await notifier.handle(open, day + HOUR);
+    await notifier.handle(open, day + 20 * HOUR);
+    await notifier.handle(ok({ unresolved: ['MANUAL'] }), day + 23 * HOUR);
+    await notifier.handle(open, day + 25 * HOUR);
+    const keys = calls.map(keyOf);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).toBe(keys[0]);
+    expect(keys[3]).not.toBe(keys[0]);
+    expect(contentOf(calls[0]).title).toBe('Hóa đơn điện tử còn tồn đọng');
+    expect(contentOf(calls[0]).detail).toBe('Cần xử lý tay: 2; OTHER: 1; Qua ngày xuất hóa đơn: 1');
+    await notifier.handle(ok({}), day + 30 * HOUR);
+    expect(calls).toHaveLength(4);
   });
 
   it('lỗi khi xếp tin bị nuốt và ghi log', async () => {
