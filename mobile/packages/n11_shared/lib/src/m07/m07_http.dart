@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../address_change/address_change_models.dart' show AddressFeePreview;
 import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
@@ -346,6 +347,7 @@ class HttpCustomerDeliverySource extends CustomerDeliverySource {
     double? lat,
     double? lng,
     String? note,
+    int? seenFeeVnd,
     required int expectedVersion,
     required String key,
   }) async =>
@@ -360,11 +362,40 @@ class HttpCustomerDeliverySource extends CustomerDeliverySource {
           if (lat != null && lng != null) 'dropoff_lat': lat,
           if (lat != null && lng != null) 'dropoff_lng': lng,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          if (seenFeeVnd != null) 'seen_fee_vnd': seenFeeVnd,
           'expected_version': expectedVersion,
         },
         key: key,
         ok: const <int>{200, 201},
       ));
+
+  @override
+  Future<AddressFeePreview?> previewAddressChange(
+    String id, {
+    required String recipientName,
+    required String recipientPhone,
+    required String addressText,
+    required double lat,
+    required double lng,
+    String? note,
+    required int expectedVersion,
+  }) async {
+    final Object? data = await _call(
+      session,
+      'POST',
+      _path(id, '/address-change-request/preview'),
+      body: <String, Object?>{
+        'recipient_name': recipientName,
+        'recipient_phone': recipientPhone,
+        'dropoff_address_text': addressText,
+        'dropoff_lat': lat,
+        'dropoff_lng': lng,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        'expected_version': expectedVersion,
+      },
+    );
+    return AddressFeePreview.fromJson(data);
+  }
 
   @override
   Future<DeliveryView> cancelAddressChange(

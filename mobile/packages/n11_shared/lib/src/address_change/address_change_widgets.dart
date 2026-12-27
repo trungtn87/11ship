@@ -213,6 +213,7 @@ class AddressChangeRequestSheet extends StatefulWidget {
     this.initialLat,
     this.initialLng,
     required this.onSubmit,
+    this.previewFee,
   });
 
   final String initialName;
@@ -227,7 +228,16 @@ class AddressChangeRequestSheet extends StatefulWidget {
     double? lat,
     double? lng,
     String? note,
+    int? seenFeeVnd,
   }) onSubmit;
+  final Future<AddressFeePreview?> Function({
+    required String name,
+    required String phone,
+    required String address,
+    required double lat,
+    required double lng,
+    String? note,
+  })? previewFee;
 
   static Future<void> show(
     BuildContext context, {
@@ -243,7 +253,16 @@ class AddressChangeRequestSheet extends StatefulWidget {
       double? lat,
       double? lng,
       String? note,
+      int? seenFeeVnd,
     }) onSubmit,
+    Future<AddressFeePreview?> Function({
+      required String name,
+      required String phone,
+      required String address,
+      required double lat,
+      required double lng,
+      String? note,
+    })? previewFee,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -261,6 +280,7 @@ class AddressChangeRequestSheet extends StatefulWidget {
           initialLat: initialLat,
           initialLng: initialLng,
           onSubmit: onSubmit,
+          previewFee: previewFee,
         ),
       ),
     );
@@ -301,6 +321,24 @@ class _AddressChangeRequestSheetState extends State<AddressChangeRequestSheet> {
     super.dispose();
   }
 
+  Future<bool> _confirmFee(AddressFeePreview preview) async {
+    final bool? go = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialog) => AlertDialog(
+        title: const Text('Phí giao hàng sẽ đổi'),
+        content: Text(
+          'Phí giao hàng đổi từ ${AddressChangeBanner._formatMoney(preview.originalFeeVnd!)} thành ${AddressChangeBanner._formatMoney(preview.newFeeVnd!)}. Nếu shipper đã nhận chuyến và đồng ý, phí mới được áp dụng. Bạn vẫn gửi yêu cầu?',
+          key: const Key('address-change-fee-confirm-text'),
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Xem lại')),
+          TextButton(key: const Key('address-change-fee-confirm'), onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Gửi yêu cầu')),
+        ],
+      ),
+    );
+    return go ?? false;
+  }
+
   Future<void> _submit() async {
     final String name = _nameCtrl.text.trim();
     final String phone = _phoneCtrl.text.trim();
@@ -327,6 +365,28 @@ class _AddressChangeRequestSheetState extends State<AddressChangeRequestSheet> {
     });
 
     try {
+      int? seenFeeVnd;
+      final double? lat = _lat;
+      final double? lng = _lng;
+      if (widget.previewFee != null && lat != null && lng != null) {
+        AddressFeePreview? preview;
+        try {
+          preview = await widget.previewFee!(name: name, phone: phone, address: address, lat: lat, lng: lng, note: note.isNotEmpty ? note : null);
+        } catch (_) {
+          preview = null;
+        }
+        if (preview != null && preview.changesFee) {
+          if (!mounted) return;
+          final bool go = await _confirmFee(preview);
+          if (!go) {
+            if (mounted) {
+              setState(() => _submitting = false);
+            }
+            return;
+          }
+          seenFeeVnd = preview.newFeeVnd;
+        }
+      }
       await widget.onSubmit(
         name: name,
         phone: phone,
@@ -334,6 +394,7 @@ class _AddressChangeRequestSheetState extends State<AddressChangeRequestSheet> {
         lat: _lat,
         lng: _lng,
         note: note.isNotEmpty ? note : null,
+        seenFeeVnd: seenFeeVnd,
       );
       if (mounted) {
         Navigator.of(context).pop();

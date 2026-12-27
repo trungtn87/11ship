@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../address_change/address_change_models.dart' show AddressFeePreview;
 import '../account/api_client.dart' show newIdempotencyKey;
 import '../account/session_controller.dart' show SessionController;
 import '../m10/order_chat_models.dart' show OrderChatApi;
@@ -292,9 +293,20 @@ abstract class CustomerDeliverySource {
     double? lat,
     double? lng,
     String? note,
+    int? seenFeeVnd,
     required int expectedVersion,
     required String key,
   }) => throw UnimplementedError();
+  Future<AddressFeePreview?> previewAddressChange(
+    String id, {
+    required String recipientName,
+    required String recipientPhone,
+    required String addressText,
+    required double lat,
+    required double lng,
+    String? note,
+    required int expectedVersion,
+  }) async => null;
   Future<DeliveryView> cancelAddressChange(
     String id, {
     required int expectedVersion,

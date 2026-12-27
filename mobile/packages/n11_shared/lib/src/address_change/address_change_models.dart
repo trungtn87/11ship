@@ -27,6 +27,29 @@ class AddressRecipientView {
   final double? lng;
 }
 
+class AddressFeePreview {
+  const AddressFeePreview({this.originalFeeVnd, this.newFeeVnd, this.feeDifferenceVnd, this.recalculated = false});
+
+  factory AddressFeePreview.fromJson(Object? raw) {
+    if (raw is! Map<String, Object?>) {
+      return const AddressFeePreview();
+    }
+    return AddressFeePreview(
+      originalFeeVnd: (raw['original_fee_vnd'] as num?)?.toInt(),
+      newFeeVnd: (raw['new_fee_vnd'] as num?)?.toInt(),
+      feeDifferenceVnd: (raw['fee_difference_vnd'] as num?)?.toInt(),
+      recalculated: raw['fee_recalculated'] == true,
+    );
+  }
+
+  final int? originalFeeVnd;
+  final int? newFeeVnd;
+  final int? feeDifferenceVnd;
+  final bool recalculated;
+
+  bool get changesFee => recalculated && originalFeeVnd != null && newFeeVnd != null && originalFeeVnd != newFeeVnd;
+}
+
 class AddressChangeView {
   const AddressChangeView({
     required this.changeRequestId,

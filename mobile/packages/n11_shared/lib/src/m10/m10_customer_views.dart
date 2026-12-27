@@ -2969,6 +2969,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
         double? lat,
         double? lng,
         String? note,
+        int? seenFeeVnd,
       }) async {
         await act('address-change-request', (String key) async {
           await widget.runtime.customer.requestAddressChange(
@@ -2979,12 +2980,31 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
             lat: lat,
             lng: lng,
             note: note,
+            seenFeeVnd: seenFeeVnd,
             expectedVersion: o.version,
             key: key,
           );
           await _fetcher.reload();
         }, onConflict: _fetcher.reload);
       },
+      previewFee: ({
+        required String name,
+        required String phone,
+        required String address,
+        required double lat,
+        required double lng,
+        String? note,
+      }) =>
+          widget.runtime.customer.previewAddressChange(
+            o.orderId,
+            recipientName: name,
+            recipientPhone: phone,
+            addressText: address,
+            lat: lat,
+            lng: lng,
+            note: note,
+            expectedVersion: o.version,
+          ),
     );
   }
 

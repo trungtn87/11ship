@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../address_change/address_change_models.dart' show AddressFeePreview;
 import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
@@ -174,6 +175,7 @@ class HttpCustomerOrderSource extends CustomerOrderSource {
     double? lat,
     double? lng,
     String? note,
+    int? seenFeeVnd,
     required int expectedVersion,
     required String key,
   }) async =>
@@ -188,10 +190,37 @@ class HttpCustomerOrderSource extends CustomerOrderSource {
           if (lat != null && lng != null) 'lat': lat,
           if (lat != null && lng != null) 'lng': lng,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          if (seenFeeVnd != null) 'seen_fee_vnd': seenFeeVnd,
           'expected_version': expectedVersion,
         },
         key: key,
         ok: const <int>{200, 201},
+      ));
+
+  @override
+  Future<AddressFeePreview?> previewAddressChange(
+    String id, {
+    required String recipientName,
+    required String recipientPhone,
+    required String addressText,
+    required double lat,
+    required double lng,
+    String? note,
+    required int expectedVersion,
+  }) async =>
+      AddressFeePreview.fromJson(await _call(
+        session,
+        'POST',
+        '/v1/customers/me/orders/$id/address-change-request/preview',
+        body: <String, Object?>{
+          'recipient_name': recipientName,
+          'recipient_phone': recipientPhone,
+          'address_text': addressText,
+          'lat': lat,
+          'lng': lng,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          'expected_version': expectedVersion,
+        },
       ));
 
   @override

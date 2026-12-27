@@ -156,6 +156,96 @@ void main() {
       expect(find.textContaining('giữ nguyên cước hiện tại; nếu cần điều chỉnh phí sẽ qua đề xuất phí riêng'), findsOneWidget);
     });
 
+    group('fee preview before sending', () {
+      Future<List<int?>> run(WidgetTester tester, {Future<AddressFeePreview?> Function()? preview, double? lat = 20.99, double? lng = 105.84, String? tapDialog, required List<String> log}) async {
+        final List<int?> sent = <int?>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AddressChangeRequestSheet(
+                initialName: 'Lê Văn C',
+                initialPhone: '0933333333',
+                initialAddress: '789 Giải Phóng',
+                initialLat: lat,
+                initialLng: lng,
+                previewFee: preview == null
+                    ? null
+                    : ({required String name, required String phone, required String address, required double lat, required double lng, String? note}) {
+                        log.add('preview');
+                        return preview();
+                      },
+                onSubmit: ({required String name, required String phone, required String address, double? lat, double? lng, String? note, int? seenFeeVnd}) async {
+                  log.add('submit');
+                  sent.add(seenFeeVnd);
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Gửi yêu cầu đổi địa chỉ'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        if (tapDialog != null) {
+          await tester.tap(find.text(tapDialog));
+          await tester.pumpAndSettle();
+        }
+        return sent;
+      }
+
+      const AddressFeePreview changed = AddressFeePreview(originalFeeVnd: 25000, newFeeVnd: 35000, feeDifferenceVnd: 10000, recalculated: true);
+
+      testWidgets('shows both fees and sends the fee the customer saw', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<int?> sent = await run(tester, preview: () async => changed, tapDialog: 'Gửi yêu cầu', log: log);
+        expect(log, <String>['preview', 'submit']);
+        expect(sent, <int?>[35000]);
+      });
+
+      testWidgets('the dialog names the old and the new fee', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        await run(tester, preview: () async => changed, log: log);
+        final Text text = tester.widget<Text>(find.byKey(const Key('address-change-fee-confirm-text')));
+        expect(text.data, contains('25.000 đ'));
+        expect(text.data, contains('35.000 đ'));
+        expect(log, <String>['preview']);
+      });
+
+      testWidgets('Xem lại sends nothing', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<int?> sent = await run(tester, preview: () async => changed, tapDialog: 'Xem lại', log: log);
+        expect(log, <String>['preview']);
+        expect(sent, isEmpty);
+      });
+
+      testWidgets('an unchanged fee asks nothing and sends no fee', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<int?> sent = await run(tester, preview: () async => const AddressFeePreview(originalFeeVnd: 25000, newFeeVnd: 25000, feeDifferenceVnd: 0, recalculated: true), log: log);
+        expect(log, <String>['preview', 'submit']);
+        expect(sent, <int?>[null]);
+      });
+
+      testWidgets('a preview that fails does not block the request and sends no fee', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<int?> sent = await run(tester, preview: () async => throw Exception('offline'), log: log);
+        expect(log, <String>['preview', 'submit']);
+        expect(sent, <int?>[null]);
+      });
+
+      testWidgets('an address without a pin is not previewed', (WidgetTester tester) async {
+        final List<String> log = <String>[];
+        final List<int?> sent = await run(tester, preview: () async => changed, lat: null, lng: null, log: log);
+        expect(log, <String>['submit']);
+        expect(sent, <int?>[null]);
+      });
+
+      test('the preview answer is read from the server fields', () {
+        final AddressFeePreview p = AddressFeePreview.fromJson(<String, Object?>{'original_fee_vnd': 25000, 'new_fee_vnd': 35000, 'fee_difference_vnd': 10000, 'fee_recalculated': true});
+        expect(p.changesFee, isTrue);
+        expect(AddressFeePreview.fromJson(<String, Object?>{'original_fee_vnd': 25000, 'new_fee_vnd': 35000, 'fee_recalculated': false}).changesFee, isFalse);
+        expect(AddressFeePreview.fromJson(null).changesFee, isFalse);
+      });
+    });
+
     testWidgets('renders AddressChangeRequestSheet with location picker support and text-only clear pin', (WidgetTester tester) async {
       String? submittedName;
       String? submittedAddress;
@@ -171,7 +261,7 @@ void main() {
               initialAddress: '789 Giải Phóng',
               initialLat: 20.99,
               initialLng: 105.84,
-              onSubmit: ({required String name, required String phone, required String address, double? lat, double? lng, String? note}) async {
+              onSubmit: ({required String name, required String phone, required String address, double? lat, double? lng, String? note, int? seenFeeVnd}) async {
                 submittedName = name;
                 submittedAddress = address;
                 submittedLat = lat;

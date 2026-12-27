@@ -1,3 +1,4 @@
+import '../address_change/address_change_models.dart' show AddressFeePreview;
 import '../m07/m07_source.dart';
 import 'own_shop.dart';
 import 'm10_models.dart';
@@ -111,9 +112,20 @@ abstract class CustomerOrderSource {
     double? lat,
     double? lng,
     String? note,
+    int? seenFeeVnd,
     required int expectedVersion,
     required String key,
   }) => throw UnimplementedError();
+  Future<AddressFeePreview?> previewAddressChange(
+    String id, {
+    required String recipientName,
+    required String recipientPhone,
+    required String addressText,
+    required double lat,
+    required double lng,
+    String? note,
+    required int expectedVersion,
+  }) async => null;
   Future<OrderView> cancelAddressChange(
     String id, {
     required int expectedVersion,

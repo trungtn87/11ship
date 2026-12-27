@@ -1061,7 +1061,7 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
       initialAddress: d.recipient.addressText ?? '',
       initialLat: d.recipient.lat,
       initialLng: d.recipient.lng,
-      onSubmit: ({required String name, required String phone, required String address, double? lat, double? lng, String? note}) async {
+      onSubmit: ({required String name, required String phone, required String address, double? lat, double? lng, String? note, int? seenFeeVnd}) async {
         final bool ok = await act('customer-address-change-${d.deliveryId}', (String key) => widget.source.requestAddressChange(
           d.deliveryId,
           recipientName: name,
@@ -1070,11 +1070,22 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
           lat: lat,
           lng: lng,
           note: note,
+          seenFeeVnd: seenFeeVnd,
           expectedVersion: d.version,
           key: key,
         ));
         if (ok && mounted) setState(() => _rev++);
       },
+      previewFee: ({required String name, required String phone, required String address, required double lat, required double lng, String? note}) => widget.source.previewAddressChange(
+        d.deliveryId,
+        recipientName: name,
+        recipientPhone: phone,
+        addressText: address,
+        lat: lat,
+        lng: lng,
+        note: note,
+        expectedVersion: d.version,
+      ),
     );
   }
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
+import 'package:n11_shared/src/address_change/address_change_models.dart' show AddressFeePreview;
 import 'package:n11_shared/testing.dart';
 
 import 'm07_views_test.dart' show mount, tap, unmount;
@@ -266,6 +267,22 @@ void main() {
     expect(bodyOf(paths[2]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 28000});
     expect(bodyOf(paths[3]), <String, Object?>{'expected_version': 1, 'change_request_id': 'c1'});
     expect(bodyOf(paths[4]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 17000});
+  });
+
+  test('customer: the address change preview and the request carry the fee the customer saw', () async {
+    final t = await signedIn();
+    t.api.routes['POST /v1/customers/me/deliveries/d1/address-change-request/preview'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'original_fee_vnd': 25000, 'new_fee_vnd': 35000, 'fee_difference_vnd': 10000, 'fee_recalculated': true}});
+    t.api.routes['POST /v1/customers/me/deliveries/d1/address-change-request'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'delivery': deliveryJson(state: 'accepted')}});
+    final HttpCustomerDeliverySource customer = HttpCustomerDeliverySource(session: t.session);
+    final AddressFeePreview? preview = await customer.previewAddressChange('d1', recipientName: 'A', recipientPhone: '0911111111', addressText: 'B', lat: 21.0, lng: 105.8, expectedVersion: 2);
+    expect(preview?.newFeeVnd, 35000);
+    expect(preview?.changesFee, isTrue);
+    await customer.requestAddressChange('d1', recipientName: 'A', recipientPhone: '0911111111', addressText: 'B', lat: 21.0, lng: 105.8, seenFeeVnd: 35000, expectedVersion: 2, key: '44444444-4444-4444-8444-444444444444');
+    await customer.requestAddressChange('d1', recipientName: 'A', recipientPhone: '0911111111', addressText: 'B', expectedVersion: 2, key: '55555555-5555-4555-8555-555555555555');
+    Map<String, Object?> bodyAt(String path, int n) => jsonDecode(t.api.to('POST', path)[n].body) as Map<String, Object?>;
+    expect(bodyAt('/v1/customers/me/deliveries/d1/address-change-request/preview', 0), <String, Object?>{'recipient_name': 'A', 'recipient_phone': '0911111111', 'dropoff_address_text': 'B', 'dropoff_lat': 21.0, 'dropoff_lng': 105.8, 'expected_version': 2});
+    expect(bodyAt('/v1/customers/me/deliveries/d1/address-change-request', 0)['seen_fee_vnd'], 35000);
+    expect(bodyAt('/v1/customers/me/deliveries/d1/address-change-request', 1).containsKey('seen_fee_vnd'), isFalse);
   });
 
   test('the offered fee on screen is the amount the server compares, in every state that asks for an answer', () {
