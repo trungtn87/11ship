@@ -4,7 +4,8 @@ export type AdminCliErrorCode =
   | 'SYSTEM_ACCOUNT_DIFFERENT'
   | 'PHONE_ALREADY_REGISTERED'
   | 'SYSTEM_TARGET_NOT_FOUND'
-  | 'VERSION_CONFLICT';
+  | 'VERSION_CONFLICT'
+  | 'TARGET_IDENTITY_REFUSED';
 
 export class AdminCliError extends Error {
   readonly code: AdminCliErrorCode;

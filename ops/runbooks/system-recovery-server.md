@@ -39,37 +39,43 @@ read -r PHONE
 printf '{"phone":"%s"}' "$PHONE" | node scripts/admin-auth-recover-system.js --check
 ```
 
-4. Nhập mật khẩu mới (ẩn, tối thiểu theo quy tắc mật khẩu của hệ thống) và N vừa đọc:
+4. Tạo file đầu vào quyền 600 (cùng cách với `bootstrap-system`): mật khẩu nằm trong file này, không nằm trong tham số dòng lệnh hay biến môi trường.
 
 ```bash
-read -rs PW
+( umask 077; nano /root/ship11-secrets/recover.json )
+```
+
+   Nội dung đúng một đối tượng JSON, thay bốn giá trị bằng số thật, mật khẩu mới, N vừa đọc, và `true` nếu mất điện thoại (`false` nếu chỉ quên mật khẩu). Mật khẩu có dấu `"` hoặc `\` phải thoát theo JSON:
+
+```json
+{"phone":"0912345678","password":"MAT-KHAU-MOI","expected_version":7,"confirmation":"RECOVER_SYSTEM_ON_SERVER","reset_totp":true}
+```
+
+5. Áp dụng. Kết quả mong đợi: `RECOVERED version=N+1 totp=REMOVED` (hoặc `totp=KEPT` khi `reset_totp` là `false`, `totp=NONE` nếu chưa từng đăng ký):
+
+```bash
+node scripts/admin-auth-recover-system.js --apply < /root/ship11-secrets/recover.json
+```
+
+6. Xoá ngay file đầu vào và biến tạm, dù lệnh thành công hay lỗi:
+
+```bash
+shred -u /root/ship11-secrets/recover.json
 ```
 
 ```bash
-read -r VERSION
+unset PHONE
 ```
 
-5. Chọn phạm vi: `true` nếu mất điện thoại, `false` nếu chỉ quên mật khẩu:
+7. Đăng nhập ngay bằng mật khẩu mới trên Web Admin. Nếu đã xoá TOTP thì làm theo màn hình đăng ký Authenticator mới ngay lúc đó
+   (người đăng nhập đầu tiên bằng mật khẩu mới sẽ là người gắn Authenticator, nên đừng để lâu). Giữ nguyên `operator.env`
+   (quyền 600): các lệnh cập nhật/rollback của VPS vẫn cần file này.
+
+8. Xác minh bằng nhật ký: phải có đúng một dòng mới của hành động này (không chứa phone, mật khẩu hay hash):
 
 ```bash
-RESET_TOTP=true
+PGSSLROOTCERT=/etc/11ship/db-ca.crt PGPASSWORD="$(cat /root/ship11-secrets/migrator.pw)" psql "host=localhost port=5432 dbname=ship11_staging user=ship11_migrator sslmode=verify-full" -c "SELECT occurred_at, outcome, metadata FROM app.audit_logs WHERE action = 'admin.auth.system_recovered_on_server.v1' ORDER BY occurred_at DESC LIMIT 3"
 ```
-
-6. Áp dụng. Mật khẩu đi qua stdin, không nằm trong tham số dòng lệnh. Kết quả mong đợi: `RECOVERED version=N+1 totp=REMOVED` (hoặc `totp=KEPT`, hoặc `totp=NONE` nếu chưa từng đăng ký):
-
-```bash
-PHONE="$PHONE" PW="$PW" VERSION="$VERSION" RESET_TOTP="$RESET_TOTP" node -e 'const e=process.env;process.stdout.write(JSON.stringify({phone:e.PHONE,password:e.PW,expected_version:Number(e.VERSION),confirmation:"RECOVER_SYSTEM_ON_SERVER",reset_totp:e.RESET_TOTP==="true"}))' | node scripts/admin-auth-recover-system.js --apply
-```
-
-7. Xoá biến tạm khỏi shell:
-
-```bash
-unset PHONE PW VERSION RESET_TOTP
-```
-
-8. Đăng nhập ngay bằng mật khẩu mới trên Web Admin. Nếu đã xoá TOTP thì làm theo màn hình đăng ký Authenticator mới ngay lúc đó
-   (người đăng nhập đầu tiên bằng mật khẩu mới sẽ là người gắn Authenticator, vì vậy đừng để lâu). Sau đó xoá file `operator.env`
-   hoặc cất offline như mục 5.
 
 ## Lỗi thường gặp
 | Thông báo | Ý nghĩa | Việc cần làm |
@@ -78,7 +84,7 @@ unset PHONE PW VERSION RESET_TOTP
 | `refused: SYSTEM_TARGET_NOT_FOUND` | số điện thoại không phải của SYSTEM, hoặc chưa có SYSTEM | kiểm tra số; không thử số khác liên tục |
 | `INVALID_INPUT ...` | thiếu/thừa trường hoặc mật khẩu không đạt | sửa đầu vào, chạy lại bước 4–6 |
 | `refused: ... target / role / TLS ...` | môi trường operator sai đích | nạp lại `operator.env` đúng mục 5 |
-| `OUTCOME_UNKNOWN` | mất phản hồi lúc commit | **không gửi lại**; chạy lại bước 3: version tăng thêm 1 nghĩa là đã áp dụng, rồi thử đăng nhập |
+| `OUTCOME_UNKNOWN` | mất phản hồi lúc commit | **không gửi lại**; chạy bước 8 xem có dòng nhật ký mới của hành động này không, rồi thử đăng nhập bằng mật khẩu mới. Version tăng một mình chưa đủ kết luận vì có thể lệnh khác đã thắng |
 
 Đầu ra của lệnh không bao giờ in số điện thoại, mật khẩu, hash, mã người dùng hay lỗi thô của database.
 

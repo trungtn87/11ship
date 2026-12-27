@@ -26,10 +26,12 @@ export class SystemRecoveryService {
     private readonly verifier: AdminPasswordVerifier,
     private readonly audit: AuditWriter,
     private readonly factors: AdminFactorRepository,
+    private readonly identityGuard?: (context: TransactionContext) => Promise<boolean>,
   ) {}
 
   async check(phoneNormalized: string): Promise<{ version: number }> {
     return this.transactions.withTransaction(async (context) => {
+      await this.#guard(context);
       const target = await this.#find(context, phoneNormalized, 'read');
       if (target === undefined) {
         throw new AdminCliError('SYSTEM_TARGET_NOT_FOUND');
@@ -47,6 +49,7 @@ export class SystemRecoveryService {
     const passwordHash = await this.verifier.hash(input.password);
     const requestId = randomUUID();
     return this.transactions.withTransaction(async (context) => {
+      await this.#guard(context);
       const target = await this.#find(context, input.phoneNormalized, 'write');
       if (target === undefined) {
         throw new AdminCliError('SYSTEM_TARGET_NOT_FOUND');
@@ -91,6 +94,12 @@ export class SystemRecoveryService {
       });
       return { version, totp };
     });
+  }
+
+  async #guard(context: TransactionContext): Promise<void> {
+    if (this.identityGuard !== undefined && !(await this.identityGuard(context))) {
+      throw new AdminCliError('TARGET_IDENTITY_REFUSED');
+    }
   }
 
   async #find(

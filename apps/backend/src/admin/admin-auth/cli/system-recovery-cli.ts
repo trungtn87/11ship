@@ -103,6 +103,12 @@ export async function runSystemRecoveryCli(io: AdminCliIo): Promise<number> {
       new AdminPasswordVerifier(new Argon2idPasswordHasher()),
       new AuditWriter(),
       new AdminFactorRepository(),
+      server
+        ? async (context) => {
+            const inner = await context.query<SelfHostedIdentityRow>(SELF_HOSTED_IDENTITY_SQL);
+            return selfHostedIdentityProblem(inner.rows[0]) === undefined;
+          }
+        : undefined,
     );
     if (check !== undefined) {
       const { version } = await service.check(check.phoneNormalized);

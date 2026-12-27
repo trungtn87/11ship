@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { ADMIN_PREAUTH_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { AdminChallengeRepository } from '../../apps/backend/src/admin/admin-auth/admin-challenge-repository';
 import { runAdminAuthCli } from '../../apps/backend/src/admin/admin-auth/cli/admin-auth-cli';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { AdminFactorRepository } from '../../apps/backend/src/admin/admin-auth/admin-factor-repository';
 import { AdminMembershipRepository } from '../../apps/backend/src/admin/admin-auth/admin-membership-repository';
 import { AdminSessionRepository } from '../../apps/backend/src/admin/admin-auth/admin-session-repository';
@@ -185,7 +186,7 @@ describe('M01-RESET - local SYSTEM recovery CLI', () => {
   describe('server mode (VPS) service', () => {
     const SERVER_ACTION = 'admin.auth.system_recovered_on_server.v1';
     const transactions = () => new TransactionManager(poolClientSource(app.pool), { timeoutMs: 30_000, idleInTransactionTimeoutMs: 15_000 });
-    const serviceWith = (audit: AuditWriter = new AuditWriter()) =>
+    const serviceWith = (audit: AuditWriter = new AuditWriter(), guard?: (context: TransactionContext) => Promise<boolean>) =>
       new SystemRecoveryService(
         transactions(),
         new UserRepository(),
@@ -196,6 +197,7 @@ describe('M01-RESET - local SYSTEM recovery CLI', () => {
         new AdminPasswordVerifier(new Argon2idPasswordHasher()),
         audit,
         new AdminFactorRepository(),
+        guard,
       );
     const factorRows = async (userId: string) => (await app.pool.query('SELECT factor_id FROM app.admin_totp_factors WHERE user_id = $1::uuid', [userId])).rows;
 
@@ -253,6 +255,19 @@ describe('M01-RESET - local SYSTEM recovery CLI', () => {
       expect(await factorRows(system.userId)).toHaveLength(0);
       await expect(serviceWith().apply({ phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: version, server: { resetTotp: true } })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
       expect(await count(app.pool, 'SELECT 1 FROM app.audit_logs WHERE action = $1 AND resource_id = $2', [SERVER_ACTION, system.userId])).toBe(1);
+    });
+
+    it('a connection whose identity is not the allowed target is refused inside the transaction and nothing changes', async () => {
+      const system = await createSystem(app);
+      await enrollAndLogin(app, system);
+      const before = await userState(system.userId);
+      const factors = await factorRows(system.userId);
+      const input = { phoneNormalized: system.phone.normalized, password: NEW_PASSWORD, expectedVersion: await versionOf(system.userId), server: { resetTotp: true } };
+      await expect(serviceWith(new AuditWriter(), async () => false).apply(input)).rejects.toMatchObject({ code: 'TARGET_IDENTITY_REFUSED' });
+      await expect(serviceWith(new AuditWriter(), async () => false).check(system.phone.normalized)).rejects.toMatchObject({ code: 'TARGET_IDENTITY_REFUSED' });
+      expect(await userState(system.userId)).toEqual(before);
+      expect(await factorRows(system.userId)).toEqual(factors);
+      expect((await serviceWith(new AuditWriter(), async () => true).apply(input)).totp).toBe('REMOVED');
     });
 
     it('a failure in the audit insert rolls back the password, the revocation and the factor removal together', async () => {
