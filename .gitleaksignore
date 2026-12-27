@@ -213,3 +213,9 @@ f90746b3087439ef9d0cd971640931955c74fdbe:tests/integration/auth-config-process.i
 191a4b0bd1a59eae62b7fa826af5e9274146c2b0:tests/integration/staging-fixture-migration.int.spec.ts:generic-api-key:101
 64aa310ef360ceada889a3336712c369f24fbbdf:ops/vinahost/production.env.example:generic-api-key:32
 bcb4950a5a5616fe6e8816f310ea2be4a928dad6:apps/zalo-food/src/pending-order.ts:generic-api-key:3
+f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/auth-migration.int.spec.ts:generic-api-key:159
+f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/customer-schema-migration.int.spec.ts:generic-api-key:182
+f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/driver-migration.int.spec.ts:generic-api-key:118
+f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/shop-business-hours-migration.int.spec.ts:generic-api-key:95
+f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/shop-migration.int.spec.ts:generic-api-key:105
+f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/staging-fixture-migration.int.spec.ts:generic-api-key:105
