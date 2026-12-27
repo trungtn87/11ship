@@ -894,6 +894,7 @@ export class WithdrawalDetailView {
   readonly #corrReason = h('select', { id: 'wd-corr-reason', class: 'select' }, ...CORRECTION_REASON_CODES.map((code) => h('option', { value: code }, CORRECTION_REASON_LABEL[code])));
   readonly #corrDestination = h('input', { id: 'wd-corr-destination', type: 'checkbox' });
   readonly #corrReturned = h('input', { id: 'wd-corr-returned', type: 'checkbox' });
+  readonly #corrDestinationError = h('p', { class: 'hint', role: 'alert', hidden: true });
   readonly #errors: Record<'actual' | 'transactionId' | 'paidAt' | 'accountId' | 'destinationChecked', HTMLElement> = {
     actual: h('p', { class: 'hint', role: 'alert', hidden: true }),
     transactionId: h('p', { class: 'hint', role: 'alert', hidden: true }),
@@ -949,6 +950,10 @@ export class WithdrawalDetailView {
       this.#draw();
       return;
     }
+    const previous = this.#detail;
+    if (this.#pending === undefined && (previous === undefined || previous.version !== read.data.version || previous.state !== read.data.state)) {
+      this.#resetForms();
+    }
     this.#detail = read.data;
     const needsAccounts = read.data.rights.canConfirm || read.data.rights.canReport || read.data.rights.canReconcile;
     if (needsAccounts) {
@@ -961,6 +966,18 @@ export class WithdrawalDetailView {
     }
     this.#read = { kind: 'not-wired' };
     this.#draw();
+  }
+
+  #resetForms(): void {
+    for (const input of [this.#actual, this.#transaction, this.#paidAt]) {
+      input.value = '';
+    }
+    this.#account.value = '';
+    for (const box of [this.#destination, this.#notSent, this.#corrDestination, this.#corrReturned]) {
+      box.checked = false;
+    }
+    this.#showErrors(undefined);
+    setMessage(this.#corrDestinationError, undefined);
   }
 
   #refreshAccounts(): void {
@@ -1000,7 +1017,7 @@ export class WithdrawalDetailView {
           ['Số tiền yêu cầu', money(detail.amountVnd)],
           ['Tạo lúc', when(detail.createdAt)],
           ['Xử lý xong lúc', when(detail.resolvedAt)],
-          ['Kết quả', detail.outcome === null ? '—' : detail.outcome === 'PAID' ? 'Đã chuyển và ghi nhận' : detail.outcome === 'CANCELLED_BY_SHOP' ? 'Quán tự hủy, đã hoàn tiền' : detail.outcome === 'CANCELLED_BY_SHIPPER' ? 'Shipper tự hủy' : 'Đối soát: chắc chắn chưa chuyển, đã giải phóng tiền'],
+          ['Kết quả', detail.outcome === null ? '—' : detail.outcome === 'PAID' ? 'Đã chuyển và ghi nhận' : detail.outcome === 'CANCELLED_BY_SHOP' ? 'Quán tự hủy, đã hoàn tiền' : detail.outcome === 'CANCELLED_BY_SHIPPER' ? 'Shipper tự hủy' : detail.events.some((event) => event.kind === 'EVIDENCE_VOIDED') ? 'Đối soát: chứng từ đã huỷ, ngân hàng trả tiền về, đã hoàn lại tiền' : 'Đối soát: chắc chắn chưa chuyển, đã giải phóng tiền'],
         ]),
       ),
       this.#destinationBlock(detail),
@@ -1168,7 +1185,7 @@ export class WithdrawalDetailView {
       this.#field('Căn cứ', 'wd-corr-reason', this.#corrReason),
       h('p', { class: 'hint' }, 'Nếu chọn ghi chứng từ đúng: nhập đủ chứng từ dưới đây và tích xác nhận người nhận.'),
       ...this.#evidenceFields(),
-      h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-corr-destination' }, this.#corrDestination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận của yêu cầu (chỉ cho "ghi chứng từ đúng")'), this.#errors.destinationChecked),
+      h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-corr-destination' }, this.#corrDestination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận của yêu cầu (chỉ cho "ghi chứng từ đúng")'), this.#corrDestinationError),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-corr-returned' }, this.#corrReturned, ' Ngân hàng đã xác nhận tiền được trả về (chỉ cho "ngân hàng đã trả tiền về")')),
       h('div', { class: 'detail-actions' }, go),
     );
@@ -1323,6 +1340,8 @@ export class WithdrawalDetailView {
     if (mode === 'REPLACE_EVIDENCE') {
       const checked = checkEvidence({ ...this.#draft(), destinationChecked: this.#corrDestination.checked }, detail.amountVnd, this.#accounts, this.host.now(), true);
       this.#showErrors(checked);
+      setMessage(this.#errors.destinationChecked, undefined);
+      setMessage(this.#corrDestinationError, checked.errors.destinationChecked);
       if (checked.ready === undefined) {
         return;
       }
@@ -1347,6 +1366,7 @@ export class WithdrawalDetailView {
       return;
     }
     this.#showErrors(undefined);
+    setMessage(this.#corrDestinationError, undefined);
     if (!this.#corrReturned.checked) {
       this.#notice.set('Chỉ chọn "ngân hàng đã trả tiền về" khi ngân hàng đã xác nhận. Hãy tích ô xác nhận.');
       return;
