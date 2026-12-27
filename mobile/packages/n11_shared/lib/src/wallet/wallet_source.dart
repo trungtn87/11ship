@@ -1,3 +1,4 @@
+import 'invoice_buyer.dart';
 import 'wallet_models.dart';
 
 const String kWalletNotWiredReason = 'Phí dịch vụ chưa được nối với máy chủ.';
@@ -30,17 +31,18 @@ class WalletReady<T> extends WalletLoad<T> {
 }
 
 class WalletFailure implements Exception {
-  const WalletFailure(this.message, {this.outcomeUnknown = false});
+  const WalletFailure(this.message, {this.outcomeUnknown = false, this.invoiceField});
 
   final String message;
   final bool outcomeUnknown;
+  final InvoiceBuyerField? invoiceField;
 
   @override
   String toString() => 'WalletFailure($message, unknown: $outcomeUnknown)';
 }
 
 abstract interface class TopupWriter {
-  Future<TopupRequest> createTopup(int amount, {String? proofName});
+  Future<TopupRequest> createTopup(int amount, {String? proofName, InvoiceBuyer? invoiceBuyer});
 }
 
 abstract class WalletWrites implements TopupWriter {
@@ -69,9 +71,9 @@ abstract class WalletSource {
   int get minTopup => kMinTopup;
   int get minWithdraw => kMinWithdraw;
 
-  bool topupReplayExpired(int amount) => false;
+  bool topupReplayExpired(int amount, {InvoiceBuyer? invoiceBuyer}) => false;
 
-  void clearExpiredTopupReplay(int amount) {}
+  void clearExpiredTopupReplay(int amount, {InvoiceBuyer? invoiceBuyer}) {}
 
   Future<WalletLoad<Wallet>> wallet();
   Future<WalletLoad<List<WalletTxn>>> recentTxns();

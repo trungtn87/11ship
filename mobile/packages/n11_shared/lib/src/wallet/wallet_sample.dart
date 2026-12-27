@@ -1,3 +1,4 @@
+import 'invoice_buyer.dart';
 import 'wallet_models.dart';
 import 'wallet_source.dart';
 
@@ -78,7 +79,7 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
   String _code(String prefix) => '$prefix${_now.year}${_now.month.toString().padLeft(2, '0')}${_now.day.toString().padLeft(2, '0')}${(9000 + _serial++).toString()}';
 
   @override
-  Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
+  Future<TopupRequest> createTopup(int amount, {String? proofName, InvoiceBuyer? invoiceBuyer}) async {
     final TopupRequest request = TopupRequest(code: _code('NP'), amount: amount, createdAt: _now, status: TopupStatus.pending, transfer: kSampleTransfer, proofName: proofName);
     _topups[request.code] = request;
     return request;

@@ -25,10 +25,10 @@ class _SlowTopupSource extends SampleWalletSource {
   final Completer<void> gate = Completer<void>();
 
   @override
-  Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
+  Future<TopupRequest> createTopup(int amount, {String? proofName, InvoiceBuyer? invoiceBuyer}) async {
     creates++;
     await gate.future;
-    return super.createTopup(amount, proofName: proofName);
+    return super.createTopup(amount, proofName: proofName, invoiceBuyer: invoiceBuyer);
   }
 }
 

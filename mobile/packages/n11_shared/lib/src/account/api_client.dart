@@ -157,6 +157,7 @@ AuthFailure failureOf(ApiResponse response, {String? endpoint}) {
   final Object? left = details is Map<String, Object?> ? details['attempts_remaining'] : null;
   final Object? retry = details is Map<String, Object?> ? details['retry_after_seconds'] : null;
   final Object? why = details is Map<String, Object?> ? details['reason'] : null;
+  final Object? fieldName = details is Map<String, Object?> ? details['field'] : null;
   return AuthFailure(
     kind,
     code: safeCode,
@@ -166,6 +167,7 @@ AuthFailure failureOf(ApiResponse response, {String? endpoint}) {
     attemptsRemaining: left is int && left >= 0 && left <= 100 ? left : null,
     retryAfterSeconds: retry is int && retry >= 1 && retry <= 172800 ? retry : null,
     reason: why is String && RegExp(r'^[A-Z][A-Z_]{0,31}$').hasMatch(why) ? why : null,
+    field: fieldName is String && RegExp(r'^[a-z_]{1,32}(\.[a-z_]{1,32})?$').hasMatch(fieldName) ? fieldName : null,
   );
 }
 

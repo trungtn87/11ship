@@ -106,7 +106,7 @@ String withRequestTrace(String message, String? requestId) => message;
 
 @immutable
 class AuthFailure implements Exception {
-  const AuthFailure(this.kind, {this.code, this.status, this.endpoint, this.requestId, this.attemptsRemaining, this.retryAfterSeconds, this.reason});
+  const AuthFailure(this.kind, {this.code, this.status, this.endpoint, this.requestId, this.attemptsRemaining, this.retryAfterSeconds, this.reason, this.field});
 
   final AuthFailureKind kind;
   final String? code;
@@ -117,6 +117,8 @@ class AuthFailure implements Exception {
   final int? retryAfterSeconds;
 
   final String? reason;
+
+  final String? field;
 
   final String? endpoint;
   final String? requestId;
