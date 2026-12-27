@@ -268,6 +268,10 @@
     "1801612800000_einvoice-attention-notice": {
       "sha256": "5c851004f66caa88843662e77059bf4b5b295d9dcee10e1ad97491aeb06ce4f8",
       "review": "2026-12-27, Discord notice kind for e-invoices that fall into FAILED or MANUAL (database area, pending review). Up only widens the kind CHECK of app.ops_notifications with EINVOICE_ALERT; no table, column, row or grant changes. The previous backend keeps working after Up because it never writes the new kind. Apply the schema before starting the new backend. Down refuses while any EINVOICE_ALERT notification exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1801699200000_address-change-seen-fee": {
+      "sha256": "ee9f9e687ecb6c7e60eabbc42c8471ff1f311bb8f018cf209f902db828a4f4c4",
+      "review": "2026-12-27, delivery address change shows the new fee to both sides (database, money area, pending review). Up adds two nullable bigint columns to app.address_change_requests (customer_seen_fee_vnd, driver_seen_fee_vnd, each CHECK >= 0) and widens the event type CHECK of app.shipping_fee_agreement_events with ADDRESS_FEE_REVISED; no row is rewritten and no grant changes. The previous backend keeps working after Up: it never writes the new columns or the new event type, so a request keeps the old fee as before. Apply the schema before starting the new backend. Down refuses while any ADDRESS_FEE_REVISED event exists, then drops the columns and restores the narrower CHECK. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
