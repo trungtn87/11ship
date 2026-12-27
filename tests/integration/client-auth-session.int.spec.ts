@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { Argon2idPasswordHasher, PASSWORD_HASHER } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { SessionRepository } from '../../apps/backend/src/accounts/auth/session-repository';
 import { ClientLoginLimiter, LoginAttempt } from '../../apps/backend/src/accounts/client-auth/client-login-limiter';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { eventually } from './support/async-helpers';
 import {
   ApiResponse,
@@ -21,6 +22,7 @@ import {
   randomPhone,
   registerLegacyUser,
   rowLockWaiters,
+  rowLockWaitersRunning,
   sessionIdOfToken,
   setUserStatus,
   startAuthApp,
@@ -473,6 +475,7 @@ describe('M01.04 — client login, me, context, logout', () => {
 
     describe('concurrent login failures', () => {
       const limiter = (): ClientLoginLimiter => app.running.app.get(ClientLoginLimiter, { strict: false });
+      const transactions = (): TransactionManager => app.running.app.get(TransactionManager, { strict: false });
       const phoneBucket = (normalized: string) =>
         app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.phone-failures.v1', normalized]));
       const ipBucket = (ip: string) => app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.ip-failures.v1', ip]));
@@ -518,6 +521,62 @@ describe('M01.04 — client login, me, context, logout', () => {
           expect(await lockOf(phoneBucket(user.phone.normalized))).toEqual({ failures: 2, lock_rounds: 0, seconds: null });
           const next = await admitAll(5, () => user.phone.normalized, '203.0.113.12');
           expect(next.admitted).toHaveLength(3);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('a password reset clears the phone and the places of attempts still running, so their late failure counts for nothing', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const phone = randomPhone().normalized;
+          const running = (await admitAll(2, () => phone, '203.0.113.14')).admitted;
+          await transactions().withTransaction((context) => limiter().clearPhoneFailures(context, phone));
+          expect(await limiter().settle(running[0] as LoginAttempt, 'FAILURE')).toBe(true);
+          expect(await limiter().settle(running[1] as LoginAttempt, 'SUCCESS')).toBe(false);
+          expect((await lockOf(phoneBucket(phone)))?.failures ?? 0).toBe(0);
+          expect(await lockedRows()).toBe(0);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('a login that starts while a reset is still open waits for it, then reads the new state', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const phone = randomPhone().normalized;
+          const order: string[] = [];
+          let release: () => void = () => undefined;
+          const gate = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          let holding: () => void = () => undefined;
+          const held = new Promise<void>((resolve) => {
+            holding = resolve;
+          });
+          const reset = transactions().withTransaction(async (context) => {
+            await limiter().clearPhoneFailures(context, phone);
+            holding();
+            await gate;
+            order.push('reset-done');
+          });
+          await held;
+          const admit = limiter().admit(phone, '203.0.113.15').then((attempt) => {
+            order.push('admitted');
+            return attempt;
+          });
+          let attempt: LoginAttempt | undefined;
+          try {
+            await eventually(async () => (await rowLockWaitersRunning(app.pool, '%client_login_failures%')) >= 1, 'the login waits on the phone bucket row lock');
+            expect(order).toEqual([]);
+          } finally {
+            release();
+            await reset;
+            attempt = await admit;
+          }
+          expect(order).toEqual(['reset-done', 'admitted']);
+          expect(await limiter().settle(attempt as LoginAttempt, 'FAILURE')).toBe(true);
+          expect((await lockOf(phoneBucket(phone)))?.failures).toBe(1);
         } finally {
           await app.pool.query('DELETE FROM app.client_login_failures');
         }

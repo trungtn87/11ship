@@ -36,6 +36,8 @@ export const REGISTRATION_IP_WINDOW_SECONDS = 3_600;
 
 const LOGIN_PLACE_ID_BYTES = 16;
 
+type PlaceState = 'LIVE' | 'EXPIRED' | 'GONE';
+
 export type LoginAttemptOutcome = 'FAILURE' | 'SUCCESS' | 'ABORTED';
 
 export interface LoginAttempt {
@@ -132,10 +134,13 @@ export class ClientLoginLimiter {
     return this.transactions.withTransaction(async (context) => {
       const phone = await this.#lockRow(context, attempt.phoneKey);
       const ip = attempt.ipKey === undefined ? undefined : await this.#lockRow(context, attempt.ipKey);
-      let held = true;
+      const placeStates: PlaceState[] = [];
       for (const place of attempt.places) {
-        held = (await this.#releasePlace(context, place)) && held;
+        placeStates.push(await this.#releasePlace(context, place));
       }
+      const held = placeStates.every((state) => state === 'LIVE');
+      const invalidated = placeStates[0] === 'GONE';
+      const heldElsewhere = placeStates.slice(1).every((state) => state === 'LIVE');
       if (outcome === 'SUCCESS') {
         if (held && !phone.locked) {
           await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [attempt.phoneKey]);
@@ -145,7 +150,7 @@ export class ClientLoginLimiter {
       if (outcome !== 'FAILURE') {
         return held;
       }
-      if (!phone.locked) {
+      if (!phone.locked && !invalidated) {
         await this.#phoneFailure(context, attempt.phoneKey, phone);
       }
       if (attempt.ipKey !== undefined && ip !== undefined && !ip.locked) {
@@ -161,12 +166,16 @@ export class ClientLoginLimiter {
                FOR UPDATE SKIP LOCKED
           )`,
       );
-      return held;
+      return invalidated ? heldElsewhere : held;
     });
   }
 
   async clearPhoneFailures(context: TransactionContext, phoneNormalized: string): Promise<void> {
-    await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized)]);
+    const phoneKey = this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized);
+    await this.#lockRow(context, phoneKey);
+    await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [phoneKey]);
+    const prefix = loginPlacePrefix(phoneKey);
+    await context.query('DELETE FROM app.client_login_failures WHERE bucket_key >= $1 AND bucket_key <= $2', [prefix.padEnd(64, '0'), prefix.padEnd(64, 'f')]);
   }
 
   async assertUnlocked(context: TransactionContext, attempt: LoginAttempt): Promise<void> {
@@ -280,13 +289,14 @@ export class ClientLoginLimiter {
     return key;
   }
 
-  async #releasePlace(context: TransactionContext, key: string): Promise<boolean> {
+  async #releasePlace(context: TransactionContext, key: string): Promise<PlaceState> {
     const result = await context.query<{ live: boolean }>(
       `DELETE FROM app.client_login_failures WHERE bucket_key = $1
         RETURNING window_started_at > clock_timestamp() - make_interval(secs => $2::double precision) AS live`,
       [key, LOGIN_PLACE_TTL_SECONDS],
     );
-    return result.rows[0]?.live === true;
+    if (result.rows[0] === undefined) return 'GONE';
+    return result.rows[0].live ? 'LIVE' : 'EXPIRED';
   }
 
   #slotKeys(key: string): string[] {
