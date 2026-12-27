@@ -109,9 +109,13 @@ async function run(due: EinvoiceJob, script: Script): Promise<Outcome> {
   };
   const transactions = { withTransaction: (work: (context: unknown) => Promise<unknown>) => work({}) };
   const enabled = script.enabled ?? true;
+  let sharedReads = 0;
   const settings = {
     stateIn: async () => ({ key: 'einvoice_enabled', value: enabled, version: 1, updatedAtMs: ENABLED_AT, updatedBy: null }),
-    isEnabledIn: async () => (script.enabledAtSend ?? (() => enabled))(),
+    sharedStateIn: async () => {
+      sharedReads += 1;
+      return { key: 'einvoice_enabled', value: sharedReads === 1 ? enabled : (script.enabledAtSend ?? (() => enabled))(), version: 1, updatedAtMs: ENABLED_AT, updatedBy: null };
+    },
   };
   const queue = {
     enqueue: async (_context: unknown, _config: unknown, since: string) => {

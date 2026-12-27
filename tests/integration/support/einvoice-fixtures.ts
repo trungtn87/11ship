@@ -14,6 +14,6 @@ export const accountParts: Pick<EinvoiceClient, 'account' | 'usage'> = {
 export function switchStub(enabled: boolean, sinceMs: number): never {
   return {
     stateIn: async () => ({ key: 'einvoice_enabled', value: enabled, version: 1, updatedAtMs: sinceMs, updatedBy: null }),
-    isEnabledIn: async () => enabled,
+    sharedStateIn: async () => ({ key: 'einvoice_enabled', value: enabled, version: 1, updatedAtMs: sinceMs, updatedBy: null }),
   } as never;
 }

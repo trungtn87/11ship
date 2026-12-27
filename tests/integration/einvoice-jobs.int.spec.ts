@@ -83,7 +83,11 @@ describe('e-invoice jobs under concurrency and interruption (real PostgreSQL, in
   it('a job claimed while the switch was on is not sent once the switch is off', async () => {
     await queueJobs(1);
     let posts = 0;
-    const flipping = { stateIn: async () => ({ key: 'einvoice_enabled', value: true, version: 1, updatedAtMs: SINCE, updatedBy: null }), isEnabledIn: async () => false };
+    let reads = 0;
+    const flipping = {
+      stateIn: async () => ({ key: 'einvoice_enabled', value: true, version: 1, updatedAtMs: SINCE, updatedBy: null }),
+      sharedStateIn: async () => ({ key: 'einvoice_enabled', value: (reads += 1) === 1, version: 1, updatedAtMs: SINCE, updatedBy: null }),
+    };
     const client: EinvoiceClient = { authorize: async () => null, create: async () => ((posts += 1), { kind: 'ACCEPTED', trackingCode: 'T' }), checkCreation: async () => ({ kind: 'PENDING' }), lookup: async () => ({ kind: 'NOT_FOUND' }), ...accountParts };
     await new EinvoiceService(transactions(), repository, { enqueue: async () => undefined } as never, client, flipping as never, new EinvoiceAccountSource(client)).runOnce(ENV);
     expect(posts).toBe(0);

@@ -46,6 +46,15 @@ export class SystemSettingsRepository {
     await context.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [`system_settings.${group}`]);
   }
 
+  async readSharedState(context: TransactionContext, key: SystemSettingKey): Promise<SettingState> {
+    const result = await context.query<RawSetting>(
+      `SELECT setting_key, bool_value, version::text AS version, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms, updated_by::text AS updated_by
+         FROM app.system_settings WHERE setting_key = $1 FOR SHARE`,
+      [key],
+    );
+    return withDefaults(result.rows, [key])[0] as SettingState;
+  }
+
   async lockAll(context: TransactionContext, keys: readonly SystemSettingKey[] = PHONE_VERIFICATION_KEYS): Promise<SettingState[]> {
     const result = await context.query<RawSetting>(
       `SELECT setting_key, bool_value, version::text AS version, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms, updated_by::text AS updated_by

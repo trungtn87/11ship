@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } from './support/admin-fixtures';
+import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, startAdminApp } from './support/admin-fixtures';
 import { api, AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
 import { ActivatedAdmin, activatedAdmin, getAs, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
@@ -13,6 +13,27 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 
 class GatedSystemSettingsRepository extends SystemSettingsRepository {
   #gate: { reached: () => void; open: Promise<void> } | undefined;
+  #readGate: { reached: () => void; open: Promise<void> } | undefined;
+
+  holdNextReader(): { reached: Promise<void>; release: () => void } {
+    let reached!: () => void;
+    let release!: () => void;
+    const reachedP = new Promise<void>((resolve) => (reached = resolve));
+    const open = new Promise<void>((resolve) => (release = resolve));
+    this.#readGate = { reached, open };
+    return { reached: reachedP, release };
+  }
+
+  override async readAll(...args: Parameters<SystemSettingsRepository['readAll']>): ReturnType<SystemSettingsRepository['readAll']> {
+    const states = await super.readAll(...args);
+    const gate = this.#readGate;
+    this.#readGate = undefined;
+    if (gate !== undefined) {
+      gate.reached();
+      await gate.open;
+    }
+    return states;
+  }
 
   holdNextWriter(): { reached: Promise<void>; release: () => void } {
     let reached!: () => void;
@@ -41,13 +62,14 @@ const sepay: { account: () => Promise<AccountResult>; usage: () => Promise<Usage
   account: okAccount,
   usage: okUsage,
 };
+const sepayCalls = { count: 0 };
 const sepayClient = {
   authorize: async () => null,
   create: async () => ({ kind: 'NOT_SENT' }),
   checkCreation: async () => ({ kind: 'UNKNOWN', code: 'HTTP_404' }),
   lookup: async () => ({ kind: 'UNKNOWN', code: 'HTTP_503' }),
-  account: () => sepay.account(),
-  usage: () => sepay.usage(),
+  account: () => ((sepayCalls.count += 1), sepay.account()),
+  usage: () => ((sepayCalls.count += 1), sepay.usage()),
 } as EinvoiceClient;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -354,6 +376,33 @@ describe('M12-D — central configuration', () => {
       expect(await changes()).toBe(3);
       expect(await startedMs()).toBeGreaterThan(startedAt1);
       expect((await groupOf('einvoice')).version).toBe(3);
+
+      const hold = gatedSettings.holdNextReader();
+      const sneaking = turn(true, 4);
+      await hold.reached;
+      expect((await turn(false, 3)).status).toBe(200);
+      hold.release();
+      expect(code(await sneaking)).toEqual({ status: 409, code: 'SYSTEM_SETTING_VERSION_CONFLICT' });
+      expect(await groupOf('einvoice')).toMatchObject({ version: 4, values: [{ key: 'einvoice_enabled', value: false }] });
+
+      const attempts: Array<[string, unknown]> = [
+        [path, { expected_version: 4, einvoice_enabled: true, reason: 'Thử' }],
+        ['/system-settings/einvoice-check', {}],
+      ];
+      sepayCalls.count = 0;
+      for (const [target, body] of attempts) {
+        const call = (options: Record<string, unknown>): Promise<AdminResponse> => admin.call('POST', target, { basePath: '/v1/admin', body, headers: { 'idempotency-key': randomUUID() }, ...options });
+        const who = login();
+        expect(code(await call({ cookies: sessionCookies(who) })).code).toBe('ADMIN_CSRF_INVALID');
+        expect(code(await call({ cookies: sessionCookies(who), csrf: 'wrong-token' })).code).toBe('ADMIN_CSRF_INVALID');
+        expect(code(await call({ cookies: sessionCookies(who), csrf: who.csrf, origin: 'https://evil.example' })).code).toBe('ADMIN_CSRF_INVALID');
+        expect(code(await call({ csrf: who.csrf })).code).toBe('ADMIN_SESSION_INVALID');
+        expect(code(await call({ cookies: sessionCookies(viewer.login), csrf: viewer.login.csrf })).status).toBe(403);
+      }
+      expect(sepayCalls.count).toBe(0);
+      expect((await groupOf('einvoice')).version).toBe(4);
+      expect(await postAs(admin, login(), '/system-settings/einvoice-check', {})).toMatchObject({ status: 200 });
+      expect(sepayCalls.count).toBeGreaterThan(0);
     } finally {
       for (const [name, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[name];

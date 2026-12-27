@@ -245,6 +245,7 @@ export class SystemSettingsService {
   ): Promise<IdempotentOutcome> {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
     const gate = change.gateWhenTurningOn;
+    let gateRan = false;
     if (gate !== undefined && change.wanted[gate.key] === true) {
       const wasOn = await this.transactions.withTransaction(async (context) => {
         await this.#lockSystem(context, known);
@@ -252,6 +253,7 @@ export class SystemSettingsService {
       });
       if (!wasOn) {
         await gate.check();
+        gateRan = true;
       }
     }
     return this.executor.execute(
@@ -268,6 +270,9 @@ export class SystemSettingsService {
         await this.settings.lockGroup(context, change.group);
         const states = await this.settings.lockAll(context, change.keys);
         if (groupVersion(states) !== change.expectedVersion) {
+          throw new AppError('SYSTEM_SETTING_VERSION_CONFLICT');
+        }
+        if (gate !== undefined && !gateRan && change.wanted[gate.key] === true && states.some((state) => state.key === gate.key && !state.value)) {
           throw new AppError('SYSTEM_SETTING_VERSION_CONFLICT');
         }
         const changed: JsonObject[] = [];

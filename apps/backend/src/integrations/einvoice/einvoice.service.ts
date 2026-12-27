@@ -36,18 +36,25 @@ export class EinvoiceService {
 
   async runOnce(env: NodeJS.ProcessEnv, now: () => number = Date.now): Promise<EinvoiceRunResult> {
     const settings = readEinvoiceConfig(env);
-    const switchState = await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED));
-    const sinceMs = switchState.value ? switchState.updatedAtMs : null;
+    const sinceOf = (state: { readonly value: boolean; readonly updatedAtMs: number | null }): number | null => (state.value ? state.updatedAtMs : null);
     if (settings.kind === 'MISCONFIGURED') {
-      return sinceMs === null ? { outcome: 'OFF' } : { outcome: 'MISCONFIGURED', reason: settings.reason };
+      const state = await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED));
+      return sinceOf(state) === null ? { outcome: 'OFF' } : { outcome: 'MISCONFIGURED', reason: settings.reason };
     }
     const { config } = settings;
     const needsAttention: string[] = [];
-    if (sinceMs !== null) {
-      const sinceIso = new Date(sinceMs).toISOString();
-      await this.transactions
-        .withTransaction((context) => this.queue.enqueue(context, config, sinceIso))
-        .catch((error: unknown) => needsAttention.push(`QUEUE_${safeErrorCode(error)}`));
+    let sinceMs: number | null;
+    try {
+      sinceMs = await this.transactions.withTransaction(async (context) => {
+        const since = sinceOf(await this.settings.sharedStateIn(context, EINVOICE_ENABLED));
+        if (since !== null) {
+          await this.queue.enqueue(context, config, new Date(since).toISOString());
+        }
+        return since;
+      });
+    } catch (error) {
+      needsAttention.push(`QUEUE_${safeErrorCode(error)}`);
+      sinceMs = sinceOf(await this.transactions.withTransaction((context) => this.settings.stateIn(context, EINVOICE_ENABLED)));
     }
     for (let handled = 0; handled < BATCH_SIZE; handled += 1) {
       const sendBeforeMs = now() + SEND_WINDOW_MS;
@@ -94,7 +101,7 @@ export class EinvoiceService {
       return { state: 'PENDING', error: series.kind, delaySeconds: backoff(job) };
     }
     const marked = await this.transactions.withTransaction(async (context) => {
-      if (!(await this.settings.isEnabledIn(context, EINVOICE_ENABLED))) {
+      if (!(await this.settings.sharedStateIn(context, EINVOICE_ENABLED)).value) {
         return 'SWITCH_OFF' as const;
       }
       return (await this.jobs.markSending(context, job)) ? ('MARKED' as const) : ('TAKEN' as const);

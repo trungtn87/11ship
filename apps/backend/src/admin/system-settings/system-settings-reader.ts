@@ -24,6 +24,10 @@ export class SystemSettingsReader {
     return state as SettingState;
   }
 
+  sharedStateIn(context: TransactionContext, key: SystemSettingKey): Promise<SettingState> {
+    return this.repository.readSharedState(context, key);
+  }
+
   registrationOtpRequired(): Promise<boolean> {
     return this.isEnabled(OTP_REGISTRATION_ENABLED);
   }
