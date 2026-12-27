@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { Readable } from 'node:stream';
 import { ADMIN_PREAUTH_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { AdminChallengeRepository } from '../../apps/backend/src/admin/admin-auth/admin-challenge-repository';
@@ -199,6 +199,10 @@ describe('M01-RESET - local SYSTEM recovery CLI', () => {
         new AdminFactorRepository(),
         guard,
       );
+    beforeEach(async () => {
+      await app.pool.query('DELETE FROM app.admin_auth_limits');
+    });
+
     const factorRows = async (userId: string) => (await app.pool.query('SELECT factor_id FROM app.admin_totp_factors WHERE user_id = $1::uuid', [userId])).rows;
 
     it('reset_totp removes the factor, revokes sessions, audits once, and the next login must enrol again', async () => {
