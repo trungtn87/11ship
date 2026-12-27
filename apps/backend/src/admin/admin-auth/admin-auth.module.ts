@@ -104,6 +104,7 @@ import { EinvoiceModule } from '../../integrations/einvoice/einvoice.module';
 import { SepayModule } from '../../integrations/sepay/sepay.module';
 import { AdminTopupService } from '../admin-topups/admin-topup-service';
 import { AdminEinvoiceController } from '../admin-einvoices/admin-einvoice.controller';
+import { AdminEinvoiceActions } from '../admin-einvoices/admin-einvoice-actions';
 import { AdminEinvoiceService } from '../admin-einvoices/admin-einvoice-service';
 import { FinanceAccessController } from '../../finance/finance-access/finance-access.controller';
 import { FinanceAccessParticipant } from '../../finance/finance-access/finance-access-participant';
@@ -260,6 +261,7 @@ export class AdminAuthModule implements NestModule {
         SystemBankAccountService,
         AdminTopupService,
         AdminEinvoiceService,
+        AdminEinvoiceActions,
         AdminWithdrawalService,
         AdminShopWithdrawalService,
         ShopBankRepository,

@@ -5,7 +5,7 @@ import { EinvoiceConfig, EinvoiceEnvironment } from './einvoice-config';
 export const CLAIM_LEASE_SECONDS = 300;
 
 export type EinvoiceOpenState = 'PENDING' | 'SENDING' | 'SUBMITTED';
-export type EinvoiceJobState = EinvoiceOpenState | 'ISSUED' | 'FAILED' | 'MANUAL';
+export type EinvoiceJobState = EinvoiceOpenState | 'ISSUED' | 'FAILED' | 'MANUAL' | 'RECORDED';
 
 export interface EinvoiceJob {
   readonly environment: EinvoiceEnvironment;
@@ -18,6 +18,7 @@ export interface EinvoiceJob {
   readonly state: EinvoiceOpenState;
   readonly attempts: number;
   readonly trackingCode: string | null;
+  readonly asConsumer: boolean;
 }
 
 export interface NewEinvoiceJob {
@@ -47,6 +48,7 @@ interface JobRow {
   state: EinvoiceOpenState;
   attempts: number;
   tracking_code: string | null;
+  as_consumer: boolean;
 }
 
 const INSERT_SQL = `
@@ -64,7 +66,7 @@ const CLAIM_SQL = `
       ORDER BY next_attempt_at
       LIMIT 1
         FOR UPDATE SKIP LOCKED)
-  RETURNING environment, topup_id, provider_account_id, amount_vnd, source_kind, paid_at, sent_at, state, attempts, tracking_code`;
+  RETURNING environment, topup_id, provider_account_id, amount_vnd, source_kind, paid_at, sent_at, state, attempts, tracking_code, as_consumer`;
 
 const MARK_SENDING_SQL = `
   UPDATE app.einvoice_jobs
@@ -122,6 +124,7 @@ export class EinvoiceRepository {
           state: row.state,
           attempts: row.attempts,
           trackingCode: row.tracking_code,
+          asConsumer: row.as_consumer,
         };
   }
 

@@ -25,7 +25,7 @@ const FOUND: FoundInvoice = { status: 'issued', referenceCode: 'topup-1', invoic
 function job(overrides: Partial<EinvoiceJob> = {}): EinvoiceJob {
   return {
     environment: 'SANDBOX', topupId: 'topup-1', providerAccountId: 'unit-provider', amountVnd: 100000, sourceKind: 'SHIPPER_TOPUP',
-    paidAtMs: NOW - 60_000, sentAtMs: null, state: 'PENDING', attempts: 1, trackingCode: null, ...overrides,
+    paidAtMs: NOW - 60_000, sentAtMs: null, state: 'PENDING', attempts: 1, trackingCode: null, asConsumer: false, ...overrides,
   };
 }
 

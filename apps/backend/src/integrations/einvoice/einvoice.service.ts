@@ -137,7 +137,7 @@ export class EinvoiceService {
       if (!(await this.jobs.markSending(context, job))) {
         return 'TAKEN' as const;
       }
-      return { buyer: await this.buyers.buyerOf(context, job.sourceKind, job.topupId) };
+      return { buyer: job.asConsumer ? undefined : await this.buyers.buyerOf(context, job.sourceKind, job.topupId) };
     });
     if (marked === 'SWITCH_OFF') {
       return { state: 'PENDING', error: 'SWITCH_OFF', delaySeconds: POLL_SECONDS };
@@ -211,7 +211,7 @@ function backoff(job: EinvoiceJob): number {
   return Math.min(POLL_SECONDS * 2 ** Math.min(job.attempts - 1, 10), MAX_DELAY_SECONDS);
 }
 
-function completed(job: EinvoiceJob, invoice: FoundInvoice): EinvoiceJobUpdate {
+export function completed(job: Pick<EinvoiceJob, 'topupId' | 'amountVnd'>, invoice: FoundInvoice): EinvoiceJobUpdate {
   const number = invoice.invoiceNumber;
   if (invoice.referenceCode !== einvoiceReference(job.topupId) || invoice.totalVnd !== job.amountVnd || number === null || number === '0' || number.length > 32) {
     return { state: 'MANUAL', error: 'INVOICE_MISMATCH' };
