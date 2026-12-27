@@ -97,7 +97,7 @@ export class HttpEinvoiceClient implements EinvoiceClient {
     }
     const { status, json, code } = reply;
     const trackingCode = text(record(json.data).tracking_code);
-    if (status === 200 && json.success === true && trackingCode !== null && trackingCode.length <= 64) {
+    if ((status === 200 || status === 202) && json.success === true && trackingCode !== null && trackingCode.length <= 64) {
       return { kind: 'ACCEPTED', trackingCode };
     }
     if (status === 401 || status === 429) {
@@ -128,7 +128,7 @@ export class HttpEinvoiceClient implements EinvoiceClient {
     if (status === 200 && text(data.status) !== null) {
       return { kind: 'FOUND', invoice: invoiceOf(data) };
     }
-    const absent = status === 404 && json.success === false && text(record(json.error).code) !== null;
+    const absent = status === 404 && json.success === false && record(json.error).code === DOCUMENT_NOT_FOUND;
     return absent ? { kind: 'NOT_FOUND' } : { kind: 'UNKNOWN', code };
   }
 
@@ -150,8 +150,7 @@ export class HttpEinvoiceClient implements EinvoiceClient {
 
   async usage(config: EinvoiceConfig): Promise<UsageResult> {
     const { status, json, code } = await this.#get(config, '/v1/usage');
-    const quota = text(record(json.data).quota_remaining);
-    const parsed = quota !== null && /^\d{1,15}$/.test(quota) ? Number(quota) : null;
+    const parsed = quotaOf(record(json.data).quota_remaining);
     return status === 200 && parsed !== null ? { kind: 'OK', quotaRemaining: parsed } : { kind: 'UNKNOWN', code: status === 200 ? 'QUOTA_INVALID' : code };
   }
 
@@ -188,6 +187,15 @@ async function send(url: string, init: { method: string; headers: Record<string,
 
 function record(value: unknown): Json {
   return typeof value === 'object' && value !== null ? (value as Json) : {};
+}
+
+const DOCUMENT_NOT_FOUND = 'EINVOICE_DOCUMENT_NOT_FOUND';
+
+function quotaOf(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  return typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : null;
 }
 
 function text(value: unknown): string | null {
