@@ -259,22 +259,26 @@ export class OpsDiscordDispatcher {
         continue;
       }
       if (result.code === 'RATE_LIMITED') {
-        await this.transactions.withTransaction((context) =>
+        const recorded = await this.transactions.withTransaction((context) =>
           this.incidents.markAttemptFailed(context, row.notificationId, { errorCode: 'RATE_LIMITED', httpStatus: 429, giveUp: false, delaySeconds: (result.retryAfterSeconds ?? 30) + 1, countAttempt: false }),
         );
         summary.rateLimited = true;
-        summary.retried += 1;
+        if (recorded) summary.retried += 1;
         break;
       }
       const attemptsAfter = row.attempts + 1;
       const giveUp = result.permanent || attemptsAfter >= max;
       const delay = Math.min(3600, base * 2 ** Math.min(row.attempts, 10));
-      await this.transactions.withTransaction(async (context) => {
-        await this.incidents.markAttemptFailed(context, row.notificationId, { errorCode: result.code, httpStatus: result.status, giveUp, delaySeconds: giveUp ? 0 : delay, countAttempt: true });
-        if (row.incidentId !== null && (giveUp || row.attempts === 0)) {
+      const recorded = await this.transactions.withTransaction(async (context) => {
+        const applied = await this.incidents.markAttemptFailed(context, row.notificationId, { errorCode: result.code, httpStatus: result.status, giveUp, delaySeconds: giveUp ? 0 : delay, countAttempt: true });
+        if (applied && row.incidentId !== null && (giveUp || row.attempts === 0)) {
           await this.engine.logIncident(context, row.incidentId, giveUp ? 'ERROR' : 'WARN', giveUp ? 'DISCORD_FAILED' : 'DISCORD_RETRY', giveUp ? `Gửi Discord thất bại (${result.code}), không gửi lại nữa` : `Gửi Discord lỗi (${result.code}), sẽ thử lại`, { notification_id: row.notificationId, attempts: attemptsAfter });
         }
+        return applied;
       });
+      if (!recorded) {
+        continue;
+      }
       if (giveUp) {
         summary.failed += 1;
       } else {
