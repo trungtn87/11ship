@@ -89,6 +89,8 @@ describe('administration web hosting: what a path may resolve to', () => {
       '/finance/transactions',
       '/finance/reconciliation',
       '/finance/bank-accounts',
+      '/finance/einvoices',
+      `/finance/einvoices/${UUID}`,
       `/finance/topups/${UUID}`,
       `/finance/withdrawals/${UUID}/`,
       '/system/parameters/wallet',
