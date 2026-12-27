@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { EinvoiceConfig } from './einvoice-config';
+import { ProviderTemplate } from './einvoice-series';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const TOKEN_MARGIN_MS = 60_000;
@@ -39,11 +40,23 @@ export type LookupResult =
   | { readonly kind: 'NOT_FOUND' }
   | { readonly kind: 'UNKNOWN'; readonly code: string };
 
+export interface ProviderAccount {
+  readonly active: boolean;
+  readonly taxApprovedDate: string | null;
+  readonly templates: readonly ProviderTemplate[];
+}
+
+export type AccountResult = { readonly kind: 'OK'; readonly account: ProviderAccount } | { readonly kind: 'UNKNOWN'; readonly code: string };
+
+export type UsageResult = { readonly kind: 'OK'; readonly quotaRemaining: number } | { readonly kind: 'UNKNOWN'; readonly code: string };
+
 export interface EinvoiceClient {
   authorize(config: EinvoiceConfig): Promise<string | null>;
   create(config: EinvoiceConfig, body: Record<string, unknown>, maySend: () => boolean): Promise<CreateResult>;
   checkCreation(config: EinvoiceConfig, trackingCode: string): Promise<StatusResult>;
   lookup(config: EinvoiceConfig, referenceCode: string): Promise<LookupResult>;
+  account(config: EinvoiceConfig): Promise<AccountResult>;
+  usage(config: EinvoiceConfig): Promise<UsageResult>;
 }
 
 export const EINVOICE_CLIENT = Symbol('EINVOICE_CLIENT');
@@ -117,6 +130,29 @@ export class HttpEinvoiceClient implements EinvoiceClient {
     }
     const absent = status === 404 && json.success === false && text(record(json.error).code) !== null;
     return absent ? { kind: 'NOT_FOUND' } : { kind: 'UNKNOWN', code };
+  }
+
+  async account(config: EinvoiceConfig): Promise<AccountResult> {
+    const { status, json, code } = await this.#get(config, `/v1/provider-accounts/${encodeURIComponent(config.providerAccountId)}`);
+    const data = record(json.data);
+    if (status !== 200 || typeof data.active !== 'boolean') {
+      return { kind: 'UNKNOWN', code };
+    }
+    const approved = text(data.tax_authority_approved_date);
+    const templates = (Array.isArray(data.templates) ? (data.templates as unknown[]) : []).flatMap((item): ProviderTemplate[] => {
+      const entry = record(item);
+      const templateCode = text(entry.template_code);
+      const invoiceSeries = text(entry.invoice_series);
+      return templateCode === null || invoiceSeries === null ? [] : [{ templateCode, invoiceSeries }];
+    });
+    return { kind: 'OK', account: { active: data.active, taxApprovedDate: approved !== null && /^\d{4}-\d{2}-\d{2}$/.test(approved) ? approved : null, templates } };
+  }
+
+  async usage(config: EinvoiceConfig): Promise<UsageResult> {
+    const { status, json, code } = await this.#get(config, '/v1/usage');
+    const quota = text(record(json.data).quota_remaining);
+    const parsed = quota !== null && /^\d{1,15}$/.test(quota) ? Number(quota) : null;
+    return status === 200 && parsed !== null ? { kind: 'OK', quotaRemaining: parsed } : { kind: 'UNKNOWN', code: status === 200 ? 'QUOTA_INVALID' : code };
   }
 
   async #get(config: EinvoiceConfig, path: string): Promise<Reply> {

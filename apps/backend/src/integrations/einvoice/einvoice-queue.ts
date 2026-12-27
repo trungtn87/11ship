@@ -25,9 +25,9 @@ export class EinvoiceQueue {
     private readonly shops: ShopInvoiceBuyerReader,
   ) {}
 
-  async enqueue(context: TransactionContext, config: EinvoiceConfig): Promise<void> {
-    const shipper = await this.shipperTopups.unqueuedTopups(context, config.environment, config.enabledFromIso, QUEUE_LIMIT);
-    const shop = await this.shopTopups.unqueuedTopups(context, config.environment, config.enabledFromIso, QUEUE_LIMIT);
+  async enqueue(context: TransactionContext, config: EinvoiceConfig, sinceIso: string): Promise<void> {
+    const shipper = await this.shipperTopups.unqueuedTopups(context, config.environment, sinceIso, QUEUE_LIMIT);
+    const shop = await this.shopTopups.unqueuedTopups(context, config.environment, sinceIso, QUEUE_LIMIT);
     const drivers = await this.drivers.invoiceBuyers(context, shipper.map((topup) => topup.ownerId));
     const shops = await this.shops.invoiceBuyers(context, shop.map((topup) => topup.ownerId));
     await this.jobs.insert(context, config, [...jobsOf('SHIPPER_TOPUP', shipper, drivers), ...jobsOf('SHOP_TOPUP', shop, shops)]);

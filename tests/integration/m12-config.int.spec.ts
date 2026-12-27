@@ -1,16 +1,39 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } from './support/admin-fixtures';
+import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, startAdminApp } from './support/admin-fixtures';
 import { api, AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
 import { ActivatedAdmin, activatedAdmin, getAs, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { SystemSettingsRepository } from '../../apps/backend/src/admin/system-settings/system-settings-repository';
+import { AccountResult, EINVOICE_CLIENT, EinvoiceClient, UsageResult } from '../../apps/backend/src/integrations/einvoice/einvoice-client';
+import { vietnamShortYear } from '../../apps/backend/src/integrations/einvoice/einvoice-series';
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 class GatedSystemSettingsRepository extends SystemSettingsRepository {
   #gate: { reached: () => void; open: Promise<void> } | undefined;
+  #readGate: { reached: () => void; open: Promise<void> } | undefined;
+
+  holdNextReader(): { reached: Promise<void>; release: () => void } {
+    let reached!: () => void;
+    let release!: () => void;
+    const reachedP = new Promise<void>((resolve) => (reached = resolve));
+    const open = new Promise<void>((resolve) => (release = resolve));
+    this.#readGate = { reached, open };
+    return { reached: reachedP, release };
+  }
+
+  override async readAll(...args: Parameters<SystemSettingsRepository['readAll']>): ReturnType<SystemSettingsRepository['readAll']> {
+    const states = await super.readAll(...args);
+    const gate = this.#readGate;
+    this.#readGate = undefined;
+    if (gate !== undefined) {
+      gate.reached();
+      await gate.open;
+    }
+    return states;
+  }
 
   holdNextWriter(): { reached: Promise<void>; release: () => void } {
     let reached!: () => void;
@@ -33,6 +56,21 @@ class GatedSystemSettingsRepository extends SystemSettingsRepository {
   }
 }
 const gatedSettings = new GatedSystemSettingsRepository();
+const okAccount = async (): Promise<AccountResult> => ({ kind: 'OK', account: { active: true, taxApprovedDate: '2026-04-20', templates: [{ templateCode: '1', invoiceSeries: `C${vietnamShortYear(Date.now())}TSE` }] } });
+const okUsage = async (): Promise<UsageResult> => ({ kind: 'OK', quotaRemaining: 534 });
+const sepay: { account: () => Promise<AccountResult>; usage: () => Promise<UsageResult> } = {
+  account: okAccount,
+  usage: okUsage,
+};
+const sepayCalls = { count: 0 };
+const sepayClient = {
+  authorize: async () => null,
+  create: async () => ({ kind: 'NOT_SENT' }),
+  checkCreation: async () => ({ kind: 'UNKNOWN', code: 'HTTP_404' }),
+  lookup: async () => ({ kind: 'UNKNOWN', code: 'HTTP_503' }),
+  account: () => ((sepayCalls.count += 1), sepay.account()),
+  usage: () => ((sepayCalls.count += 1), sepay.usage()),
+} as EinvoiceClient;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('M12-D — central configuration', () => {
@@ -43,7 +81,7 @@ describe('M12-D — central configuration', () => {
   const code = (response: AdminResponse): { status: number; code: string | undefined } => ({ status: response.status, code: adminErrorCode(response) });
 
   beforeAll(async () => {
-    admin = await startAdminApp({ activationDisabledTest: true, overrides: [{ provide: SystemSettingsRepository, useValue: gatedSettings }] });
+    admin = await startAdminApp({ activationDisabledTest: true, overrides: [{ provide: SystemSettingsRepository, useValue: gatedSettings }, { provide: EINVOICE_CLIENT, useValue: sepayClient }] });
     system = await systemSession(admin);
     viewer = await activatedAdmin(admin, system, [permission('DRIVER')], `Xem cấu hình ${tag}`);
   });
@@ -87,7 +125,7 @@ describe('M12-D — central configuration', () => {
     const asSystem = await groups();
     expect(asAdmin.editable).toBe(false);
     expect(asSystem.editable).toBe(true);
-    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'map_gps', 'storage_backup']);
+    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice', 'map_gps', 'storage_backup']);
     const security = await groupOf('security');
     expect(security.values.map((v: Json) => v.key)).toEqual(['otp_registration_enabled', 'otp_password_reset_enabled', 'cooldown_seconds', 'max_wrong_attempts', 'phone_per_hour', 'phone_per_day', 'ip_per_hour', 'global_per_day']);
     expect(security.values.slice(2).map((v: Json) => [v.key, v.value])).toEqual([['cooldown_seconds', 60], ['max_wrong_attempts', 3], ['phone_per_hour', 20], ['phone_per_day', 100], ['ip_per_hour', 1000], ['global_per_day', 10000]]);
@@ -268,6 +306,108 @@ describe('M12-D — central configuration', () => {
       expect(await flag()).toBe(false);
     } finally {
       await client.close();
+    }
+  });
+  it('the e-invoice switch turns on only after the SePay check passes, always turns off, keeps its start time when set again and survives races', async () => {
+    await admin.pool.query(`DELETE FROM app.system_setting_changes`);
+    await admin.pool.query(`DELETE FROM app.system_settings`);
+    const keys = { EINVOICE_CLIENT_ID: 'int-client', EINVOICE_CLIENT_SECRET: 'int-secret', EINVOICE_PROVIDER_ACCOUNT_ID: 'int-provider' };
+    const saved = Object.fromEntries(Object.keys(keys).map((name) => [name, process.env[name]]));
+    const path = '/system-settings/einvoice';
+    const login = () => systemLoginOf(system);
+    const turn = (enabled: boolean, version: number, key?: string): Promise<AdminResponse> => postAs(admin, login(), path, { expected_version: version, einvoice_enabled: enabled, reason: 'Thử' }, key);
+    const startedMs = async (): Promise<number> => Number((await admin.pool.query(`SELECT (extract(epoch FROM updated_at) * 1000)::bigint::text AS ms FROM app.system_settings WHERE setting_key = 'einvoice_enabled'`)).rows[0].ms);
+    const changes = (): Promise<number> => countRows(admin.pool, `SELECT 1 FROM app.system_setting_changes WHERE setting_key = 'einvoice_enabled'`);
+    const reasonOf = (response: AdminResponse): unknown => ((JSON.parse(response.text) as Json).error as Json).details.reason;
+    try {
+      expect(await groupOf('einvoice')).toMatchObject({ version: 0, values: [{ key: 'einvoice_enabled', value: false }], edit: { kind: 'EINVOICE', system_only: true } });
+      expect(code(await turn(true, 0)).status).toBe(409);
+      expect(code(await postAs(admin, viewer.login, path, { expected_version: 0, einvoice_enabled: true, reason: 'Thử' })).status).toBe(403);
+      expect(code(await postAs(admin, login(), path, { expected_version: 0, einvoice_enabled: true, reason: 'Thử', extra: 1 })).code).toBe('ADMIN_INPUT_INVALID');
+      const missing = await turn(true, 0);
+      expect(code(missing)).toEqual({ status: 409, code: 'EINVOICE_NOT_READY' });
+      expect(reasonOf(missing)).toBe('NOT_CONFIGURED_EINVOICE_CLIENT_ID');
+      Object.assign(process.env, keys);
+      sepay.account = async () => ({ kind: 'UNKNOWN', code: 'TOKEN_HTTP_401' });
+      const refused = await turn(true, 0);
+      expect(code(refused)).toEqual({ status: 409, code: 'EINVOICE_NOT_READY' });
+      expect(reasonOf(refused)).toBe('SEPAY_TOKEN_HTTP_401');
+      expect(JSON.stringify(refused.text)).not.toMatch(/int-secret|int-client/);
+      sepay.account = async () => {
+        throw new Error('ECONNRESET');
+      };
+      expect(reasonOf(await turn(true, 0))).toBe('SEPAY_UNKNOWN');
+      sepay.account = async () => ({ kind: 'OK', account: { active: true, taxApprovedDate: '2026-04-20', templates: [] } });
+      expect(reasonOf(await turn(true, 0))).toBe('SERIES_NOT_FOUND');
+      expect((await groupOf('einvoice')).version).toBe(0);
+      expect(await changes()).toBe(0);
+      expect(await countRows(admin.pool, `SELECT 1 FROM app.system_settings WHERE setting_key = 'einvoice_enabled'`)).toBe(0);
+
+      sepay.account = okAccount;
+      sepay.usage = async () => ({ kind: 'OK', quotaRemaining: 0 });
+      expect(reasonOf(await turn(true, 0))).toBe('QUOTA_EXHAUSTED');
+      sepay.usage = okUsage;
+
+      const first = await turn(true, 0);
+      expect(first.status).toBe(200);
+      expect(await groupOf('einvoice')).toMatchObject({ version: 1, values: [{ key: 'einvoice_enabled', value: true }] });
+      const startedAt1 = await startedMs();
+      await pause(30);
+      expect((await turn(true, 1)).status).toBe(200);
+      expect(await startedMs()).toBe(startedAt1);
+      expect(await changes()).toBe(1);
+      expect((await history('einvoice'))[0]).toMatchObject({ group: 'einvoice', actor_name: 'SYSTEM', metadata: { setting_key: 'einvoice_enabled', old_value: false, new_value: true, reason: 'Thử' } });
+
+      const key = randomUUID();
+      sepay.account = async () => {
+        throw new Error('SePay is down');
+      };
+      expect(code(await turn(true, 1)).status).toBe(200);
+      const first_off = await turn(false, 1, key);
+      expect(first_off.status).toBe(200);
+      expect(await turn(false, 1, key)).toMatchObject({ status: 200, text: first_off.text });
+      expect((await groupOf('einvoice')).version).toBe(2);
+      expect(await changes()).toBe(2);
+
+      sepay.account = okAccount;
+      await pause(30);
+      const race = await Promise.all([turn(true, 2), turn(true, 2)]);
+      expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await changes()).toBe(3);
+      expect(await startedMs()).toBeGreaterThan(startedAt1);
+      expect((await groupOf('einvoice')).version).toBe(3);
+
+      const hold = gatedSettings.holdNextReader();
+      const sneaking = turn(true, 4);
+      await hold.reached;
+      expect((await turn(false, 3)).status).toBe(200);
+      hold.release();
+      expect(code(await sneaking)).toEqual({ status: 409, code: 'SYSTEM_SETTING_VERSION_CONFLICT' });
+      expect(await groupOf('einvoice')).toMatchObject({ version: 4, values: [{ key: 'einvoice_enabled', value: false }] });
+
+      const attempts: Array<[string, unknown]> = [
+        [path, { expected_version: 4, einvoice_enabled: true, reason: 'Thử' }],
+        ['/system-settings/einvoice-check', {}],
+      ];
+      sepayCalls.count = 0;
+      for (const [target, body] of attempts) {
+        const call = (options: Record<string, unknown>): Promise<AdminResponse> => admin.call('POST', target, { basePath: '/v1/admin', body, headers: { 'idempotency-key': randomUUID() }, ...options });
+        const who = login();
+        expect(code(await call({ cookies: sessionCookies(who) })).code).toBe('ADMIN_CSRF_INVALID');
+        expect(code(await call({ cookies: sessionCookies(who), csrf: 'wrong-token' })).code).toBe('ADMIN_CSRF_INVALID');
+        expect(code(await call({ cookies: sessionCookies(who), csrf: who.csrf, origin: 'https://evil.example' })).code).toBe('ADMIN_CSRF_INVALID');
+        expect(code(await call({ csrf: who.csrf })).code).toBe('ADMIN_SESSION_INVALID');
+        expect(code(await call({ cookies: sessionCookies(viewer.login), csrf: viewer.login.csrf })).status).toBe(403);
+      }
+      expect(sepayCalls.count).toBe(0);
+      expect((await groupOf('einvoice')).version).toBe(4);
+      expect(await postAs(admin, login(), '/system-settings/einvoice-check', {})).toMatchObject({ status: 200 });
+      expect(sepayCalls.count).toBeGreaterThan(0);
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   });
   it('the Zalo ordering switch is off without a row, only SYSTEM changes it, repeats and races stay consistent, and zalo/config follows it', async () => {

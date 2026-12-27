@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { Transport, TransportRequest } from './api';
-import { CONFIG_FIELDS, describeChange, GROUP_ORDER, validateConfig } from './config';
+import { CONFIG_FIELDS, CONFIG_REFUSAL, describeChange, GROUP_ORDER, validateConfig } from './config';
 import { AdminConfigApi, parseGroup } from './config-api';
 
 const group = {
@@ -85,5 +85,29 @@ describe('Cấu hình tập trung: công tắc đặt hàng Zalo', () => {
 
   it('describes a change in words', () => {
     expect(describeChange({ at: '2026-12-23T01:00:00.000Z', group: 'zalo_ordering', action: 'a', actorName: 'S', metadata: { setting_key: 'zalo_ordering_enabled', old_value: false, new_value: true } })).toBe('Đặt hàng qua Zalo Mini App: tắt → bật');
+  });
+});
+
+describe('Cấu hình tập trung: công tắc tự xuất hóa đơn', () => {
+  it('sits after the Zalo switch with one boolean field and tells why it cannot be turned on', () => {
+    expect(GROUP_ORDER.indexOf('einvoice')).toBe(GROUP_ORDER.indexOf('zalo_ordering') + 1);
+    expect(CONFIG_FIELDS.EINVOICE).toEqual([{ key: 'einvoice_enabled', label: 'Tự xuất hóa đơn khi nạp tiền', type: 'boolean' }]);
+    expect(validateConfig('EINVOICE', { einvoice_enabled: false })).toBeUndefined();
+    expect(validateConfig('EINVOICE', {})).toContain('chọn bật hoặc tắt');
+    expect(CONFIG_REFUSAL.EINVOICE_NOT_READY).toContain('Công tắc vẫn tắt');
+  });
+
+  it('saves to the einvoice setting with the version and the reason', async () => {
+    const sent: TransportRequest[] = [];
+    const transport: Transport = (request) => {
+      sent.push(request);
+      return Promise.resolve({ status: 200, header: () => null, json: () => Promise.resolve({ data: {} }) });
+    };
+    await new AdminConfigApi(transport).save('csrf', { kind: 'EINVOICE', version: 2, values: { einvoice_enabled: true }, reason: 'Bật thử', key: 'k4' });
+    expect(sent).toEqual([{ method: 'POST', path: '/admin/system-settings/einvoice', body: { expected_version: 2, einvoice_enabled: true, reason: 'Bật thử' }, csrf: 'csrf', idempotencyKey: 'k4' }]);
+  });
+
+  it('describes a change in words', () => {
+    expect(describeChange({ at: '2026-12-27T01:00:00.000Z', group: 'einvoice', action: 'a', actorName: 'S', metadata: { setting_key: 'einvoice_enabled', old_value: true, new_value: false } })).toBe('Tự xuất hóa đơn khi nạp tiền: bật → tắt');
   });
 });

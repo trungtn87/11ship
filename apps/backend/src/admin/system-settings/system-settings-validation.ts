@@ -30,6 +30,12 @@ export interface ZaloOrderingSettingBody {
   readonly reason: string;
 }
 
+export interface EinvoiceSettingBody {
+  readonly expectedVersion: number;
+  readonly einvoiceEnabled: boolean;
+  readonly reason: string;
+}
+
 export interface RememberPhoneSettingBody {
   readonly expectedVersion: number;
   readonly rememberPhoneEnabled: boolean;
@@ -100,6 +106,15 @@ export function parseZaloOrderingSettingBody(body: unknown): ZaloOrderingSetting
     invalid();
   }
   return { expectedVersion, zaloOrderingEnabled: source.zalo_ordering_enabled, reason: parseReason(source.reason) };
+}
+
+export function parseEinvoiceSettingBody(body: unknown): EinvoiceSettingBody {
+  const source = settingSource(body, 'einvoice_enabled,expected_version');
+  const expectedVersion = versionOf(source);
+  if (typeof source.einvoice_enabled !== 'boolean') {
+    invalid();
+  }
+  return { expectedVersion, einvoiceEnabled: source.einvoice_enabled, reason: parseReason(source.reason) };
 }
 
 export function parseRememberPhoneSettingBody(body: unknown): RememberPhoneSettingBody {

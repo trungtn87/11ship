@@ -10,7 +10,7 @@ import { resolveClientIp } from '../admin-auth/client-ip';
 import { AppError } from '../../platform/common/app-errors';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { SystemSettingsService } from './system-settings-service';
-import { parseMenuModerationSettingBody, parsePhoneVerificationBody, parseRankingSettingBody, parseRememberPhoneSettingBody, parseZaloOrderingSettingBody } from './system-settings-validation';
+import { parseEinvoiceSettingBody, parseMenuModerationSettingBody, parsePhoneVerificationBody, parseRankingSettingBody, parseRememberPhoneSettingBody, parseZaloOrderingSettingBody } from './system-settings-validation';
 
 interface AdminRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
@@ -105,6 +105,36 @@ export class SystemSettingsController {
     });
     response.status(outcome.status);
     return { data: outcome.payload };
+  }
+
+  @Post('einvoice')
+  @HttpCode(200)
+  async updateEinvoice(
+    @Body() body: unknown,
+    @Req() request: AdminRequest,
+    @Res({ passthrough: true }) response: StatusResponse,
+    @Headers('x-csrf-token') csrf: string | string[] | undefined,
+    @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
+  ) {
+    await this.#ingress(request);
+    const input = parseEinvoiceSettingBody(body);
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    const outcome = await this.settings.updateEinvoice(token, csrf, input, idempotencyKey, {
+      requestId: request.requestId ?? randomUUID(),
+    });
+    response.status(outcome.status);
+    return { data: outcome.payload };
+  }
+
+  @Post('einvoice-check')
+  @HttpCode(200)
+  async checkEinvoice(@Body() body: unknown, @Req() request: AdminRequest, @Headers('x-csrf-token') csrf: string | string[] | undefined) {
+    await this.#ingress(request);
+    if (typeof body !== 'object' || body === null || Array.isArray(body) || Object.keys(body).length > 0) {
+      throw new BadRequestException();
+    }
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    return { data: await this.settings.checkEinvoice(token, csrf) };
   }
 
   @Post('remember-phone')

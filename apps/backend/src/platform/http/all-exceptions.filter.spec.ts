@@ -297,6 +297,7 @@ describe('AllExceptionsFilter', () => {
         'DRIVER_WALLET_NOT_READY',
         'DRIVER_WALLET_NOT_SETTLED',
         'DROPOFF_PIN_MISSING',
+        'EINVOICE_NOT_READY',
         'FEE_ANSWER_EXPIRED',
         'FEE_LOCKED',
         'FEE_NOT_CONFIRMED',

@@ -15,7 +15,7 @@ import { SHIPPER_SEARCH_RADIUS_M } from '../../orders-delivery/shipping-policy/s
 import { EligibilityParametersRepository } from '../../orders-delivery/shipping-policy/eligibility-parameters-repository';
 import { ShippingFeePolicyRepository } from '../../orders-delivery/shipping-policy/shipping-fee-policy-repository';
 import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
-import { MENU_MODERATION_KEYS, RANKING_KEYS, REMEMBER_PHONE_KEYS, ZALO_ORDERING_KEYS } from '../system-settings/system-settings-constants';
+import { EINVOICE_KEYS, MENU_MODERATION_KEYS, RANKING_KEYS, REMEMBER_PHONE_KEYS, ZALO_ORDERING_KEYS } from '../system-settings/system-settings-constants';
 import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { AdminConfigRepository, CONFIG_AUDIT_ACTIONS, ConfigGroupKey } from './admin-config-repository';
@@ -61,6 +61,7 @@ export class AdminConfigService {
       const rememberPhone = await this.settings.readAll(context, REMEMBER_PHONE_KEYS);
       const menuModeration = await this.settings.readAll(context, MENU_MODERATION_KEYS);
       const zaloOrdering = await this.settings.readAll(context, ZALO_ORDERING_KEYS);
+      const einvoice = await this.settings.readAll(context, EINVOICE_KEYS);
       const otpPolicy = await this.otpPolicy.read(context);
       const walletRows = await this.wallet.readAll(context);
       const eligibility = await this.eligibility.read(context);
@@ -205,6 +206,16 @@ export class AdminConfigService {
           zaloOrdering.map((row): Value => ({ key: row.key, label: 'Đặt hàng qua Zalo Mini App', value: row.value })),
           [],
           { kind: 'ZALO_ORDERING', system_only: true, path: '/v1/admin/system-settings/zalo-ordering', note: 'Bật: Mini App 11Food trên Zalo cho khách đăng nhập và đặt đơn COD. Tắt: Mini App chỉ cho xem quán và món; đơn đang có vẫn xử lý bình thường.' },
+        ),
+        group(
+          'einvoice',
+          'Tự xuất hóa đơn khi nạp tiền',
+          'M04',
+          einvoice.reduce((sum, row) => sum + row.version, 0),
+          maxMs(einvoice.map((row) => row.updatedAtMs)),
+          einvoice.map((row): Value => ({ key: row.key, label: 'Tự xuất hóa đơn khi nạp tiền', value: row.value })),
+          [],
+          { kind: 'EINVOICE', system_only: true, path: '/v1/admin/system-settings/einvoice', note: 'Bật: lần nạp tiền từ lúc bật được tự xuất hóa đơn điện tử qua SePay; chỉ bật được khi kết nối SePay, ký hiệu năm hiện tại và hạn mức đạt. Tắt: không tạo và không gửi hóa đơn mới; hóa đơn đã gửi vẫn được theo dõi đến khi có kết quả. Lần nạp trong lúc tắt không được xuất.' },
         ),
         group(
           'map_gps',

@@ -64,7 +64,7 @@ const CLAIM_SQL = `
    WHERE (environment, topup_id) = (
      SELECT environment, topup_id
        FROM app.einvoice_jobs
-      WHERE environment = $1 AND state IN ('PENDING', 'SENDING', 'SUBMITTED') AND next_attempt_at <= clock_timestamp()
+      WHERE environment = $1 AND (state IN ('SENDING', 'SUBMITTED') OR ($3 AND state = 'PENDING')) AND next_attempt_at <= clock_timestamp()
       ORDER BY next_attempt_at
       LIMIT 1
         FOR UPDATE SKIP LOCKED)
@@ -99,8 +99,8 @@ export class EinvoiceRepository {
     ]);
   }
 
-  async claimNext(context: TransactionContext, environment: EinvoiceEnvironment): Promise<EinvoiceJob | null> {
-    const row = (await context.query<JobRow>(CLAIM_SQL, [environment, CLAIM_LEASE_SECONDS])).rows[0];
+  async claimNext(context: TransactionContext, environment: EinvoiceEnvironment, includePending: boolean): Promise<EinvoiceJob | null> {
+    const row = (await context.query<JobRow>(CLAIM_SQL, [environment, CLAIM_LEASE_SECONDS, includePending])).rows[0];
     return row === undefined
       ? null
       : {

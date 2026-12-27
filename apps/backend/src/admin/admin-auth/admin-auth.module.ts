@@ -100,6 +100,7 @@ import { AdminShopWithdrawalService } from '../admin-finance/admin-shop-withdraw
 import { ShopWalletModule } from '../../finance/shop-wallet/shop-wallet.module';
 import { ShopBankRepository } from '../../finance/shop-wallet/shop-bank-repository';
 import { ShopWithdrawalRepository } from '../../finance/shop-wallet/shop-withdrawal-repository';
+import { EinvoiceModule } from '../../integrations/einvoice/einvoice.module';
 import { SepayModule } from '../../integrations/sepay/sepay.module';
 import { AdminTopupService } from '../admin-topups/admin-topup-service';
 import { FinanceAccessController } from '../../finance/finance-access/finance-access.controller';
@@ -184,6 +185,7 @@ export class AdminAuthModule implements NestModule {
         WalletModule,
         ShopWalletModule,
         SepayModule,
+        EinvoiceModule,
         ShippingEligibilityModule,
         DeliveryCoreModule.register(auth),
         OrdersCoreModule,

@@ -1,20 +1,24 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { CreateResult, EinvoiceClient, FoundInvoice, HttpEinvoiceClient, LookupResult, StatusResult } from './einvoice-client';
+import { AccountResult, CreateResult, EinvoiceClient, FoundInvoice, HttpEinvoiceClient, LookupResult, StatusResult } from './einvoice-client';
+import { EinvoiceAccountSource } from './einvoice-account';
 import { EINVOICE_SANDBOX_URL, readEinvoiceConfig } from './einvoice-config';
 import { buildInvoiceRequest, splitTax, vietnamDateTime } from './einvoice-payload';
 import { EinvoiceJob, EinvoiceJobUpdate, EinvoiceRepository } from './einvoice-repository';
-import { EinvoiceService, GIVE_UP_AFTER_MS, SEND_WINDOW_MS, SEPAY_SETTLED_AFTER_MS } from './einvoice.service';
+import { EinvoiceRunResult, EinvoiceService, GIVE_UP_AFTER_MS, SEND_WINDOW_MS, SEPAY_SETTLED_AFTER_MS } from './einvoice.service';
 
 const ENV = {
-  EINVOICE_ENABLED_FROM: '2026-12-01T00:00:00+07:00',
   EINVOICE_CLIENT_ID: 'unit-client',
   EINVOICE_CLIENT_SECRET: 'unit-secret',
   EINVOICE_PROVIDER_ACCOUNT_ID: 'unit-provider',
-  EINVOICE_SERIES: 'C26TXX',
 } as NodeJS.ProcessEnv;
 const NOW = Date.parse('2026-12-24T10:00:00+07:00');
 
 const HOUR = 3_600_000;
+const ENABLED_AT = Date.parse('2026-12-01T00:00:00+07:00');
+const ACCOUNT: AccountResult = {
+  kind: 'OK',
+  account: { active: true, taxApprovedDate: '2026-04-20', templates: [{ templateCode: '1', invoiceSeries: 'C26TSE' }, { templateCode: '2', invoiceSeries: 'C26TSE' }] },
+};
 const FOUND: FoundInvoice = { status: 'issued', referenceCode: 'topup-1', invoiceNumber: '7', totalVnd: 100000, pdfUrl: 'https://pdf' };
 
 function job(overrides: Partial<EinvoiceJob> = {}): EinvoiceJob {
@@ -36,14 +40,33 @@ interface Script {
   readonly duringLookup?: () => void;
   readonly marked?: boolean;
   readonly now?: () => number;
+  readonly enabled?: boolean;
+  readonly enabledAtSend?: () => boolean;
+  readonly account?: AccountResult | Error;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
-async function run(due: EinvoiceJob, script: Script): Promise<{ update: EinvoiceJobUpdate | undefined; posts: number }> {
+interface Outcome {
+  readonly update: EinvoiceJobUpdate | undefined;
+  readonly posts: number;
+  readonly body: Record<string, unknown> | undefined;
+  readonly includePending: boolean | undefined;
+  readonly enqueuedSince: string | undefined;
+  readonly result: EinvoiceRunResult;
+}
+
+async function run(due: EinvoiceJob, script: Script): Promise<Outcome> {
   let update: EinvoiceJobUpdate | undefined;
   let posts = 0;
+  let body: Record<string, unknown> | undefined;
+  let includePending: boolean | undefined;
+  let enqueuedSince: string | undefined;
   const waiting = [due];
   const repository = {
-    claimNext: async () => waiting.shift() ?? null,
+    claimNext: async (_context: unknown, _environment: string, pending: boolean) => {
+      includePending = pending;
+      return waiting.shift() ?? null;
+    },
     markSending: async () => script.marked ?? true,
     finish: async (_context: unknown, _job: EinvoiceJob, value: EinvoiceJobUpdate) => {
       update = value;
@@ -51,12 +74,20 @@ async function run(due: EinvoiceJob, script: Script): Promise<{ update: Einvoice
   } as unknown as EinvoiceRepository;
   const client: EinvoiceClient = {
     authorize: async () => script.authorize ?? null,
-    create: async (_config, _body, maySend) => {
+    account: async () => {
+      if (script.account instanceof Error) {
+        throw script.account;
+      }
+      return script.account ?? ACCOUNT;
+    },
+    usage: async () => ({ kind: 'OK', quotaRemaining: 5 }),
+    create: async (_config, sent, maySend) => {
       script.beforeSend?.();
       if (!maySend()) {
         return { kind: 'NOT_SENT' };
       }
       posts += 1;
+      body = sent;
       if (script.create instanceof Error || script.create === undefined) {
         throw script.create ?? new Error('unexpected create');
       }
@@ -77,23 +108,34 @@ async function run(due: EinvoiceJob, script: Script): Promise<{ update: Einvoice
     },
   };
   const transactions = { withTransaction: (work: (context: unknown) => Promise<unknown>) => work({}) };
-  await new EinvoiceService(transactions as never, repository, { enqueue: async () => undefined } as never, client).runOnce(ENV, script.now ?? (() => NOW));
-  return { update, posts };
+  const enabled = script.enabled ?? true;
+  let sharedReads = 0;
+  const settings = {
+    stateIn: async () => ({ key: 'einvoice_enabled', value: enabled, version: 1, updatedAtMs: ENABLED_AT, updatedBy: null }),
+    sharedStateIn: async () => {
+      sharedReads += 1;
+      return { key: 'einvoice_enabled', value: sharedReads === 1 ? enabled : (script.enabledAtSend ?? (() => enabled))(), version: 1, updatedAtMs: ENABLED_AT, updatedBy: null };
+    },
+  };
+  const queue = {
+    enqueue: async (_context: unknown, _config: unknown, since: string) => {
+      enqueuedSince = since;
+    },
+  };
+  const result = await new EinvoiceService(transactions as never, repository, queue as never, client, settings as never, new EinvoiceAccountSource(client)).runOnce(script.env ?? ENV, script.now ?? (() => NOW));
+  return { update, posts, body, includePending, enqueuedSince, result };
 }
 
 describe('e-invoice settings and amounts', () => {
-  it('is off unless a start time is set, refuses incomplete settings and defaults to the sandbox', () => {
-    expect(readEinvoiceConfig({}).kind).toBe('OFF');
-    expect(readEinvoiceConfig({ ...ENV, EINVOICE_SERIES: ' ' })).toEqual({ kind: 'MISCONFIGURED', reason: 'EINVOICE_SERIES' });
+  it('refuses incomplete settings, needs no start time or series and defaults to the sandbox', () => {
+    expect(readEinvoiceConfig({})).toEqual({ kind: 'MISCONFIGURED', reason: 'EINVOICE_CLIENT_ID' });
+    expect(readEinvoiceConfig({ ...ENV, EINVOICE_CLIENT_SECRET: ' ' })).toEqual({ kind: 'MISCONFIGURED', reason: 'EINVOICE_CLIENT_SECRET' });
     expect(readEinvoiceConfig({ ...ENV, EINVOICE_BASE_URL: 'https://example.invalid' }).kind).toBe('MISCONFIGURED');
     expect(readEinvoiceConfig({ ...ENV, EINVOICE_TAX_RATE: '7' }).kind).toBe('MISCONFIGURED');
     expect(readEinvoiceConfig({ ...ENV, EINVOICE_TEMPLATE_CODE: '3' }).kind).toBe('MISCONFIGURED');
-    expect(readEinvoiceConfig(ENV)).toMatchObject({ kind: 'ON', config: { environment: 'SANDBOX', baseUrl: EINVOICE_SANDBOX_URL, taxRate: 10, templateCode: '1' } });
+    expect(readEinvoiceConfig(ENV)).toMatchObject({ kind: 'READY', config: { environment: 'SANDBOX', baseUrl: EINVOICE_SANDBOX_URL, taxRate: 10, templateCode: '1' } });
     expect(readEinvoiceConfig({ ...ENV, EINVOICE_BASE_URL: 'https://einvoice-api.sepay.vn' })).toMatchObject({ config: { environment: 'PRODUCTION' } });
-  });
-
-  it.each(['0', '2026', '2026-12-01', '2026-12-01T00:00:00', '2026-02-30T00:00:00+07:00', 'true'])('refuses the start time %s', (value) => {
-    expect(readEinvoiceConfig({ ...ENV, EINVOICE_ENABLED_FROM: value })).toEqual({ kind: 'MISCONFIGURED', reason: 'EINVOICE_ENABLED_FROM' });
+    expect(Object.keys((readEinvoiceConfig(ENV) as { config: object }).config)).not.toContain('series');
   });
 
   it('keeps the invoice total equal to the amount topped up, exact up to the database limit', () => {
@@ -108,12 +150,12 @@ describe('e-invoice settings and amounts', () => {
   it('splits tax inside the total for a VAT invoice and sends the full amount without tax fields for a sales invoice', () => {
     const request = (env: NodeJS.ProcessEnv) => {
       const settings = readEinvoiceConfig(env);
-      if (settings.kind !== 'ON') {
-        throw new Error('expected ON');
+      if (settings.kind !== 'READY') {
+        throw new Error('expected READY');
       }
-      return buildInvoiceRequest(settings.config, job());
+      return buildInvoiceRequest(settings.config, job(), 'C26TSE');
     };
-    expect(request(ENV)).toMatchObject({ total_amount: 100000, reference_code: 'topup-1', is_draft: false, issued_date: '2026-12-24 09:59:00', items: [{ unit_price: 90909, tax_amount: 9091 }] });
+    expect(request(ENV)).toMatchObject({ invoice_series: 'C26TSE', total_amount: 100000, reference_code: 'topup-1', is_draft: false, issued_date: '2026-12-24 09:59:00', items: [{ unit_price: 90909, tax_amount: 9091 }] });
     expect(request({ ...ENV, EINVOICE_TEMPLATE_CODE: '2' })).toMatchObject({
       total_amount: 100000,
       items: [{ line_number: 1, line_type: 1, item_name: 'Phí dịch vụ nền tảng 11Ship', quantity: 1, unit_price: 100000 }],
@@ -137,25 +179,24 @@ describe('sending an e-invoice', () => {
   });
 
   it('does not send when another worker took the job over', async () => {
-    expect(await run(job(), { marked: false })).toEqual({ update: undefined, posts: 0 });
+    expect(await run(job(), { marked: false })).toMatchObject({ update: undefined, posts: 0 });
   });
 
   it('stops for manual handling once the payment day has passed, even when midnight comes just before the request leaves', async () => {
-    expect(await run(job({ paidAtMs: NOW - 24 * HOUR }), {})).toEqual({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
+    expect(await run(job({ paidAtMs: NOW - 24 * HOUR }), {})).toMatchObject({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
     const midnight = Date.parse('2026-12-25T00:00:00+07:00');
     let clock = midnight - 1000;
     const late = await run(job(), { now: () => clock, beforeSend: () => (clock = midnight + 100) });
-    expect(late).toEqual({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
+    expect(late).toMatchObject({ update: { state: 'MANUAL', error: 'ISSUE_DATE_PASSED' }, posts: 0 });
   });
 
   it('a worker paused until its claim ran out does not send', async () => {
     let clock = NOW;
     const paused = await run(job(), { now: () => clock, beforeSend: () => (clock = NOW + SEND_WINDOW_MS) });
-    expect(paused).toEqual({ update: { state: 'PENDING', error: 'CLAIM_EXPIRED' }, posts: 0 });
+    expect(paused).toMatchObject({ update: { state: 'PENDING', error: 'CLAIM_EXPIRED' }, posts: 0 });
   });
 
-  it('does nothing before the start time and hands over a job of another SePay account', async () => {
-    expect(await run(job(), { now: () => Date.parse('2026-11-30T00:00:00+07:00') })).toEqual({ update: undefined, posts: 0 });
+  it('hands over a job of another SePay account', async () => {
     expect((await run(job({ providerAccountId: 'old' }), {})).update).toEqual({ state: 'MANUAL', error: 'PROVIDER_ACCOUNT_CHANGED' });
   });
 });
@@ -200,7 +241,7 @@ describe('the SePay window before a second send', () => {
 
 describe('SePay eInvoice responses', () => {
   const settings = readEinvoiceConfig(ENV);
-  const config = settings.kind === 'ON' ? settings.config : (undefined as never);
+  const config = settings.kind === 'READY' ? settings.config : (undefined as never);
   const token: [number, unknown] = [200, { success: true, data: { access_token: 't', expires_in: 86400 } }];
 
   async function replies(list: readonly [number, unknown][], work: (client: HttpEinvoiceClient) => Promise<void>): Promise<number> {
@@ -275,5 +316,124 @@ describe('SePay eInvoice responses', () => {
         expect(await client.checkCreation(config, 'T1')).toEqual({ kind: 'UNKNOWN', code: 'HTTP_200' });
       },
     );
+  });
+});
+
+describe('the switch, the series and the buyer when sending', () => {
+  const sent = { create: { kind: 'ACCEPTED' as const, trackingCode: 'T1' } };
+  const account = (...series: [string, string][]): AccountResult => ({ kind: 'OK', account: { active: true, taxApprovedDate: '2026-04-20', templates: series.map(([templateCode, invoiceSeries]) => ({ templateCode, invoiceSeries })) } });
+
+  it('queues only the top-ups since the switch was turned on and picks up new jobs', async () => {
+    const result = await run(job(), sent);
+    expect(result).toMatchObject({ enqueuedSince: new Date(ENABLED_AT).toISOString(), includePending: true, posts: 1 });
+  });
+
+  it('when off, creates no job, sends no PENDING job and still settles SENDING and SUBMITTED jobs', async () => {
+    const off = await run(submitted(), { enabled: false, check: { kind: 'SUCCESS', invoice: FOUND } });
+    expect(off).toMatchObject({ enqueuedSince: undefined, includePending: false, posts: 0, update: { state: 'ISSUED' } });
+    const unknown = await run(sending(60_000), { enabled: false, lookup: { kind: 'FOUND', invoice: FOUND } });
+    expect(unknown).toMatchObject({ includePending: false, posts: 0, update: { state: 'ISSUED' } });
+  });
+
+  it('turned off just before the send: nothing is posted and the job stays PENDING', async () => {
+    expect(await run(job(), { ...sent, enabledAtSend: () => false })).toMatchObject({ posts: 0, update: { state: 'PENDING', error: 'SWITCH_OFF' } });
+  });
+
+  it('turned off after the send was stored: the sent job is still followed up', async () => {
+    let on = true;
+    const result = await run(job(), { ...sent, enabledAtSend: () => on, beforeSend: () => (on = false) });
+    expect(result).toMatchObject({ posts: 1, update: { state: 'SUBMITTED' } });
+  });
+
+  it('is silent when off and not configured, and reports the problem when on and not configured', async () => {
+    expect((await run(job(), { enabled: false, env: {} })).result).toEqual({ outcome: 'OFF' });
+    expect((await run(job(), { env: {} })).result).toEqual({ outcome: 'MISCONFIGURED', reason: 'EINVOICE_CLIENT_ID' });
+  });
+
+  it('sends the series of the year from the account, for the template code in use', async () => {
+    const result = await run(job(), { ...sent, account: account(['2', 'C26TAB'], ['1', 'C26TSE']) });
+    expect(result.body).toMatchObject({ invoice_series: 'C26TSE', template_code: '1' });
+  });
+
+  it.each<[string, Script, string]>([
+    ['the account lists no template', { account: account() }, 'SERIES_NOT_FOUND'],
+    ['the account has no series for the year', { account: account(['1', 'C25TSE']) }, 'SERIES_NOT_FOUND'],
+    ['the account has two series for the year', { account: account(['1', 'C26TSE'], ['1', 'C26TAB']) }, 'SERIES_AMBIGUOUS'],
+    ['the account cannot be read', { account: { kind: 'UNKNOWN', code: 'HTTP_503' } }, 'ACCOUNT_HTTP_503'],
+    ['the account call breaks', { account: new Error('network') }, 'ACCOUNT_UNKNOWN'],
+    ['the account is inactive', { account: { kind: 'OK', account: { active: false, taxApprovedDate: null, templates: [] } } }, 'ACCOUNT_INACTIVE'],
+  ])('does not send when %s and tries again later', async (_name, script, error) => {
+    const result = await run(job(), { ...sent, ...script });
+    expect(result).toMatchObject({ posts: 0, update: { state: 'PENDING', error, delaySeconds: 30 } });
+  });
+
+  it('uses C26 at the last second of 2026 and C27 right after midnight in Vietnam', async () => {
+    const both = account(['1', 'C26TSE'], ['1', 'C27TSE']);
+    const before = Date.parse('2026-12-31T23:59:59+07:00');
+    const after = Date.parse('2027-01-01T00:00:30+07:00');
+    expect((await run(job({ paidAtMs: before - 5000 }), { ...sent, account: both, now: () => before })).body).toMatchObject({ invoice_series: 'C26TSE' });
+    expect((await run(job({ paidAtMs: after - 5000 }), { ...sent, account: both, now: () => after })).body).toMatchObject({ invoice_series: 'C27TSE' });
+    const old = account(['1', 'C26TSE']);
+    expect(await run(job({ paidAtMs: after - 5000 }), { ...sent, account: old, now: () => after })).toMatchObject({ posts: 0, update: { error: 'SERIES_NOT_FOUND' } });
+  });
+
+  it('sends every invoice to the generic consumer buyer and never the name or the phone of the payer', async () => {
+    const { body } = await run(job({ buyerName: 'Nguyễn Văn A', buyerPhone: '+84911222333' }), sent);
+    expect(body?.buyer).toEqual({ type: 'personal', name: 'Bán cho người tiêu dùng' });
+    expect(JSON.stringify(body)).not.toMatch(/Nguyễn Văn A|84911222333|phone/);
+    expect(body).toMatchObject({ total_amount: 100000 });
+  });
+});
+
+describe('SePay account and quota responses', () => {
+  const settings = readEinvoiceConfig(ENV);
+  const config = settings.kind === 'READY' ? settings.config : (undefined as never);
+  const token = [200, { success: true, data: { access_token: 't', expires_in: 86400 } }] as const;
+
+  async function replies(list: readonly (readonly [number, unknown])[], work: (client: HttpEinvoiceClient) => Promise<void>): Promise<void> {
+    const fetchMock = jest.spyOn(globalThis, 'fetch');
+    try {
+      for (const [status, body] of list) {
+        fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status }));
+      }
+      await work(new HttpEinvoiceClient());
+    } finally {
+      fetchMock.mockRestore();
+    }
+  }
+
+  it('reads the account, keeps only well formed templates and the approval date', async () => {
+    await replies(
+      [
+        token,
+        [200, { success: true, data: { id: 'p', active: true, tax_authority_approved_date: '2026-04-20', templates: [{ template_code: '1', invoice_series: 'C26TSE', invoice_label: 'x' }, { template_code: 1 }, 'junk', { invoice_series: 'C26TSE' }] } }],
+        [200, { data: { active: false, tax_authority_approved_date: null, templates: 'none' } }],
+        [200, { data: { id: 'p' } }],
+        [404, { success: false, error: { code: 'NOT_FOUND' } }],
+      ],
+      async (client) => {
+        expect(await client.account(config)).toEqual({ kind: 'OK', account: { active: true, taxApprovedDate: '2026-04-20', templates: [{ templateCode: '1', invoiceSeries: 'C26TSE' }] } });
+        expect(await client.account(config)).toEqual({ kind: 'OK', account: { active: false, taxApprovedDate: null, templates: [] } });
+        expect(await client.account(config)).toEqual({ kind: 'UNKNOWN', code: 'HTTP_200' });
+        expect(await client.account(config)).toEqual({ kind: 'UNKNOWN', code: 'NOT_FOUND' });
+      },
+    );
+  });
+
+  it('reads the quota left and refuses an unreadable value or a refused login', async () => {
+    await replies([token, [200, { data: { quota_remaining: '534' } }], [200, { data: { quota_remaining: 'abc' } }], [200, {}], [401, {}]], async (client) => {
+      expect(await client.usage(config)).toEqual({ kind: 'OK', quotaRemaining: 534 });
+      expect(await client.usage(config)).toEqual({ kind: 'UNKNOWN', code: 'QUOTA_INVALID' });
+      expect(await client.usage(config)).toEqual({ kind: 'UNKNOWN', code: 'QUOTA_INVALID' });
+      expect(await client.usage(config)).toEqual({ kind: 'UNKNOWN', code: 'HTTP_401' });
+    });
+  });
+
+  it('a refused login surfaces a short code and never the credentials', async () => {
+    await replies([[401, { error: { code: 'INVALID_CLIENT' } }]], async (client) => {
+      const result = await client.account(config);
+      expect(result).toEqual({ kind: 'UNKNOWN', code: 'TOKEN_INVALID_CLIENT' });
+      expect(JSON.stringify(result)).not.toContain('unit-secret');
+    });
   });
 });
