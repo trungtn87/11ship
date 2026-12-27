@@ -1,5 +1,8 @@
 import { InvoiceBuyer } from '../../apps/backend/src/finance/invoice-buyer/invoice-buyer';
 import { TopupInvoiceBuyers } from '../../apps/backend/src/finance/invoice-buyer/topup-invoice-buyers';
+import { EinvoiceAdminReader } from '../../apps/backend/src/integrations/einvoice/einvoice-admin-reader';
+import { DriverNameReader } from '../../apps/backend/src/orders-delivery/driver/driver-name-reader';
+import { ShopNameReader } from '../../apps/backend/src/merchants/shop/shop-name-reader';
 import { EinvoiceBuyerSource } from '../../apps/backend/src/integrations/einvoice/einvoice-buyer-source';
 import { EinvoiceRepository } from '../../apps/backend/src/integrations/einvoice/einvoice-repository';
 import { EinvoiceConfig } from '../../apps/backend/src/integrations/einvoice/einvoice-config';
@@ -230,6 +233,36 @@ describe('One bank transaction serves one purpose: shop wallet top-up and shop p
     expect(await read(randomUUID())).toBeUndefined();
     await transactions().withTransaction((c) => buyers.eraseForUser(c, shop.userId));
     expect(await read(await topupOf(withTxid))).toBeUndefined();
+  });
+
+  it('the admin reader names the shop, tells the buyer type apart and finds nothing about an erased buyer', async () => {
+    const buyers = new TopupInvoiceBuyers({ stateIn: async () => ({ value: true, updatedAtMs: 1 }) } as never);
+    const reader = new EinvoiceAdminReader(buyers, new WalletInvoiceSourceReader(), new ShopWalletInvoiceSourceReader(), new DriverNameReader(), new ShopNameReader());
+    const buyer: InvoiceBuyer = { type: 'personal', name: 'Nguyễn Văn A', nationalId: '012345678901', address: '1 Lê Lợi', email: 'a@b.test' };
+    const withInfo = await topupRequest();
+    const without = await topupRequest();
+    await transactions().withTransaction((c) => buyers.record(c, { kind: 'SHOP', requestId: withInfo.requestId, ownerId: shop.shopId, userId: shop.userId, buyer }));
+    const withTxid = reference();
+    const withoutTxid = reference();
+    await credit(withInfo.transferCode, withTxid);
+    await credit(without.transferCode, withoutTxid);
+    const ids: string[] = [];
+    for (const txid of [withTxid, withoutTxid]) {
+      const topupId = String((await admin.pool.query('SELECT topup_id FROM app.shop_wallet_topups WHERE canonical_transaction_id = $1', [txid])).rows[0].topup_id);
+      ids.push(topupId);
+      await admin.pool.query(`INSERT INTO app.einvoice_jobs (environment, topup_id, provider_account_id, source_kind, amount_vnd, paid_at, state, last_error) VALUES ('SANDBOX', $1::uuid, 'acct', 'SHOP_TOPUP', $2, now(), 'FAILED', 'X')`, [topupId, AMOUNT]);
+    }
+    const shopName = String((await admin.pool.query('SELECT name FROM app.shops WHERE shop_id = $1::uuid', [shop.shopId])).rows[0].name);
+    const filter = { states: undefined, sourceKind: undefined, fromMs: undefined, toMs: undefined, topupId: undefined, invoiceNumber: undefined, after: undefined, limit: 50 };
+    const read = (topupId: string) => transactions().withTransaction((c) => reader.find(c, 'SANDBOX', topupId));
+    expect(await read(ids[0] as string)).toMatchObject({ ownerName: shopName, buyer });
+    expect(await read(ids[1] as string)).toMatchObject({ ownerName: shopName, buyer: undefined });
+    const listed = await transactions().withTransaction((c) => reader.list(c, 'SANDBOX', { ...filter, states: ['FAILED'] }));
+    expect(listed.map((row) => row.topupId).sort()).toEqual([...ids].sort());
+    expect(await transactions().withTransaction((c) => reader.attentionCount(c, 'SANDBOX'))).toBe(2);
+    await transactions().withTransaction((c) => buyers.eraseForUser(c, shop.userId));
+    expect(await read(ids[0] as string)).toMatchObject({ buyer: undefined });
+    await admin.pool.query('DELETE FROM app.einvoice_jobs WHERE topup_id = ANY($1::uuid[])', [ids]);
   });
 
   it('the manual shop payment is confirmed first: SePay credits no wallet and holds the transfer', async () => {

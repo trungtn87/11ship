@@ -121,6 +121,7 @@ export const APP_ERROR_DEFINITIONS = {
   TOPUP_AMOUNT_BELOW_MINIMUM: { status: 400, message: 'The top-up amount is below the current minimum' },
   TOPUP_RECEIVING_ACCOUNT_NOT_CONFIGURED: { status: 409, message: 'No receiving account is available for top-ups yet' },
   TOPUP_REQUEST_NOT_FOUND: { status: 404, message: 'The top-up request was not found' },
+  EINVOICE_JOB_NOT_FOUND: { status: 404, message: 'The e-invoice job was not found' },
   TOPUP_REQUEST_STATE_CONFLICT: { status: 409, message: 'The top-up request is not in a state that allows this action' },
   ORDER_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The order settings were changed by another request' },
   SHOP_WALLET_DEBT_BLOCKED: { status: 409, message: 'The shop wallet does not cover what the shop owes' },

@@ -1,0 +1,9 @@
+title = "11ship"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Migration file names"
+regexTarget = "secret"
+regexes = ['''^\d{13}_[a-z0-9]+(?:-[a-z0-9]+)*$''']

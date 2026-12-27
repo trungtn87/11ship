@@ -52,3 +52,11 @@ export function readEinvoiceConfig(env: NodeJS.ProcessEnv): EinvoiceConfigResult
     },
   };
 }
+
+export function einvoiceEnvironmentOf(env: NodeJS.ProcessEnv): EinvoiceEnvironment | null {
+  const url = (env.EINVOICE_BASE_URL ?? '').trim();
+  if (url === '' || url === EINVOICE_SANDBOX_URL) {
+    return 'SANDBOX';
+  }
+  return url === EINVOICE_PRODUCTION_URL ? 'PRODUCTION' : null;
+}

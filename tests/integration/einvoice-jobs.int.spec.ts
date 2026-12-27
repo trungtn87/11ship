@@ -114,7 +114,7 @@ describe('e-invoice jobs under concurrency and interruption (real PostgreSQL, in
       throw new Error('process died');
     };
     const client: EinvoiceClient = { authorize: async () => null, create: accepted, checkCreation: async () => ({ kind: 'PENDING' }), lookup: async () => ({ kind: 'NOT_FOUND' }), ...accountParts };
-    await expect(new EinvoiceService(transactions(), crashing, { enqueue: async () => undefined } as never, client, switchStub(true, SINCE), new EinvoiceAccountSource(client), buyerSource()).runOnce(ENV)).rejects.toThrow('process died');
+    expect(await new EinvoiceService(transactions(), crashing, { enqueue: async () => undefined } as never, client, switchStub(true, SINCE), new EinvoiceAccountSource(client), buyerSource()).runOnce(ENV)).toMatchObject({ outcome: 'OK', queueIssues: [expect.stringMatching(/^RUN_/)] });
     expect(await states()).toEqual(['SENDING']);
     await worker(accepted).runOnce(ENV);
     expect(posts).toBe(1);

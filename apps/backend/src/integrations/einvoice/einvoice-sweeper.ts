@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { safeErrorCode } from '../../platform/common/safe-error';
 import { JsonLogger } from '../../platform/logging/json-logger';
 import { APP_LOGGER } from '../../platform/logging/logging.module';
+import { EinvoiceAttentionNotifier } from './einvoice-attention-notifier';
 import { EinvoiceService } from './einvoice.service';
 
 export const EINVOICE_INTERVAL_MS = 60_000;
@@ -13,6 +14,7 @@ export class EinvoiceSweeper implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly job: EinvoiceService,
+    private readonly notifier: EinvoiceAttentionNotifier,
     @Inject(APP_LOGGER) private readonly logger: JsonLogger,
   ) {}
 
@@ -35,6 +37,7 @@ export class EinvoiceSweeper implements OnModuleInit, OnModuleDestroy {
     this.#running = true;
     try {
       const result = await this.job.runOnce(process.env);
+      await this.notifier.handle(result);
       if (result.outcome === 'MISCONFIGURED') {
         this.logger.log('warn', 'einvoice_misconfigured', { code: result.reason });
       } else if (result.outcome === 'OK') {

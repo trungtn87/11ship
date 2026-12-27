@@ -71,6 +71,20 @@ const MARK_SENDING_SQL = `
      SET state = 'SENDING', sent_at = clock_timestamp(), updated_at = clock_timestamp()
    WHERE environment = $1 AND topup_id = $2 AND attempts = $3 AND state = 'PENDING' AND next_attempt_at > clock_timestamp()`;
 
+export const STUCK_AFTER_MINUTES = 30;
+
+const STUCK_SQL = `
+  SELECT last_error FROM app.einvoice_jobs
+   WHERE environment = $1 AND state = 'PENDING' AND attempts > 0 AND last_error IS NOT NULL AND last_error <> 'SWITCH_OFF'
+     AND created_at <= clock_timestamp() - make_interval(mins => $2::int)
+     AND (paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
+
+const UNRESOLVED_SQL = `
+  SELECT CASE WHEN state = 'PENDING' THEN 'ISSUE_DATE_PASSED' ELSE COALESCE(last_error, state) END AS code FROM app.einvoice_jobs
+   WHERE environment = $1
+     AND (state IN ('FAILED', 'MANUAL')
+          OR (state = 'PENDING' AND (paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date))`;
+
 const FINISH_SQL = `
   UPDATE app.einvoice_jobs
      SET state = $4, next_attempt_at = clock_timestamp() + make_interval(secs => $5), tracking_code = COALESCE($6, tracking_code),
@@ -111,12 +125,25 @@ export class EinvoiceRepository {
         };
   }
 
+  async hasOpen(context: TransactionContext, environment: EinvoiceEnvironment): Promise<boolean> {
+    return (await context.query("SELECT 1 FROM app.einvoice_jobs WHERE environment = $1 AND state IN ('PENDING', 'SENDING', 'SUBMITTED') LIMIT 1", [environment])).rowCount === 1;
+  }
+
+  async unresolvedReasons(context: TransactionContext, environment: EinvoiceEnvironment): Promise<string[]> {
+    return (await context.query<{ code: string }>(UNRESOLVED_SQL, [environment])).rows.map((row) => row.code);
+  }
+
+  async stuckReasons(context: TransactionContext, environment: EinvoiceEnvironment): Promise<string[]> {
+    const result = await context.query<{ last_error: string }>(STUCK_SQL, [environment, STUCK_AFTER_MINUTES]);
+    return result.rows.map((row) => row.last_error);
+  }
+
   async markSending(context: TransactionContext, job: EinvoiceJob): Promise<boolean> {
     return (await context.query(MARK_SENDING_SQL, [job.environment, job.topupId, job.attempts])).rowCount === 1;
   }
 
-  async finish(context: TransactionContext, job: EinvoiceJob, update: EinvoiceJobUpdate): Promise<void> {
-    await context.query(FINISH_SQL, [
+  async finish(context: TransactionContext, job: EinvoiceJob, update: EinvoiceJobUpdate): Promise<boolean> {
+    const result = await context.query(FINISH_SQL, [
       job.environment,
       job.topupId,
       job.attempts,
@@ -127,5 +154,6 @@ export class EinvoiceRepository {
       update.pdfUrl ?? null,
       update.error ?? null,
     ]);
+    return result.rowCount === 1;
   }
 }
