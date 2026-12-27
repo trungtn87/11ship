@@ -564,13 +564,17 @@ describe('M01.04 — client login, me, context, logout', () => {
             order.push('admitted');
             return attempt;
           });
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          expect(order).toEqual([]);
-          release();
-          await reset;
-          const attempt = await admit;
+          let attempt: LoginAttempt | undefined;
+          try {
+            await eventually(async () => (await rowLockWaiters(app.pool)) >= 1, 'the login waits on the phone bucket row lock');
+            expect(order).toEqual([]);
+          } finally {
+            release();
+            await reset;
+            attempt = await admit;
+          }
           expect(order).toEqual(['reset-done', 'admitted']);
-          expect(await limiter().settle(attempt, 'FAILURE')).toBe(true);
+          expect(await limiter().settle(attempt as LoginAttempt, 'FAILURE')).toBe(true);
           expect((await lockOf(phoneBucket(phone)))?.failures).toBe(1);
         } finally {
           await app.pool.query('DELETE FROM app.client_login_failures');
