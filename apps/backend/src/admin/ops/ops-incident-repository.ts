@@ -450,11 +450,12 @@ export class OpsIncidentRepository {
     return (result.rowCount ?? 0) > 0;
   }
 
-  async markSent(context: TransactionContext, id: string, httpStatus: number): Promise<void> {
-    await context.query(
-      `UPDATE app.ops_notifications SET status = 'SENT', sent_at = ${CLOCK}, last_attempt_at = ${CLOCK}, attempts = attempts + 1, last_http_status = $2, last_error_code = NULL, lease_until = NULL WHERE notification_id = $1::uuid`,
+  async markSent(context: TransactionContext, id: string, httpStatus: number): Promise<boolean> {
+    const result = await context.query(
+      `UPDATE app.ops_notifications SET status = 'SENT', sent_at = ${CLOCK}, last_attempt_at = ${CLOCK}, attempts = attempts + 1, last_http_status = $2, last_error_code = NULL, lease_until = NULL WHERE notification_id = $1::uuid AND status = 'PENDING'`,
       [id, httpStatus],
     );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async markAttemptFailed(context: TransactionContext, id: string, o: { errorCode: string; httpStatus: number | null; giveUp: boolean; delaySeconds: number; countAttempt: boolean }): Promise<boolean> {

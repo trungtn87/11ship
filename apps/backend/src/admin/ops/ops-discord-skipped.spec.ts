@@ -12,7 +12,7 @@ function rig(pending: Record<string, boolean>, post: (url: string) => Promise<un
     skipAllPending: async () => 0,
     claimDue: async () => [{ ...row('a'), incidentId }, { ...row('b'), incidentId }],
     stillPending: async (_c: unknown, id: string) => pending[id] === true,
-    markSent: async (_c: unknown, id: string) => void marks.push(`sent:${id}`),
+    markSent: async (_c: unknown, id: string) => (marks.push(`sent:${id}`), applied),
     markAttemptFailed: async (_c: unknown, id: string) => (marks.push(`failed:${id}`), applied),
     markSkipped: async () => undefined,
   };
@@ -39,6 +39,22 @@ describe('OpsDiscordDispatcher does not send a notification that was skipped aft
     const { dispatcher, posted } = rig({ a: false, b: false }, async () => ({ ok: true, status: 204 }));
     await dispatcher.runOnce();
     expect(posted).toEqual([]);
+  });
+});
+
+describe('a send that succeeds for a notification that was skipped during the post', () => {
+  it('logs no incident and counts no sent row when the row is no longer pending', async () => {
+    const { dispatcher, logged } = rig({ a: true, b: true }, async () => ({ ok: true, status: 204 }), false, 'inc');
+    const summary = await dispatcher.runOnce();
+    expect(logged).toEqual([]);
+    expect(summary.sent).toBe(0);
+  });
+
+  it('logs and counts the sent row while it is pending', async () => {
+    const { dispatcher, logged } = rig({ a: true, b: true }, async () => ({ ok: true, status: 204 }), true, 'inc');
+    const summary = await dispatcher.runOnce();
+    expect(logged).toEqual(['DISCORD_SENT', 'DISCORD_SENT']);
+    expect(summary.sent).toBe(2);
   });
 });
 

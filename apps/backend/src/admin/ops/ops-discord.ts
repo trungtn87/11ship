@@ -249,13 +249,18 @@ export class OpsDiscordDispatcher {
         this.logger?.log('warn', 'ops_discord_client_failed', { code: safeErrorCode(error) });
       }
       if (result.ok) {
-        await this.transactions.withTransaction(async (context) => {
-          await this.incidents.markSent(context, row.notificationId, result.status);
+        const applied = await this.transactions.withTransaction(async (context) => {
+          if (!(await this.incidents.markSent(context, row.notificationId, result.status))) {
+            return false;
+          }
           if (row.incidentId !== null) {
             await this.engine.logIncident(context, row.incidentId, 'INFO', 'DISCORD_SENT', `Đã gửi Discord: ${KIND_LABEL[row.kind]}`, { notification_id: row.notificationId, attempts: row.attempts + 1 });
           }
+          return true;
         });
-        summary.sent += 1;
+        if (applied) {
+          summary.sent += 1;
+        }
         continue;
       }
       if (result.code === 'RATE_LIMITED') {
