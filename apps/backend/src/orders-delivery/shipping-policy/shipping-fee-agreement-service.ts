@@ -72,6 +72,7 @@ const ACTOR_OF: Readonly<Record<AgreementAction['type'], ActorType>> = {
   EXPIRE_ANSWER: 'SYSTEM',
   HOLDER_LEFT: 'DRIVER',
   ADDRESS_FEE: 'SYSTEM',
+  ADDRESS_FEE_REVISE: 'SYSTEM',
 };
 
 @Injectable()
@@ -276,6 +277,23 @@ export class ShippingFeeAgreementService {
       requestId: randomUUID(),
       nowMs,
       action: { type: 'ADDRESS_FEE', amountVnd },
+      eventNote: note,
+    });
+    return outcome.kind === 'ok';
+  }
+
+  async reviseAddressFee(context: TransactionContext, deliveryId: string, expectedFeeVnd: number, amountVnd: number, nowMs: number, note: string): Promise<boolean> {
+    const found = await this.agreements.findByDelivery(context, deliveryId);
+    const current = found === undefined ? undefined : await this.agreements.lock(context, found.agreementId);
+    if (current === undefined || current.feeMode !== 'AGREED' || current.status !== 'ACCEPTED' || current.finalFeeVnd !== expectedFeeVnd) {
+      return false;
+    }
+    const outcome = await this.act(context, {
+      agreementId: current.agreementId,
+      expectedVersion: current.version,
+      requestId: randomUUID(),
+      nowMs,
+      action: { type: 'ADDRESS_FEE_REVISE', amountVnd },
       eventNote: note,
     });
     return outcome.kind === 'ok';

@@ -1,6 +1,18 @@
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { AddressChangeRequestRow } from './address-change-repository';
 
+export function feeAppliesOnAccept(req: AddressChangeRequestRow): boolean {
+  return (
+    req.targetActor === 'SHIPPER' &&
+    req.newFeeVnd !== null &&
+    req.originalFeeVnd !== null &&
+    req.newFeeVnd !== req.originalFeeVnd &&
+    req.newLat !== null &&
+    req.newLng !== null &&
+    req.customerSeenFeeVnd === req.newFeeVnd
+  );
+}
+
 export function addressChangeView(req: AddressChangeRequestRow | undefined, nowMs: number, includeDetails = true): JsonObject | null {
   if (req === undefined) {
     return null;
@@ -37,6 +49,7 @@ export function addressChangeView(req: AddressChangeRequestRow | undefined, nowM
     original_fee_vnd: req.originalFeeVnd,
     new_fee_vnd: req.newFeeVnd,
     fee_difference_vnd: req.feeDifferenceVnd,
+    fee_applies_on_accept: feeAppliesOnAccept(req),
     fee_recalculated: req.newLat !== null && req.newLng !== null && req.newFeeVnd !== null,
     note: req.note,
     reject_reason: req.rejectReason,

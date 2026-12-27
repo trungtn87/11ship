@@ -8,18 +8,31 @@ export interface CreateAddressChangeInput {
   readonly lng: number | null;
   readonly note: string | null;
   readonly expectedVersion: number;
+  readonly seenFeeVnd?: number | null;
 }
 
 export interface DecideAddressChangeInput {
   readonly accept: boolean;
   readonly reason: string | null;
   readonly expectedVersion: number;
+  readonly seenFeeVnd?: number | null;
   readonly changeRequestId?: string;
 }
 
 export interface CancelAddressChangeInput {
   readonly expectedVersion: number;
   readonly changeRequestId?: string;
+}
+
+function seenFeeOf(body: Record<string, unknown>): number | null {
+  const value = body.seen_fee_vnd;
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new AppError('DELIVERY_INPUT_INVALID');
+  }
+  return value;
 }
 
 function seenRequestOf(body: Record<string, unknown>): { readonly changeRequestId?: string } {
@@ -81,7 +94,7 @@ export function parseCreateAddressChangeBody(body: unknown): CreateAddressChange
     throw new AppError('VERSION_CONFLICT');
   }
 
-  return { recipientName, recipientPhone, addressText, lat, lng, note, expectedVersion };
+  return { recipientName, recipientPhone, addressText, lat, lng, note, expectedVersion, seenFeeVnd: seenFeeOf(b) };
 }
 
 export function parseDecideAddressChangeBody(body: unknown): DecideAddressChangeInput {
@@ -101,7 +114,7 @@ export function parseDecideAddressChangeBody(body: unknown): DecideAddressChange
     throw new AppError('VERSION_CONFLICT');
   }
 
-  return { accept: b.accept, reason, expectedVersion, ...seenRequestOf(b) };
+  return { accept: b.accept, reason, expectedVersion, seenFeeVnd: seenFeeOf(b), ...seenRequestOf(b) };
 }
 
 export function parseCancelAddressChangeBody(body: unknown): CancelAddressChangeInput {

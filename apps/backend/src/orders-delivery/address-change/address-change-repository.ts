@@ -27,6 +27,8 @@ export interface AddressChangeRequestRow {
   readonly newDistanceM: number | null;
   readonly newRouteSnapshotId: string | null;
   readonly feeDifferenceVnd: number | null;
+  readonly customerSeenFeeVnd?: number | null;
+  readonly driverSeenFeeVnd?: number | null;
   readonly note: string | null;
   readonly rejectReason: string | null;
   readonly resolvedBy: string | null;
@@ -39,7 +41,7 @@ export interface AddressChangeRequestRow {
   readonly updatedAtMs: number;
 }
 
-export type NewAddressChangeRequest = Omit<AddressChangeRequestRow, 'resolvedBy' | 'resolvedAtMs' | 'rejectReason' | 'version' | 'createdAtMs' | 'updatedAtMs'>;
+export type NewAddressChangeRequest = Omit<AddressChangeRequestRow, 'driverSeenFeeVnd' | 'resolvedBy' | 'resolvedAtMs' | 'rejectReason' | 'version' | 'createdAtMs' | 'updatedAtMs'>;
 
 interface RawAddressChangeRequest {
   readonly change_request_id: string;
@@ -65,6 +67,8 @@ interface RawAddressChangeRequest {
   readonly new_fee_vnd: string | null;
   readonly new_distance_m: number | null;
   readonly fee_difference_vnd: string | null;
+  readonly customer_seen_fee_vnd: string | null;
+  readonly driver_seen_fee_vnd: string | null;
   readonly new_route_snapshot_id: string | null;
   readonly note: string | null;
   readonly reject_reason: string | null;
@@ -83,7 +87,7 @@ const SELECT_COLUMNS = `
   original_recipient_name, original_recipient_phone, original_address_text, original_lat, original_lng,
   original_fee_vnd, original_distance_m,
   new_recipient_name, new_recipient_phone, new_address_text, new_lat, new_lng,
-  new_fee_vnd, new_distance_m, new_route_snapshot_id::text AS new_route_snapshot_id, fee_difference_vnd, note, reject_reason, resolved_by,
+  new_fee_vnd, new_distance_m, new_route_snapshot_id::text AS new_route_snapshot_id, fee_difference_vnd, customer_seen_fee_vnd, driver_seen_fee_vnd, note, reject_reason, resolved_by,
   floor(extract(epoch from resolved_at) * 1000)::text as resolved_at_ms,
   floor(extract(epoch from expires_at) * 1000)::text as expires_at_ms,
   order_version, delivery_version, version,
@@ -117,6 +121,8 @@ function mapRow(raw: RawAddressChangeRequest): AddressChangeRequestRow {
     newDistanceM: raw.new_distance_m === null ? null : Number(raw.new_distance_m),
     newRouteSnapshotId: raw.new_route_snapshot_id,
     feeDifferenceVnd: raw.fee_difference_vnd === null ? null : Number(raw.fee_difference_vnd),
+    customerSeenFeeVnd: raw.customer_seen_fee_vnd === null ? null : Number(raw.customer_seen_fee_vnd),
+    driverSeenFeeVnd: raw.driver_seen_fee_vnd === null ? null : Number(raw.driver_seen_fee_vnd),
     note: raw.note,
     rejectReason: raw.reject_reason,
     resolvedBy: raw.resolved_by,
@@ -139,14 +145,14 @@ export class AddressChangeRepository {
         original_recipient_name, original_recipient_phone, original_address_text, original_lat, original_lng,
         original_fee_vnd, original_distance_m,
         new_recipient_name, new_recipient_phone, new_address_text, new_lat, new_lng,
-        new_fee_vnd, new_distance_m, fee_difference_vnd, note, new_route_snapshot_id,
+        new_fee_vnd, new_distance_m, fee_difference_vnd, note, new_route_snapshot_id, customer_seen_fee_vnd,
         expires_at, order_version, delivery_version, version, created_at, updated_at
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8,
         $9, $10, $11, $12, $13,
         $14, $15,
         $16, $17, $18, $19, $20,
-        $21, $22, $23, $24, $28::uuid,
+        $21, $22, $23, $24, $28::uuid, $29::bigint,
         to_timestamp($25::bigint / 1000.0), $26, $27, 1, clock_timestamp(), clock_timestamp()
       )`,
       [
@@ -178,6 +184,7 @@ export class AddressChangeRepository {
         req.orderVersion,
         req.deliveryVersion,
         req.newRouteSnapshotId,
+        req.customerSeenFeeVnd ?? null,
       ],
     );
   }
@@ -253,13 +260,14 @@ export class AddressChangeRepository {
     resolvedBy: string | null,
     rejectReason: string | null,
     expectedVersion: number,
+    driverSeenFeeVnd: number | null = null,
   ): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.address_change_requests
-       SET status = $2, resolved_by = $3::uuid, reject_reason = $4, resolved_at = clock_timestamp(),
+       SET status = $2, resolved_by = $3::uuid, reject_reason = $4, resolved_at = clock_timestamp(), driver_seen_fee_vnd = $6::bigint,
            version = version + 1, updated_at = clock_timestamp()
        WHERE change_request_id = $1::uuid AND version = $5 AND status = 'PENDING'`,
-      [changeRequestId, status, resolvedBy, rejectReason, expectedVersion],
+      [changeRequestId, status, resolvedBy, rejectReason, expectedVersion, driverSeenFeeVnd],
     );
     return (result.rowCount ?? 0) > 0;
   }

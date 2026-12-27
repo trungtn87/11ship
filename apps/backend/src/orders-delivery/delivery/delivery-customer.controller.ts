@@ -114,6 +114,12 @@ export class DeliveryCustomerController {
     return { data: await this.customer.revokeTrackingLink(this.#principal(request), parseDeliveryId(id)) };
   }
 
+  @Post('deliveries/:delivery_id/address-change-request/preview')
+  @HttpCode(200)
+  async previewAddressChange(@Param('delivery_id') id: string, @Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return { data: await this.addressChange.previewDeliveryChange(this.#principal(request), parseDeliveryId(id), parseCreateAddressChangeBody(body)) };
+  }
+
   @Post('deliveries/:delivery_id/address-change-request')
   @HttpCode(200)
   async requestAddressChange(

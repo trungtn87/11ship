@@ -25,14 +25,18 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { ADDRESS_CHANGE_EXPIRY_MS, ADDRESS_CHANGE_OPERATIONS, AddressChangeTargetActor } from './address-change-constants';
 import { AddressChangeRepository, AddressChangeRequestRow, NewAddressChangeRequest } from './address-change-repository';
 import { CancelAddressChangeInput, CreateAddressChangeInput, DecideAddressChangeInput } from './address-change-validation';
+import { coordsEqual, seenFeeToApply } from './address-change-fee';
 import { addressChangeView } from './address-change-views';
 
-function coordsEqual(lat1: number | null, lng1: number | null, lat2: number | null, lng2: number | null): boolean {
-  if (lat1 === null || lng1 === null || lat2 === null || lng2 === null) {
-    return false;
-  }
-  return Math.abs(lat1 - lat2) < 0.00001 && Math.abs(lng1 - lng2) < 0.00001;
+function previewView(q: { originalFeeVnd: number | null; newFeeVnd: number | null; feeDifferenceVnd: number | null; newLat: number | null; newLng: number | null }): JsonObject {
+  return {
+    original_fee_vnd: q.originalFeeVnd,
+    new_fee_vnd: q.newFeeVnd,
+    fee_difference_vnd: q.feeDifferenceVnd,
+    fee_recalculated: q.newLat !== null && q.newLng !== null && q.newFeeVnd !== null,
+  };
 }
+
 
 @Injectable()
 export class AddressChangeService {
@@ -100,6 +104,110 @@ export class AddressChangeService {
     const accepted = await this.addressChangeRepo.firstAcceptedOfOrder(context, order.orderId);
     const placed = accepted === undefined ? order.feeEstimateVnd : accepted.originalFeeVnd;
     return placed === null ? 0 : Math.max(0, placed - order.placementQuoteVnd);
+  }
+
+  async #priceRoute(context: TransactionContext, pickup: { lat: number; lng: number }, dest: { lat: number; lng: number }, tipVnd: number, persist: boolean) {
+    const route = await this.routes.route(pickup, dest);
+    if (!route || route.distanceM === null || route.distanceM === undefined) {
+      throw new AppError('ROUTE_UNAVAILABLE');
+    }
+    const snapshotId = persist ? await this.snapshots.create(context, route) : null;
+    const quote = await this.agreements.estimate(context, route.distanceM);
+    if (quote.status === 'UNPRICED') {
+      throw new AppError(
+        quote.reason === 'POLICY_NOT_CONFIGURED'
+          ? 'POLICY_NOT_CONFIGURED'
+          : quote.reason === 'OUT_OF_PRICE_RANGE'
+            ? 'OUT_OF_PRICE_RANGE'
+            : 'ROUTE_UNAVAILABLE',
+      );
+    }
+    const feeVnd = quote.feeVnd === null ? null : quote.feeVnd + tipVnd;
+    if (feeVnd !== null && feeVnd > MAX_FEE_VND) {
+      throw new AppError('OUT_OF_PRICE_RANGE');
+    }
+    return { distanceM: route.distanceM, snapshotId, feeVnd };
+  }
+
+  async #quoteOrderChange(context: TransactionContext, order: OrderRow, running: DeliveryRow | undefined, input: CreateAddressChangeInput, persist: boolean) {
+    const originalFeeVnd = running?.feeVnd ?? order.feeEstimateVnd;
+    const originalDistanceM = running?.routeDistanceM ?? order.feeEstimateDistanceM;
+    const newLat = input.lat;
+    const newLng = input.lng;
+    let newDistanceM: number | null = null;
+    let newFeeVnd: number | null = null;
+    let feeDifferenceVnd: number | null = null;
+    let newRouteSnapshotId: string | null = null;
+    if (newLat === null || newLng === null) {
+      newDistanceM = null;
+    } else if (coordsEqual(newLat, newLng, order.addressLat, order.addressLng)) {
+      newDistanceM = originalDistanceM;
+      newFeeVnd = originalFeeVnd;
+      newRouteSnapshotId = order.routeSnapshotId;
+      feeDifferenceVnd = 0;
+    } else {
+      const shop = running?.pickupLat === undefined || running.pickupLat === null || running.pickupLng === null ? await this.shops.snapshotOfShop(context, order.shopId) : undefined;
+      const pickupLat = running?.pickupLat ?? shop?.pickupLat ?? null;
+      const pickupLng = running?.pickupLng ?? shop?.pickupLng ?? null;
+      if (pickupLat === null || pickupLng === null) {
+        throw new AppError('ROUTE_UNAVAILABLE');
+      }
+      const priced = await this.#priceRoute(context, { lat: pickupLat, lng: pickupLng }, { lat: newLat, lng: newLng }, await this.#tipOf(context, order), persist);
+      newDistanceM = priced.distanceM;
+      newRouteSnapshotId = priced.snapshotId;
+      newFeeVnd = priced.feeVnd;
+      feeDifferenceVnd = newFeeVnd !== null && originalFeeVnd !== null ? newFeeVnd - originalFeeVnd : null;
+    }
+    return { originalFeeVnd, originalDistanceM, newLat, newLng, newDistanceM, newFeeVnd, feeDifferenceVnd, newRouteSnapshotId };
+  }
+
+  async #quoteDeliveryChange(context: TransactionContext, delivery: DeliveryRow, input: CreateAddressChangeInput, persist: boolean) {
+    const originalFeeVnd = delivery.feeVnd;
+    const originalDistanceM = delivery.routeDistanceM;
+    const newLat = input.lat;
+    const newLng = input.lng;
+    let newDistanceM: number | null = null;
+    let newFeeVnd: number | null = null;
+    let feeDifferenceVnd: number | null = null;
+    let newRouteSnapshotId: string | null = null;
+    if (newLat === null || newLng === null) {
+      newDistanceM = null;
+    } else if (coordsEqual(newLat, newLng, delivery.dropoffLat, delivery.dropoffLng)) {
+      newDistanceM = originalDistanceM;
+      newFeeVnd = originalFeeVnd;
+      newRouteSnapshotId = delivery.routeSnapshotId;
+      feeDifferenceVnd = 0;
+    } else {
+      if (delivery.pickupLat === null || delivery.pickupLng === null) {
+        throw new AppError('ROUTE_UNAVAILABLE');
+      }
+      const priced = await this.#priceRoute(context, { lat: delivery.pickupLat, lng: delivery.pickupLng }, { lat: newLat, lng: newLng }, 0, persist);
+      newDistanceM = priced.distanceM;
+      newRouteSnapshotId = priced.snapshotId;
+      newFeeVnd = priced.feeVnd;
+      feeDifferenceVnd = newFeeVnd !== null && originalFeeVnd !== null ? newFeeVnd - originalFeeVnd : null;
+    }
+    return { originalFeeVnd, originalDistanceM, newLat, newLng, newDistanceM, newFeeVnd, feeDifferenceVnd, newRouteSnapshotId };
+  }
+
+  async applySeenFee(context: TransactionContext, delivery: DeliveryRow, req: AddressChangeRequestRow, driverSeenFeeVnd: number | null, nowMs: number): Promise<number | null> {
+    const newFeeVnd = seenFeeToApply(req, delivery.feeVnd, driverSeenFeeVnd);
+    if (newFeeVnd === null || delivery.feeVnd === null) {
+      return null;
+    }
+    const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
+    if (agreement === undefined) {
+      return null;
+    }
+    if (agreement.feeMode === 'AGREED') {
+      const revised = await this.agreements.reviseAddressFee(context, delivery.deliveryId, delivery.feeVnd, newFeeVnd, nowMs, 'Phí giao theo địa chỉ mới, khách và shipper đã thấy phí trước khi đồng ý');
+      return revised ? newFeeVnd : null;
+    }
+    if (agreement.feeMode === 'STANDARD' && agreement.status === 'ACCEPTED') {
+      await this.updateStandardAddressFee(context, delivery.deliveryId, newFeeVnd);
+      return newFeeVnd;
+    }
+    return null;
   }
 
   async #lockActiveDelivery(context: TransactionContext, orderId: string): Promise<void> {
@@ -174,55 +282,7 @@ export class AddressChangeService {
           }
         }
 
-        const originalFeeVnd = running?.feeVnd ?? order.feeEstimateVnd;
-        const originalDistanceM = running?.routeDistanceM ?? order.feeEstimateDistanceM;
-
-        const newLat = input.lat;
-        const newLng = input.lng;
-        let newDistanceM: number | null = null;
-        let newFeeVnd: number | null = null;
-        let feeDifferenceVnd: number | null = null;
-        let newRouteSnapshotId: string | null = null;
-
-        if (input.lat === null || input.lng === null) {
-          newDistanceM = null;
-          newFeeVnd = null;
-          feeDifferenceVnd = null;
-        } else if (coordsEqual(input.lat, input.lng, order.addressLat, order.addressLng)) {
-          newDistanceM = originalDistanceM;
-          newFeeVnd = originalFeeVnd;
-          newRouteSnapshotId = order.routeSnapshotId;
-          feeDifferenceVnd = 0;
-        } else {
-          const pickupLat = running?.pickupLat ?? (await this.shops.snapshotOfShop(context, order.shopId))?.pickupLat ?? null;
-          const pickupLng = running?.pickupLng ?? (await this.shops.snapshotOfShop(context, order.shopId))?.pickupLng ?? null;
-          if (pickupLat === null || pickupLng === null) {
-            throw new AppError('ROUTE_UNAVAILABLE');
-          }
-
-          const route = await this.routes.route({ lat: pickupLat, lng: pickupLng }, { lat: input.lat, lng: input.lng });
-          if (!route || route.distanceM === null || route.distanceM === undefined) {
-            throw new AppError('ROUTE_UNAVAILABLE');
-          }
-          newDistanceM = route.distanceM;
-          newRouteSnapshotId = await this.snapshots.create(context, route);
-          const quote = await this.agreements.estimate(context, route.distanceM);
-          if (quote.status === 'UNPRICED') {
-            throw new AppError(
-              quote.reason === 'POLICY_NOT_CONFIGURED'
-                ? 'POLICY_NOT_CONFIGURED'
-                : quote.reason === 'OUT_OF_PRICE_RANGE'
-                  ? 'OUT_OF_PRICE_RANGE'
-                  : 'ROUTE_UNAVAILABLE',
-            );
-          }
-          const tipVnd = await this.#tipOf(context, order);
-          newFeeVnd = quote.feeVnd === null ? null : quote.feeVnd + tipVnd;
-          if (newFeeVnd !== null && newFeeVnd > MAX_FEE_VND) {
-            throw new AppError('OUT_OF_PRICE_RANGE');
-          }
-          feeDifferenceVnd = newFeeVnd !== null && originalFeeVnd !== null ? newFeeVnd - originalFeeVnd : null;
-        }
+        const { originalFeeVnd, originalDistanceM, newLat, newLng, newDistanceM, newFeeVnd, feeDifferenceVnd, newRouteSnapshotId } = await this.#quoteOrderChange(context, order, running, input, true);
 
         let targetActor: AddressChangeTargetActor = 'SHOP';
         let targetDriverId: string | null = null;
@@ -266,6 +326,7 @@ export class AddressChangeService {
           expiresAtMs,
           orderVersion: order.version,
           deliveryVersion: running?.version ?? null,
+          customerSeenFeeVnd: input.seenFeeVnd ?? null,
         };
 
         await this.addressChangeRepo.insert(context, newReq);
@@ -299,6 +360,44 @@ export class AddressChangeService {
         };
       },
     );
+  }
+
+  async previewOrderChange(principal: AuthPrincipal, orderId: string, input: CreateAddressChangeInput): Promise<JsonObject> {
+    return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'update');
+      const order = await this.orders.findById(context, orderId);
+      if (order === undefined || order.customerUserId !== principal.userId) {
+        throw new AppError('ORDER_NOT_FOUND');
+      }
+      if (isEnded(order.status)) {
+        throw new AppError('ORDER_STATE_CONFLICT');
+      }
+      if (order.status !== 'PREPARING') {
+        throw new AppError('ORDER_NOT_CONFIRMED');
+      }
+      const running = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
+      if (running !== undefined && (running.pickedUpAtMs !== null || ['picked_up', 'delivering', 'completed', 'failed'].includes(running.state))) {
+        throw new AppError('CANNOT_CHANGE_AFTER_PICKUP');
+      }
+      return previewView(await this.#quoteOrderChange(context, order, running, input, false));
+    });
+  }
+
+  async previewDeliveryChange(principal: AuthPrincipal, deliveryId: string, input: CreateAddressChangeInput): Promise<JsonObject> {
+    return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'update');
+      const delivery = await this.deliveries.findById(context, deliveryId);
+      if (delivery === undefined || delivery.requestedBy !== principal.userId || delivery.source !== 'CUSTOMER') {
+        throw new AppError('DELIVERY_NOT_FOUND');
+      }
+      if (['completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'].includes(delivery.state)) {
+        throw new AppError('DELIVERY_STATE_CONFLICT');
+      }
+      if (delivery.pickedUpAtMs !== null || ['picked_up', 'delivering'].includes(delivery.state)) {
+        throw new AppError('CANNOT_CHANGE_AFTER_PICKUP');
+      }
+      return previewView(await this.#quoteDeliveryChange(context, delivery, input, false));
+    });
   }
 
   async decideOrderChange(
@@ -672,48 +771,7 @@ export class AddressChangeService {
           }
         }
 
-        const originalFeeVnd = delivery.feeVnd;
-        const originalDistanceM = delivery.routeDistanceM;
-
-        const newLat = input.lat;
-        const newLng = input.lng;
-        let newDistanceM: number | null = null;
-        let newFeeVnd: number | null = null;
-        let feeDifferenceVnd: number | null = null;
-        let newRouteSnapshotId: string | null = null;
-
-        if (input.lat === null || input.lng === null) {
-          newDistanceM = null;
-          newFeeVnd = null;
-          feeDifferenceVnd = null;
-        } else if (coordsEqual(input.lat, input.lng, delivery.dropoffLat, delivery.dropoffLng)) {
-          newDistanceM = originalDistanceM;
-          newFeeVnd = originalFeeVnd;
-          newRouteSnapshotId = delivery.routeSnapshotId;
-          feeDifferenceVnd = 0;
-        } else {
-          if (delivery.pickupLat === null || delivery.pickupLng === null) {
-            throw new AppError('ROUTE_UNAVAILABLE');
-          }
-          const route = await this.routes.route({ lat: delivery.pickupLat, lng: delivery.pickupLng }, { lat: input.lat, lng: input.lng });
-          if (!route || route.distanceM === null || route.distanceM === undefined) {
-            throw new AppError('ROUTE_UNAVAILABLE');
-          }
-          newDistanceM = route.distanceM;
-          newRouteSnapshotId = await this.snapshots.create(context, route);
-          const quote = await this.agreements.estimate(context, route.distanceM);
-          if (quote.status === 'UNPRICED') {
-            throw new AppError(
-              quote.reason === 'POLICY_NOT_CONFIGURED'
-                ? 'POLICY_NOT_CONFIGURED'
-                : quote.reason === 'OUT_OF_PRICE_RANGE'
-                  ? 'OUT_OF_PRICE_RANGE'
-                  : 'ROUTE_UNAVAILABLE',
-            );
-          }
-          newFeeVnd = quote.feeVnd;
-          feeDifferenceVnd = newFeeVnd !== null && originalFeeVnd !== null ? newFeeVnd - originalFeeVnd : null;
-        }
+        const { newLat, newLng, newDistanceM, newFeeVnd, feeDifferenceVnd, newRouteSnapshotId } = await this.#quoteDeliveryChange(context, delivery, input, true);
 
         const activeAssignment = await this.deliveries.findActiveAssignment(context, deliveryId);
         const hasShipper = activeAssignment !== undefined && ['accepted', 'location_confirmed'].includes(delivery.state);
@@ -841,6 +899,7 @@ export class AddressChangeService {
           expiresAtMs,
           orderVersion: null,
           deliveryVersion: delivery.version,
+          customerSeenFeeVnd: input.seenFeeVnd ?? null,
         };
         await this.addressChangeRepo.insert(context, newReq);
 
@@ -1022,17 +1081,19 @@ export class AddressChangeService {
           };
         }
 
-        const resolved = await this.addressChangeRepo.resolve(context, req.changeRequestId, 'ACCEPTED', principal.userId, null, req.version);
+        const resolved = await this.addressChangeRepo.resolve(context, req.changeRequestId, 'ACCEPTED', principal.userId, null, req.version, input.seenFeeVnd ?? null);
         if (!resolved) {
           throw new AppError('VERSION_CONFLICT');
         }
 
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
+        const newFeeApplied = await this.applySeenFee(context, delivery, req, input.seenFeeVnd ?? null, nowMs);
         await context.query(
           `UPDATE app.deliveries
            SET recipient_name = $1, recipient_phone = $2, dropoff_address_text = $3,
                dropoff_area_text = $4, dropoff_lat = $5, dropoff_lng = $6,
                route_distance_m = $7,
+               fee_vnd = COALESCE($10, fee_vnd),
                route_snapshot_id = $9::uuid,
                version = version + 1, updated_at = clock_timestamp()
            WHERE delivery_id = $8`,
@@ -1046,6 +1107,7 @@ export class AddressChangeService {
             req.newDistanceM,
             deliveryId,
             req.newRouteSnapshotId,
+            newFeeApplied,
           ],
         );
 
@@ -1054,6 +1116,7 @@ export class AddressChangeService {
             `UPDATE app.orders
              SET recipient_name = $1, recipient_phone = $2, address_text = $3, address_lat = $4, address_lng = $5,
                  fee_estimate_distance_m = $6,
+                 fee_estimate_vnd = COALESCE($9, fee_estimate_vnd),
                  route_snapshot_id = $8::uuid,
                  version = version + 1, updated_at = clock_timestamp()
              WHERE order_id = $7`,
@@ -1066,10 +1129,12 @@ export class AddressChangeService {
               req.newDistanceM,
               linkedOrderId,
               req.newRouteSnapshotId,
+              newFeeApplied,
             ],
           );
 
           const freshOrder = (await this.orders.findById(context, linkedOrderId))!;
+          const quoteToApply = newFeeApplied === null ? null : Math.max(0, newFeeApplied - (await this.#tipOf(context, freshOrder)));
           await this.orderRecorder.record(context, {
             order: freshOrder,
             type: 'address_change_accepted',
@@ -1081,6 +1146,7 @@ export class AddressChangeService {
               accepted_by: 'SHIPPER',
               driver_id: driver.driverId,
               new_address: req.newAddressText,
+              ...(quoteToApply === null ? {} : { quote_fee_vnd: quoteToApply, new_fee_vnd: newFeeApplied }),
             },
             operation: ADDRESS_CHANGE_OPERATIONS.deliveryDecide,
             requestId,

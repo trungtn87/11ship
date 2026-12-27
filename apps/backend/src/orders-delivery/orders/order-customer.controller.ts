@@ -124,6 +124,12 @@ export class OrderCustomerController {
     return { data: outcome.payload };
   }
 
+  @Post('orders/:order_id/address-change-request/preview')
+  @HttpCode(200)
+  async previewAddressChange(@Param('order_id') id: string, @Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    return { data: await this.addressChange.previewOrderChange(this.#principal(request), parseOrderId(id), parseCreateAddressChangeBody(body)) };
+  }
+
   @Post('orders/:order_id/address-change-request')
   @HttpCode(200)
   async requestAddressChange(
