@@ -111,55 +111,60 @@ async function office(bytes: Buffer, word: boolean) {
   }
 }
 
-function withoutStreamData(text: string) {
+function withoutStreamData(text: string): string {
+  const lengths = new Map<string, number | null>();
+  for (const match of text.matchAll(/(?:^|[\r\n])[ \t]*(\d+)[ \t]+(\d+)[ \t]+obj\s+(\d+)\s+endobj/g)) {
+    const key = `${match[1]} ${match[2]}`;
+    lengths.set(key, lengths.has(key) ? null : Number(match[3]));
+  }
   const objects = /(?:^|[\r\n])[ \t]*\d+[ \t]+\d+[ \t]+obj\b/g;
   let out = '';
   let from = 0;
   for (let found = objects.exec(text); found; found = objects.exec(text)) {
     let i = found.index + found[0].length;
-    objects.lastIndex = i;
-    let clean = '';
-    for (; i < text.length; ) {
+    let depth = 0;
+    let top = '';
+    for (;;) {
+      if (i >= text.length) return text;
       const c = text[i];
       if (c === '(') {
-        let depth = 1;
-        for (i++; i < text.length && depth; i++) {
+        let open = 1;
+        for (i++; i < text.length && open; i++) {
           if (text[i] === '\\') i++;
-          else if (text[i] === '(') depth++;
-          else if (text[i] === ')') depth--;
+          else if (text[i] === '(') open++;
+          else if (text[i] === ')') open--;
         }
-        if (depth) break;
-        clean += ' ';
+        if (open) return text;
+        if (depth === 1) top += ' ';
       } else if (c === '%') {
         while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i++;
       } else if (c === '<' && text[i + 1] === '<') {
-        clean += '<<';
+        depth++;
+        i += 2;
+      } else if (c === '>' && text[i + 1] === '>') {
+        if (--depth < 0) return text;
         i += 2;
       } else if (c === '<') {
         const close = text.indexOf('>', i);
-        if (close < 0) break;
+        if (close < 0) return text;
         i = close + 1;
-        clean += ' ';
-      } else if (text.startsWith('endobj', i)) {
+        if (depth === 1) top += ' ';
+      } else if (depth === 0 && text.startsWith('endobj', i)) {
         objects.lastIndex = i + 6;
         break;
-      } else if (text.startsWith('stream', i) && !/\w/.test(text[i - 1] ?? ' ') && /^(?:\r\n|\n)/.test(text.slice(i + 6, i + 8))) {
-        const lengths = [...clean.matchAll(/\/Length\s+(\d+)(?:\s+(\d+)\s+R\b)?/g)];
-        if (lengths.length !== 1) break;
-        let length = Number(lengths[0][1]);
-        if (lengths[0][2] !== undefined) {
-          const ref = new RegExp(`(?:^|[\\r\\n])[ \\t]*${length}[ \\t]+\\d+[ \\t]+obj\\s+(\\d+)\\s+endobj`).exec(text);
-          if (!ref) break;
-          length = Number(ref[1]);
-        }
+      } else if (depth === 0 && text.startsWith('stream', i) && />>\s*$/.test(text.slice(Math.max(0, i - 8), i)) && /^(?:\r\n|\n)/.test(text.slice(i + 6, i + 8))) {
+        const declared = [...top.matchAll(/\/Length\s+(\d+)(?:\s+(\d+)\s+R\b)?/g)];
+        if (declared.length !== 1) return text;
+        const length = declared[0][2] === undefined ? Number(declared[0][1]) : lengths.get(`${declared[0][1]} ${declared[0][2]}`);
+        if (length === undefined || length === null) return text;
         const start = i + (text[i + 6] === '\r' ? 8 : 7);
         const end = start + length;
-        if (!Number.isSafeInteger(end) || !/^(?:\r\n|\n|\r)?endstream\b/.test(text.slice(end, end + 12))) break;
+        if (!Number.isSafeInteger(end) || !/^(?:\r\n|\n|\r)?endstream\b/.test(text.slice(end, end + 12))) return text;
         out += text.slice(from, start);
         from = end;
         i = end;
       } else {
-        clean += c;
+        if (depth === 1) top += c;
         i++;
       }
     }
