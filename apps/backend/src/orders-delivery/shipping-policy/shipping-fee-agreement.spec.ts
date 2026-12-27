@@ -388,22 +388,21 @@ describe('ADDRESS_FEE: an approved address change reprices an agreed fee', () =>
 describe('ADDRESS_FEE_REVISE: an accepted agreement takes the new fee and keeps its Shipper', () => {
   const accepted = (over: Partial<Agreement> = {}) => agreed({ status: 'ACCEPTED', boundDriverId: D1, finalFeeVnd: 25000, ...over });
 
-  it('changes the final fee only; the bound Shipper, the proposal and the status stay', () => {
-    const t = okOf(run(accepted(), { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000 }));
-    expect(t.patch).toMatchObject({ finalFeeVnd: 32000, revisionFeeVnd: null, revisionBy: null });
+  it('binds the new fee to the Shipper who holds the trip now; status and proposal stay', () => {
+    const t = okOf(run(accepted(), { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000, driverId: D2 }));
+    expect(t.patch).toMatchObject({ finalFeeVnd: 32000, boundDriverId: D2, revisionFeeVnd: null, revisionBy: null });
     expect(t.patch).not.toHaveProperty('status');
-    expect(t.patch).not.toHaveProperty('boundDriverId');
     expect(t.patch).not.toHaveProperty('proposedFeeVnd');
-    expect(t).toMatchObject({ eventType: 'ADDRESS_FEE_REVISED', amountVnd: 32000, driverId: D1 });
+    expect(t).toMatchObject({ eventType: 'ADDRESS_FEE_REVISED', amountVnd: 32000, driverId: D2 });
   });
 
   it('drops a pending revision the Shipper had asked for', () => {
-    const t = okOf(run(accepted({ revisionFeeVnd: 28000, revisionBy: D1 }), { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000 }));
+    const t = okOf(run(accepted({ revisionFeeVnd: 28000, revisionBy: D1 }), { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000, driverId: D2 }));
     expect(t.patch).toMatchObject({ revisionFeeVnd: null, revisionBy: null, answerExpiresAtMs: null });
   });
 
   it('works even when an answer clock is past due', () => {
-    const t = run(accepted({ answerExpiresAtMs: T0 - 1 }), { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000 });
+    const t = run(accepted({ answerExpiresAtMs: T0 - 1 }), { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000, driverId: D2 });
     expect(t.kind).toBe('ok');
   });
 
@@ -411,14 +410,13 @@ describe('ADDRESS_FEE_REVISE: an accepted agreement takes the new fee and keeps 
     ['a standard fee', agreed({ feeMode: 'STANDARD', status: 'ACCEPTED', boundDriverId: D1, finalFeeVnd: 25000 })],
     ['an agreement that is not accepted', agreed({ status: 'PROPOSED' })],
     ['an agreement still awaiting the customer', agreed({ status: 'AWAITING_CUSTOMER', boundDriverId: D1, pendingFeeVnd: 25000 })],
-    ['an accepted agreement without a Shipper', accepted({ boundDriverId: null })],
     ['a locked agreement', agreed({ status: 'LOCKED', boundDriverId: D1, finalFeeVnd: 25000 })],
   ])('is refused for %s', (_name, agreement) => {
-    expect(run(agreement, { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000 })).toEqual({ kind: 'refused', code: 'INVALID_STATE' });
+    expect(run(agreement, { type: 'ADDRESS_FEE_REVISE', amountVnd: 32000, driverId: D2 })).toEqual({ kind: 'refused', code: 'INVALID_STATE' });
   });
 
   it('refuses an amount that is not a valid fee', () => {
-    expect(run(accepted(), { type: 'ADDRESS_FEE_REVISE', amountVnd: -1 })).toEqual({ kind: 'refused', code: 'AMOUNT_INVALID' });
-    expect(run(accepted(), { type: 'ADDRESS_FEE_REVISE', amountVnd: 12.5 })).toEqual({ kind: 'refused', code: 'AMOUNT_INVALID' });
+    expect(run(accepted(), { type: 'ADDRESS_FEE_REVISE', amountVnd: -1, driverId: D2 })).toEqual({ kind: 'refused', code: 'AMOUNT_INVALID' });
+    expect(run(accepted(), { type: 'ADDRESS_FEE_REVISE', amountVnd: 12.5, driverId: D2 })).toEqual({ kind: 'refused', code: 'AMOUNT_INVALID' });
   });
 });

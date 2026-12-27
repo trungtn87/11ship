@@ -3,6 +3,7 @@ import { AddressChangeRequestRow } from './address-change-repository';
 
 export function feeAppliesOnAccept(req: AddressChangeRequestRow): boolean {
   return (
+    req.status === 'PENDING' &&
     req.targetActor === 'SHIPPER' &&
     req.newFeeVnd !== null &&
     req.originalFeeVnd !== null &&

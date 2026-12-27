@@ -282,7 +282,7 @@ export class ShippingFeeAgreementService {
     return outcome.kind === 'ok';
   }
 
-  async reviseAddressFee(context: TransactionContext, deliveryId: string, expectedFeeVnd: number, amountVnd: number, nowMs: number, note: string): Promise<boolean> {
+  async reviseAddressFee(context: TransactionContext, deliveryId: string, expectedFeeVnd: number, amountVnd: number, driverId: string, nowMs: number, note: string): Promise<boolean> {
     const found = await this.agreements.findByDelivery(context, deliveryId);
     const current = found === undefined ? undefined : await this.agreements.lock(context, found.agreementId);
     if (current === undefined || current.feeMode !== 'AGREED' || current.status !== 'ACCEPTED' || current.finalFeeVnd !== expectedFeeVnd) {
@@ -293,7 +293,7 @@ export class ShippingFeeAgreementService {
       expectedVersion: current.version,
       requestId: randomUUID(),
       nowMs,
-      action: { type: 'ADDRESS_FEE_REVISE', amountVnd },
+      action: { type: 'ADDRESS_FEE_REVISE', amountVnd, driverId },
       eventNote: note,
     });
     return outcome.kind === 'ok';

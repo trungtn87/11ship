@@ -35,6 +35,11 @@ function seenFeeOf(body: Record<string, unknown>): number | null {
   return value;
 }
 
+function seenFeeField(body: Record<string, unknown>): { seenFeeVnd?: number } {
+  const seen = seenFeeOf(body);
+  return seen === null ? {} : { seenFeeVnd: seen };
+}
+
 function seenRequestOf(body: Record<string, unknown>): { readonly changeRequestId?: string } {
   const value = body.change_request_id;
   if (value === undefined || value === null) {
@@ -94,7 +99,7 @@ export function parseCreateAddressChangeBody(body: unknown): CreateAddressChange
     throw new AppError('VERSION_CONFLICT');
   }
 
-  return { recipientName, recipientPhone, addressText, lat, lng, note, expectedVersion, seenFeeVnd: seenFeeOf(b) };
+  return { recipientName, recipientPhone, addressText, lat, lng, note, expectedVersion, ...seenFeeField(b) };
 }
 
 export function parseDecideAddressChangeBody(body: unknown): DecideAddressChangeInput {
@@ -114,7 +119,7 @@ export function parseDecideAddressChangeBody(body: unknown): DecideAddressChange
     throw new AppError('VERSION_CONFLICT');
   }
 
-  return { accept: b.accept, reason, expectedVersion, seenFeeVnd: seenFeeOf(b), ...seenRequestOf(b) };
+  return { accept: b.accept, reason, expectedVersion, ...seenFeeField(b), ...seenRequestOf(b) };
 }
 
 export function parseCancelAddressChangeBody(body: unknown): CancelAddressChangeInput {

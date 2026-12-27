@@ -1,8 +1,4 @@
 -- Up Migration
--- Owner decision 2026-12-27 (review c48e483): when the Shipper holds the trip, an approved address change applies the new fee only if the customer and the Shipper both
--- saw exactly that fee before agreeing. Each side echoes the fee it saw (customer_seen_fee_vnd when the request is sent, driver_seen_fee_vnd when the Shipper agrees);
--- a missing or different echo (older app) keeps the old fee as before. One new agreement event type records the revised fee of an accepted agreement that keeps its Shipper.
--- Forward-only: no row is touched, the new columns are nullable and constraints are only widened.
 
 ALTER TABLE app.address_change_requests
   ADD COLUMN customer_seen_fee_vnd bigint,

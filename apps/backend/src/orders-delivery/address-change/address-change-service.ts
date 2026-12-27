@@ -61,7 +61,7 @@ export class AddressChangeService {
   private async updateStandardAddressFee(context: TransactionContext, deliveryId: string, feeVnd: number): Promise<void> {
     await context.query(
       `UPDATE app.shipping_fee_agreements
-          SET address_fee_vnd = $2, final_fee_vnd = $2, version = version + 1, updated_at = clock_timestamp()
+          SET address_fee_vnd = $2, final_fee_vnd = $2, revision_fee_vnd = NULL, revision_by = NULL, answer_expires_at = NULL, version = version + 1, updated_at = clock_timestamp()
         WHERE delivery_id = $1::uuid AND fee_mode = 'STANDARD' AND status = 'ACCEPTED'`,
       [deliveryId, feeVnd],
     );
@@ -190,17 +190,17 @@ export class AddressChangeService {
     return { originalFeeVnd, originalDistanceM, newLat, newLng, newDistanceM, newFeeVnd, feeDifferenceVnd, newRouteSnapshotId };
   }
 
-  async applySeenFee(context: TransactionContext, delivery: DeliveryRow, req: AddressChangeRequestRow, driverSeenFeeVnd: number | null, nowMs: number): Promise<number | null> {
+  async applySeenFee(context: TransactionContext, delivery: DeliveryRow, req: AddressChangeRequestRow, driverSeenFeeVnd: number | null, driverId: string, nowMs: number): Promise<number | null> {
     const newFeeVnd = seenFeeToApply(req, delivery.feeVnd, driverSeenFeeVnd);
     if (newFeeVnd === null || delivery.feeVnd === null) {
       return null;
     }
     const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
-    if (agreement === undefined) {
+    if (agreement === undefined || agreement.payer !== 'CUSTOMER') {
       return null;
     }
     if (agreement.feeMode === 'AGREED') {
-      const revised = await this.agreements.reviseAddressFee(context, delivery.deliveryId, delivery.feeVnd, newFeeVnd, nowMs, 'Phí giao theo địa chỉ mới, khách và shipper đã thấy phí trước khi đồng ý');
+      const revised = await this.agreements.reviseAddressFee(context, delivery.deliveryId, delivery.feeVnd, newFeeVnd, driverId, nowMs, 'Phí giao theo địa chỉ mới, khách và shipper đã thấy phí trước khi đồng ý');
       return revised ? newFeeVnd : null;
     }
     if (agreement.feeMode === 'STANDARD' && agreement.status === 'ACCEPTED') {
@@ -1087,7 +1087,7 @@ export class AddressChangeService {
         }
 
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
-        const newFeeApplied = await this.applySeenFee(context, delivery, req, input.seenFeeVnd ?? null, nowMs);
+        const newFeeApplied = await this.applySeenFee(context, delivery, req, input.seenFeeVnd ?? null, driver.driverId, nowMs);
         await context.query(
           `UPDATE app.deliveries
            SET recipient_name = $1, recipient_phone = $2, dropoff_address_text = $3,
