@@ -238,6 +238,9 @@ export class OpsDiscordDispatcher {
         summary.skipped += 1;
         continue;
       }
+      if (!(await this.transactions.withTransaction((context) => this.incidents.stillPending(context, row.notificationId)))) {
+        continue;
+      }
       let result: DiscordResult;
       try {
         result = await this.client.post(url, buildDiscordBody(row, this.environment));
