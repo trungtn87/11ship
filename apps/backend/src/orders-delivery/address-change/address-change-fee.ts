@@ -25,3 +25,7 @@ export function seenFeeToApply(req: AddressChangeRequestRow, deliveryFeeVnd: num
   }
   return newFeeVnd;
 }
+
+export function requesterPaysFee(payer: string | undefined): boolean {
+  return payer === 'CUSTOMER' || payer === 'SENDER';
+}

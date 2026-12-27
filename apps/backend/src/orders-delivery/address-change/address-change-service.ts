@@ -25,7 +25,7 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { ADDRESS_CHANGE_EXPIRY_MS, ADDRESS_CHANGE_OPERATIONS, AddressChangeTargetActor } from './address-change-constants';
 import { AddressChangeRepository, AddressChangeRequestRow, NewAddressChangeRequest } from './address-change-repository';
 import { CancelAddressChangeInput, CreateAddressChangeInput, DecideAddressChangeInput } from './address-change-validation';
-import { coordsEqual, seenFeeToApply } from './address-change-fee';
+import { coordsEqual, requesterPaysFee, seenFeeToApply } from './address-change-fee';
 import { addressChangeView } from './address-change-views';
 
 function previewView(q: { originalFeeVnd: number | null; newFeeVnd: number | null; feeDifferenceVnd: number | null; newLat: number | null; newLng: number | null }): JsonObject {
@@ -196,7 +196,7 @@ export class AddressChangeService {
       return null;
     }
     const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
-    if (agreement === undefined || agreement.payer !== 'CUSTOMER') {
+    if (agreement === undefined || !requesterPaysFee(agreement.payer)) {
       return null;
     }
     if (agreement.feeMode === 'AGREED') {
@@ -326,7 +326,7 @@ export class AddressChangeService {
           expiresAtMs,
           orderVersion: order.version,
           deliveryVersion: running?.version ?? null,
-          customerSeenFeeVnd: input.seenFeeVnd ?? null,
+          customerSeenFeeVnd: requesterPaysFee(running?.feePayer) ? (input.seenFeeVnd ?? null) : null,
         };
 
         await this.addressChangeRepo.insert(context, newReq);
@@ -899,7 +899,7 @@ export class AddressChangeService {
           expiresAtMs,
           orderVersion: null,
           deliveryVersion: delivery.version,
-          customerSeenFeeVnd: input.seenFeeVnd ?? null,
+          customerSeenFeeVnd: requesterPaysFee(delivery.feePayer) ? (input.seenFeeVnd ?? null) : null,
         };
         await this.addressChangeRepo.insert(context, newReq);
 

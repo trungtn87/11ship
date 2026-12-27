@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { seenFeeToApply } from './address-change-fee';
+import { requesterPaysFee, seenFeeToApply } from './address-change-fee';
 import { AddressChangeService } from './address-change-service';
 import { AddressChangeRequestRow } from './address-change-repository';
 import { addressChangeView, feeAppliesOnAccept } from './address-change-views';
@@ -76,12 +76,20 @@ describe('AddressChangeService.applySeenFee applies the fee to the agreement kin
     expect(await run({ feeMode: 'AGREED', status: 'ACCEPTED', payer: 'CUSTOMER' }, req(), 35_000, false)).toEqual({ result: null, calls: ['revise:25000->35000:drv-now'] });
   });
 
+  it.each(['CUSTOMER', 'SENDER'])('applies a fee the requesting customer pays as %s (courier included)', async (payer) => {
+    expect((await run({ feeMode: 'AGREED', status: 'ACCEPTED', payer }, req(), 35_000)).result).toBe(35_000);
+  });
+
+  it('keeps the old fee when the Recipient pays, who has not agreed to it', async () => {
+    expect(await run({ feeMode: 'AGREED', status: 'ACCEPTED', payer: 'RECIPIENT' }, req(), 35_000)).toEqual({ result: null, calls: [] });
+  });
+
   it('updates a standard accepted fee directly', async () => {
     expect(await run({ feeMode: 'STANDARD', status: 'ACCEPTED', payer: 'CUSTOMER' }, req(), 35_000)).toEqual({ result: 35_000, calls: ['sql:standard-clears-revision:35000'] });
   });
 
   it.each([
-    ['a standard agreement that is not accepted', { feeMode: 'STANDARD', status: 'LOCKED' }],
+    ['a standard agreement that is not accepted', { feeMode: 'STANDARD', status: 'LOCKED', payer: 'CUSTOMER' }],
     ['a trip with no agreement', undefined],
     ['a fee the Shop pays, which the Shop has not seen', { feeMode: 'AGREED', status: 'ACCEPTED', payer: 'SHOP' }],
     ['a fee the Shop pays on a standard trip', { feeMode: 'STANDARD', status: 'ACCEPTED', payer: 'SHOP' }],
@@ -92,5 +100,11 @@ describe('AddressChangeService.applySeenFee applies the fee to the agreement kin
   it('does not even look at the agreement when a side saw another fee', async () => {
     expect(await run({ feeMode: 'AGREED', status: 'ACCEPTED', payer: 'CUSTOMER' }, req(), 30_000)).toEqual({ result: null, calls: [] });
     expect(await run({ feeMode: 'AGREED', status: 'ACCEPTED', payer: 'CUSTOMER' }, req({ customerSeenFeeVnd: null }), 35_000)).toEqual({ result: null, calls: [] });
+  });
+});
+
+describe('who pays decides whether the customer echo counts', () => {
+  it('counts only when the requester is the payer', () => {
+    expect(['CUSTOMER', 'SENDER', 'RECIPIENT', 'SHOP', undefined].map(requesterPaysFee)).toEqual([true, true, false, false, false]);
   });
 });
