@@ -10,8 +10,15 @@ const ADDRESS_MAX = 200;
 const EMAIL_MAX = 100;
 const NATIONAL_ID = /^[0-9]{12}$/;
 const TAX_CODE = /^([0-9]{10}|[0-9]{12}|[0-9]{10}-[0-9]{3})$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_LOCAL = /^[^\s@.]+(\.[^\s@.]+)*$/;
+const EMAIL_LABEL = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+function emailOk(value: string): boolean {
+  const parts = value.split('@');
+  const labels = parts[1]?.split('.') ?? [];
+  return parts.length === 2 && EMAIL_LOCAL.test(parts[0] ?? '') && labels.length >= 2 && labels.every((label) => EMAIL_LABEL.test(label)) && (labels.at(-1) ?? '').length >= 2;
+}
 
 function invalid(field: string): never {
   throw new InvoiceBuyerInvalidError(field);
@@ -50,7 +57,7 @@ export function parseInvoiceBuyer(raw: unknown): InvoiceBuyer {
   }
   const common = { name: text(source, 'name', NAME_MAX), address: text(source, 'address', ADDRESS_MAX) };
   const email = source.email === undefined ? null : text(source, 'email', EMAIL_MAX);
-  if (email !== null && !EMAIL.test(email)) {
+  if (email !== null && !emailOk(email)) {
     return invalid(`${INVOICE_BUYER_FIELD}.email`);
   }
   return type === 'personal'

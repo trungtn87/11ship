@@ -18,6 +18,10 @@ function fieldOf(raw: unknown): string | undefined {
 }
 
 describe('parseInvoiceBuyer', () => {
+  it.each(['a@b.com', 'a.b+c@mail.example.co.uk', 'ketoan@xn--abc.vn', 'A_b-c@sub.domain-x.vn'])('accepts the ordinary email %s', (email) => {
+    expect(parseInvoiceBuyer({ ...COMPANY, email })).toMatchObject({ email });
+  });
+
   it('accepts a personal buyer, trims the text and keeps the email optional', () => {
     expect(parseInvoiceBuyer(PERSONAL)).toEqual({ type: 'personal', name: 'Nguyễn Văn A', nationalId: '012345678901', address: '1 Lê Lợi, Quận 1', email: null });
   });
@@ -54,6 +58,7 @@ describe('parseInvoiceBuyer', () => {
     ['a branch tax code with the wrong suffix', { ...COMPANY, tax_code: '0101234567-01' }, 'invoice_buyer.tax_code'],
     ['an empty email', { ...COMPANY, email: '' }, 'invoice_buyer.email'],
     ['a malformed email', { ...COMPANY, email: 'not-an-email' }, 'invoice_buyer.email'],
+    ...['a@b..com', 'a@.example.com', 'a@b.com.', '.a@b.com', 'a.@b.com', 'a..b@b.com', 'a@-b.com', 'a@b-.com', 'a@b.c', 'a@b', 'a@b@c.com'].map((email) => [`the email ${email}`, { ...COMPANY, email }, 'invoice_buyer.email'] as [string, unknown, string]),
     ['an email over 100 characters', { ...COMPANY, email: `${'a'.repeat(95)}@e.test` }, 'invoice_buyer.email'],
     ['a null email', { ...COMPANY, email: null }, 'invoice_buyer.email'],
   ])('rejects %s and names the field', (_name, raw, field) => {

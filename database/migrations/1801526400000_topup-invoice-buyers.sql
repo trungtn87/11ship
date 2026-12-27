@@ -15,8 +15,8 @@ CREATE TABLE app.topup_invoice_buyers (
   CONSTRAINT topup_invoice_buyers_user_fk FOREIGN KEY (user_id) REFERENCES app.users (user_id) ON DELETE RESTRICT,
   CONSTRAINT topup_invoice_buyers_kind_ck CHECK (owner_kind IN ('DRIVER', 'SHOP')),
   CONSTRAINT topup_invoice_buyers_type_ck CHECK (
-    (buyer_type = 'personal' AND national_id ~ '^[0-9]{12}$' AND tax_code IS NULL)
-    OR (buyer_type = 'company' AND tax_code ~ '^([0-9]{10}|[0-9]{12}|[0-9]{10}-[0-9]{3})$' AND national_id IS NULL)
+    (buyer_type = 'personal' AND national_id IS NOT NULL AND national_id ~ '^[0-9]{12}$' AND tax_code IS NULL)
+    OR (buyer_type = 'company' AND tax_code IS NOT NULL AND tax_code ~ '^([0-9]{10}|[0-9]{12}|[0-9]{10}-[0-9]{3})$' AND national_id IS NULL)
   ),
   CONSTRAINT topup_invoice_buyers_text_ck CHECK (btrim(name) <> '' AND btrim(address) <> '' AND (email IS NULL OR btrim(email) <> ''))
 );

@@ -312,7 +312,7 @@ describe('E-invoice buyer information on a Shipper top-up request', () => {
 
     it('rejects rows that break the format rules of the table', async () => {
       const user = await newShipper({ driver: false });
-      for (const bad of [{ national_id: '1234' }, { buyer_type: 'company', national_id: null, tax_code: '123' }, { buyer_type: 'company', national_id: '012345678901', tax_code: '0101234567' }, { name: '  ' }, { owner_kind: 'OTHER' }]) {
+      for (const bad of [{ national_id: '1234' }, { national_id: null }, { buyer_type: 'company', national_id: null, tax_code: null }, { buyer_type: 'company', national_id: null, tax_code: '123' }, { buyer_type: 'company', national_id: '012345678901', tax_code: '0101234567' }, { name: '  ' }, { owner_kind: 'OTHER' }]) {
         await inRollback(async (client) => {
           await expect(client.query(...insertBuyer(user.userId, bad))).rejects.toThrow();
         });
