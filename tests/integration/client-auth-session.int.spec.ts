@@ -22,6 +22,7 @@ import {
   randomPhone,
   registerLegacyUser,
   rowLockWaiters,
+  rowLockWaitersRunning,
   sessionIdOfToken,
   setUserStatus,
   startAuthApp,
@@ -566,7 +567,7 @@ describe('M01.04 — client login, me, context, logout', () => {
           });
           let attempt: LoginAttempt | undefined;
           try {
-            await eventually(async () => (await rowLockWaiters(app.pool)) >= 1, 'the login waits on the phone bucket row lock');
+            await eventually(async () => (await rowLockWaitersRunning(app.pool, '%client_login_failures%')) >= 1, 'the login waits on the phone bucket row lock');
             expect(order).toEqual([]);
           } finally {
             release();
