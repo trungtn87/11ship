@@ -219,15 +219,3 @@ f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/driver-migration.int.
 f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/shop-business-hours-migration.int.spec.ts:generic-api-key:95
 f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/shop-migration.int.spec.ts:generic-api-key:105
 f7e113f11d0e58c5a3a81ea0ae94a63122da8685:tests/integration/staging-fixture-migration.int.spec.ts:generic-api-key:105
-6cceff130203b3d258e3a86c1881922e5336ff36:tests/integration/auth-migration.int.spec.ts:generic-api-key:159
-6cceff130203b3d258e3a86c1881922e5336ff36:tests/integration/customer-schema-migration.int.spec.ts:generic-api-key:182
-6cceff130203b3d258e3a86c1881922e5336ff36:tests/integration/driver-migration.int.spec.ts:generic-api-key:118
-6cceff130203b3d258e3a86c1881922e5336ff36:tests/integration/shop-business-hours-migration.int.spec.ts:generic-api-key:95
-6cceff130203b3d258e3a86c1881922e5336ff36:tests/integration/shop-migration.int.spec.ts:generic-api-key:105
-6cceff130203b3d258e3a86c1881922e5336ff36:tests/integration/staging-fixture-migration.int.spec.ts:generic-api-key:105
-54c7d347d1a1d277a94f59d9125710b1efb4017c:tests/integration/auth-migration.int.spec.ts:generic-api-key:159
-54c7d347d1a1d277a94f59d9125710b1efb4017c:tests/integration/customer-schema-migration.int.spec.ts:generic-api-key:182
-54c7d347d1a1d277a94f59d9125710b1efb4017c:tests/integration/driver-migration.int.spec.ts:generic-api-key:118
-54c7d347d1a1d277a94f59d9125710b1efb4017c:tests/integration/shop-business-hours-migration.int.spec.ts:generic-api-key:95
-54c7d347d1a1d277a94f59d9125710b1efb4017c:tests/integration/shop-migration.int.spec.ts:generic-api-key:105
-54c7d347d1a1d277a94f59d9125710b1efb4017c:tests/integration/staging-fixture-migration.int.spec.ts:generic-api-key:105
