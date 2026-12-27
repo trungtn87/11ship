@@ -144,7 +144,7 @@ export class ShippingFeeAgreementRepository {
     const result = await context.query<{ fee_estimate_vnd: string | null; fee_quote_vnd: string | null; legacy_address_change: boolean }>(
       `SELECT o.fee_estimate_vnd::text AS fee_estimate_vnd,
               (SELECT e.details->>'quote_fee_vnd' FROM app.order_events e WHERE e.order_id = o.order_id AND (e.type IN ('order.placed', 'order.customer_edited') OR (e.type = 'order.address_change_accepted' AND e.details ? 'quote_fee_vnd')) ORDER BY e.at DESC, e.event_id DESC LIMIT 1) AS fee_quote_vnd,
-              EXISTS (SELECT 1 FROM app.order_events e WHERE e.order_id = o.order_id AND e.type = \'order.address_change_accepted\' AND NOT (e.details ? \'quote_fee_vnd\') AND NOT EXISTS (SELECT 1 FROM app.address_change_requests r WHERE r.change_request_id::text = e.details->>\'change_request_id\' AND COALESCE(r.fee_difference_vnd, 0) = 0)) AS legacy_address_change
+              EXISTS (SELECT 1 FROM app.order_events e WHERE e.order_id = o.order_id AND e.type = \'order.address_change_accepted\' AND NOT (e.details ? \'quote_fee_vnd\') AND NOT EXISTS (SELECT 1 FROM app.address_change_requests r WHERE r.order_id = o.order_id AND r.change_request_id::text = e.details->>\'change_request_id\' AND COALESCE(r.fee_difference_vnd, 0) = 0 AND (r.new_lat IS NULL OR (r.new_lat = r.original_lat AND r.new_lng = r.original_lng)))) AS legacy_address_change
          FROM app.deliveries d JOIN app.orders o ON o.order_id = d.order_id WHERE d.delivery_id = $1::uuid`,
       [deliveryId],
     );
