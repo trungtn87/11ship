@@ -128,6 +128,7 @@ function withoutStreamData(text: string): string {
     for (;;) {
       if (i >= text.length) return text;
       const c = text[i];
+      if (!text.startsWith('stream', i) && c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t' && c !== '\f' && c !== '\0') closedAt = -1;
       if (c === '(') {
         let open = 1;
         for (i++; i < text.length && open; i++) {
@@ -154,7 +155,7 @@ function withoutStreamData(text: string): string {
       } else if (depth === 0 && text.startsWith('endobj', i)) {
         objects.lastIndex = i + 6;
         break;
-      } else if (depth === 0 && text.startsWith('stream', i) && closedAt >= 0 && /^\s*$/.test(text.slice(closedAt, i)) && /^(?:\r\n|\n)/.test(text.slice(i + 6, i + 8))) {
+      } else if (depth === 0 && text.startsWith('stream', i) && closedAt >= 0 && /^(?:\r\n|\n)/.test(text.slice(i + 6, i + 8))) {
         const declared = [...top.matchAll(/\/Length\s+(\d+)(?:\s+(\d+)\s+R\b)?/g)];
         if (declared.length !== 1) return text;
         const length = declared[0][2] === undefined ? Number(declared[0][1]) : lengths.get(`${declared[0][1]} ${declared[0][2]}`);

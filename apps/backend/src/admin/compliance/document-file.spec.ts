@@ -78,6 +78,10 @@ describe('administrative document validation', () => {
     expect((await file(wrap(`/Length ${random.length}`, random))).sha256).toHaveLength(64);
     const spaced = wrap('/Length 3000000', random).toString('latin1').replace('>>\nstream', '>>\n         \r\n  stream');
     expect((await file(Buffer.from(spaced, 'latin1'))).sha256).toHaveLength(64);
+    const hostileStart = Date.now();
+    const hostile = Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj\n<</Type /Catalog>>\nendobj\n3 0 obj\n<</Length 1>>' + ' '.repeat(2_000_000) + 'x' + 'stream\n'.repeat(60_000) + 'endobj\ntrailer <</Root 1 0 R>>\nstartxref\n12\n%%EOF', 'latin1')]);
+    await file(hostile).catch(() => undefined);
+    expect(Date.now() - hostileStart).toBeLessThan(3000);
     await expect(file(wrap(`/Length ${body.length - 1}`, body))).rejects.toThrow();
     await expect(file(wrap(`/Length ${body.length} /Length 5`, body))).rejects.toThrow();
     await expect(file(wrap(`/JS 9 0 R /Length ${body.length}`, body))).rejects.toThrow();
