@@ -162,6 +162,21 @@ export const RECONCILE_REASON_CODE_LABEL: Record<ReconcileReasonCode, string> = 
   OTHER: 'Lý do khác',
 };
 
+export type CorrectionMode = 'REPLACE_EVIDENCE' | 'MONEY_RETURNED';
+export const CORRECTION_MODES: readonly CorrectionMode[] = ['REPLACE_EVIDENCE', 'MONEY_RETURNED'];
+export const CORRECTION_MODE_LABEL: Record<CorrectionMode, string> = {
+  REPLACE_EVIDENCE: 'Huỷ chứng từ sai và ghi chứng từ đúng (đã chuyển đủ tiền)',
+  MONEY_RETURNED: 'Huỷ chứng từ, ngân hàng đã trả tiền về (hoàn lại ví)',
+};
+export type CorrectionReasonCode = 'WRONG_AMOUNT' | 'WRONG_TRANSACTION' | 'BANK_RETURNED' | 'OTHER';
+export const CORRECTION_REASON_CODES: readonly CorrectionReasonCode[] = ['WRONG_AMOUNT', 'WRONG_TRANSACTION', 'BANK_RETURNED', 'OTHER'];
+export const CORRECTION_REASON_LABEL: Record<CorrectionReasonCode, string> = {
+  WRONG_AMOUNT: 'Chứng từ ghi sai số tiền',
+  WRONG_TRANSACTION: 'Chứng từ ghi sai mã giao dịch',
+  BANK_RETURNED: 'Ngân hàng đã trả tiền về',
+  OTHER: 'Lý do khác',
+};
+
 export interface WithdrawalEvent {
   readonly kind: string;
   readonly fromState: WithdrawalState | null;
@@ -260,6 +275,16 @@ export interface ReconcileCommand {
   readonly evidence?: OutgoingEvidenceInput;
   readonly destinationChecked?: boolean;
 }
+export interface CorrectCommand {
+  readonly key: string;
+  readonly withdrawalId: string;
+  readonly version: number;
+  readonly mode: CorrectionMode;
+  readonly reasonCode: CorrectionReasonCode;
+  readonly evidence?: OutgoingEvidenceInput;
+  readonly destinationChecked?: boolean;
+  readonly bankConfirmedReturned?: boolean;
+}
 export interface CommissionCommand {
   readonly key: string;
   readonly version: number;
@@ -301,6 +326,7 @@ export interface FinanceOpsSource {
   markPaid(command: MarkPaidCommand): Promise<FinanceOutcome>;
   reportReconciliation(command: ReportCommand): Promise<FinanceOutcome>;
   reconcile(command: ReconcileCommand): Promise<FinanceOutcome>;
+  correctEvidence(command: CorrectCommand): Promise<FinanceOutcome>;
   runCheck(command: CheckCommand): Promise<FinanceOutcome & { readonly result?: CheckResult }>;
   changeCommission(command: CommissionCommand): Promise<FinanceOutcome>;
 }
@@ -321,6 +347,7 @@ export const NOT_WIRED_FINANCE_OPS: FinanceOpsSource = {
   markPaid: async () => ({ kind: 'not-wired' }),
   reportReconciliation: async () => ({ kind: 'not-wired' }),
   reconcile: async () => ({ kind: 'not-wired' }),
+  correctEvidence: async () => ({ kind: 'not-wired' }),
   runCheck: async () => ({ kind: 'not-wired' }),
   changeCommission: async () => ({ kind: 'not-wired' }),
 };

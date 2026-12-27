@@ -17,6 +17,12 @@ import {
   LedgerKind,
   LEDGER_KINDS,
   LEDGER_KIND_LABEL,
+  CORRECTION_MODES,
+  CORRECTION_MODE_LABEL,
+  CORRECTION_REASON_CODES,
+  CORRECTION_REASON_LABEL,
+  CorrectionMode,
+  CorrectionReasonCode,
   OPS_MESSAGE,
   OpsOverview,
   OutgoingEvidenceInput,
@@ -884,6 +890,11 @@ export class WithdrawalDetailView {
   readonly #outcome = h('select', { id: 'wd-outcome', class: 'select' }, ...(['UNKNOWN', 'CONFIRMED_PAID', 'CONFIRMED_NOT_SENT_FINAL'] as const).map((outcome) => h('option', { value: outcome }, RECONCILE_OUTCOME_LABEL[outcome])));
   readonly #reasonCode = h('select', { id: 'wd-reason-code', class: 'select' }, ...(['STATEMENT_CONFIRMED', 'BANK_CONFIRMED_NOT_SENT', 'STILL_UNCLEAR', 'OTHER'] as const).map((code) => h('option', { value: code }, RECONCILE_REASON_CODE_LABEL[code])));
   readonly #notSent = h('input', { id: 'wd-not-sent', type: 'checkbox' });
+  readonly #corrMode = h('select', { id: 'wd-corr-mode', class: 'select' }, ...CORRECTION_MODES.map((mode) => h('option', { value: mode }, CORRECTION_MODE_LABEL[mode])));
+  readonly #corrReason = h('select', { id: 'wd-corr-reason', class: 'select' }, ...CORRECTION_REASON_CODES.map((code) => h('option', { value: code }, CORRECTION_REASON_LABEL[code])));
+  readonly #corrDestination = h('input', { id: 'wd-corr-destination', type: 'checkbox' });
+  readonly #corrReturned = h('input', { id: 'wd-corr-returned', type: 'checkbox' });
+  readonly #corrDestinationError = h('p', { class: 'hint', role: 'alert', hidden: true });
   readonly #errors: Record<'actual' | 'transactionId' | 'paidAt' | 'accountId' | 'destinationChecked', HTMLElement> = {
     actual: h('p', { class: 'hint', role: 'alert', hidden: true }),
     transactionId: h('p', { class: 'hint', role: 'alert', hidden: true }),
@@ -919,6 +930,8 @@ export class WithdrawalDetailView {
     }
     this.#destination.checked = false;
     this.#notSent.checked = false;
+    this.#corrDestination.checked = false;
+    this.#corrReturned.checked = false;
     this.root.replaceChildren();
   }
 
@@ -937,6 +950,10 @@ export class WithdrawalDetailView {
       this.#draw();
       return;
     }
+    const previous = this.#detail;
+    if (this.#pending === undefined && (previous === undefined || previous.version !== read.data.version || previous.state !== read.data.state)) {
+      this.#resetForms();
+    }
     this.#detail = read.data;
     const needsAccounts = read.data.rights.canConfirm || read.data.rights.canReport || read.data.rights.canReconcile;
     if (needsAccounts) {
@@ -949,6 +966,18 @@ export class WithdrawalDetailView {
     }
     this.#read = { kind: 'not-wired' };
     this.#draw();
+  }
+
+  #resetForms(): void {
+    for (const input of [this.#actual, this.#transaction, this.#paidAt]) {
+      input.value = '';
+    }
+    this.#account.value = '';
+    for (const box of [this.#destination, this.#notSent, this.#corrDestination, this.#corrReturned]) {
+      box.checked = false;
+    }
+    this.#showErrors(undefined);
+    setMessage(this.#corrDestinationError, undefined);
   }
 
   #refreshAccounts(): void {
@@ -988,7 +1017,7 @@ export class WithdrawalDetailView {
           ['Số tiền yêu cầu', money(detail.amountVnd)],
           ['Tạo lúc', when(detail.createdAt)],
           ['Xử lý xong lúc', when(detail.resolvedAt)],
-          ['Kết quả', detail.outcome === null ? '—' : detail.outcome === 'PAID' ? 'Đã chuyển và ghi nhận' : detail.outcome === 'CANCELLED_BY_SHOP' ? 'Quán tự hủy, đã hoàn tiền' : detail.outcome === 'CANCELLED_BY_SHIPPER' ? 'Shipper tự hủy' : 'Đối soát: chắc chắn chưa chuyển, đã giải phóng tiền'],
+          ['Kết quả', detail.outcome === null ? '—' : detail.outcome === 'PAID' ? 'Đã chuyển và ghi nhận' : detail.outcome === 'CANCELLED_BY_SHOP' ? 'Quán tự hủy, đã hoàn tiền' : detail.outcome === 'CANCELLED_BY_SHIPPER' ? 'Shipper tự hủy' : detail.events.some((event) => event.kind === 'EVIDENCE_VOIDED') ? 'Đối soát: chứng từ đã huỷ, ngân hàng trả tiền về, đã hoàn lại tiền' : 'Đối soát: chắc chắn chưa chuyển, đã giải phóng tiền'],
         ]),
       ),
       this.#destinationBlock(detail),
@@ -1078,6 +1107,9 @@ export class WithdrawalDetailView {
     }
     if (detail.state === 'RECONCILIATION' && r.canReconcile) {
       blocks.push(this.#reconcileForm(detail));
+      if (detail.outgoing !== null) {
+        blocks.push(this.#correctionForm(detail));
+      }
     }
     return blocks.length === 0 ? undefined : h('div', {}, ...blocks);
   }
@@ -1136,6 +1168,25 @@ export class WithdrawalDetailView {
       ...(detail.outgoing === null ? this.#evidenceFields() : []),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận'), this.#errors.destinationChecked),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-not-sent' }, this.#notSent, ' Ngân hàng đã xác nhận lệnh chuyển CHƯA/KHÔNG được thực hiện (chỉ cho kết luận "chưa chuyển")')),
+      h('div', { class: 'detail-actions' }, go),
+    );
+  }
+
+  #correctionForm(detail: WithdrawalDetailOps): HTMLElement {
+    const go = primary('Kiểm tra và đính chính chứng từ', 'button');
+    go.disabled = this.#busy;
+    go.addEventListener('click', () => this.#attemptCorrection(detail));
+    return h(
+      'div',
+      { class: 'detail-block' },
+      h('h2', { class: 'subtitle' }, 'Đính chính chứng từ chuyển đi'),
+      h('p', { class: 'hint' }, 'Chỉ dùng khi chứng từ đã ghi bị sai. Chứng từ cũ được huỷ nhưng vẫn lưu vết. Cách 1: ghi chứng từ đúng khi đã chuyển đủ tiền. Cách 2: ngân hàng đã trả tiền về nên hoàn lại.'),
+      this.#field('Cách gỡ', 'wd-corr-mode', this.#corrMode),
+      this.#field('Căn cứ', 'wd-corr-reason', this.#corrReason),
+      h('p', { class: 'hint' }, 'Nếu chọn ghi chứng từ đúng: nhập đủ chứng từ dưới đây và tích xác nhận người nhận.'),
+      ...this.#evidenceFields(),
+      h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-corr-destination' }, this.#corrDestination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận của yêu cầu (chỉ cho "ghi chứng từ đúng")'), this.#corrDestinationError),
+      h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-corr-returned' }, this.#corrReturned, ' Ngân hàng đã xác nhận tiền được trả về (chỉ cho "ngân hàng đã trả tiền về")')),
       h('div', { class: 'detail-actions' }, go),
     );
   }
@@ -1276,6 +1327,62 @@ export class WithdrawalDetailView {
     );
   }
 
+  #attemptCorrection(detail: WithdrawalDetailOps): void {
+    if (this.#busy || this.#pending !== undefined) {
+      return;
+    }
+    const mode = this.#corrMode.value as CorrectionMode;
+    const reasonCode = this.#corrReason.value as CorrectionReasonCode;
+    if (!CORRECTION_MODES.includes(mode) || !CORRECTION_REASON_CODES.includes(reasonCode)) {
+      return;
+    }
+    const key = this.host.newKey();
+    if (mode === 'REPLACE_EVIDENCE') {
+      const checked = checkEvidence({ ...this.#draft(), destinationChecked: this.#corrDestination.checked }, detail.amountVnd, this.#accounts, this.host.now(), true);
+      this.#showErrors(checked);
+      setMessage(this.#errors.destinationChecked, undefined);
+      setMessage(this.#corrDestinationError, checked.errors.destinationChecked);
+      if (checked.ready === undefined) {
+        return;
+      }
+      if (checked.mismatch) {
+        setMessage(this.#errors.actual, `Số tiền đã chuyển khác số tiền yêu cầu (${money(detail.amountVnd)}): không thể ghi là đã chuyển đủ.`);
+        return;
+      }
+      const evidence = this.#evidence(checked.ready);
+      this.#confirmDialog(
+        'Đính chính chứng từ?',
+        'Chứng từ cũ sẽ bị huỷ (vẫn lưu vết) và chứng từ mới được ghi, yêu cầu hoàn chuyển sang đã chuyển. Không thể hoàn tác.',
+        [
+          ['Số tiền', money(checked.ready.actualVnd)],
+          ['Mã giao dịch', checked.ready.transactionId],
+          ['Tài khoản chuyển đi', checked.ready.accountLabel],
+          ['Chuyển lúc', formatDateTimeVn(checked.ready.paidAt)],
+          ['Căn cứ', CORRECTION_REASON_LABEL[reasonCode]],
+        ],
+        'Đính chính',
+        { label: 'Đính chính chứng từ', send: () => this.host.ops.correctEvidence({ key, withdrawalId: detail.withdrawalId, version: detail.version, mode, reasonCode, evidence, destinationChecked: true }) },
+      );
+      return;
+    }
+    this.#showErrors(undefined);
+    setMessage(this.#corrDestinationError, undefined);
+    if (!this.#corrReturned.checked) {
+      this.#notice.set('Chỉ chọn "ngân hàng đã trả tiền về" khi ngân hàng đã xác nhận. Hãy tích ô xác nhận.');
+      return;
+    }
+    this.#confirmDialog(
+      'Huỷ chứng từ và hoàn lại tiền?',
+      this.host.shop ? 'Chứng từ cũ sẽ bị huỷ (vẫn lưu vết) và tiền được hoàn về phí dịch vụ quán. Không thể hoàn tác.' : 'Chứng từ cũ sẽ bị huỷ (vẫn lưu vết) và tiền được hoàn về phí dịch vụ Shipper. Không thể hoàn tác.',
+      [
+        ['Số tiền yêu cầu', money(detail.amountVnd)],
+        ['Căn cứ', CORRECTION_REASON_LABEL[reasonCode]],
+      ],
+      'Hoàn lại tiền',
+      { label: 'Huỷ chứng từ và hoàn lại tiền', send: () => this.host.ops.correctEvidence({ key, withdrawalId: detail.withdrawalId, version: detail.version, mode, reasonCode, bankConfirmedReturned: true }) },
+    );
+  }
+
   #confirmDialog(title: string, description: string, rows: ReadonlyArray<readonly [string, string]>, goLabel: string, pending: Pending): void {
     const go = primary(goLabel, 'button');
     const cancel = secondary('Quay lại kiểm tra');
@@ -1363,6 +1470,7 @@ export class WithdrawalDetailView {
     const after = this.#detail;
     if (after !== undefined && before !== undefined && (after.state !== before.state || after.version !== before.version)) {
       this.#pending = undefined;
+      this.#resetForms();
       this.#draw();
       this.#notice.set(`Yêu cầu đã ở trạng thái "${WITHDRAWAL_STATE_LABEL[after.state]}". Đối chiếu với sao kê; không chuyển khoản thêm lần nào.`);
     }

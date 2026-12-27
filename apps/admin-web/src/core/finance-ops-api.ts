@@ -26,6 +26,7 @@ import {
   OPS_PAGE_SIZE,
   OpsOverview,
   OutgoingEvidenceInput,
+  CorrectCommand,
   ReconcileCommand,
   ReconciliationReason,
   ReconciliationView,
@@ -439,6 +440,14 @@ const query = (values: Record<string, string | undefined>): string => {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 };
 
+export function correctionBody(command: CorrectCommand): Record<string, unknown> {
+  const head = { expected_version: command.version, mode: command.mode, reason_code: command.reasonCode };
+  if (command.mode === 'REPLACE_EVIDENCE') {
+    return { ...head, ...(command.evidence === undefined ? {} : { evidence: evidenceBody(command.evidence) }), ...(command.destinationChecked === true ? { destination_checked: true } : {}) };
+  }
+  return { ...head, ...(command.bankConfirmedReturned === true ? { bank_confirmed_returned: true } : {}) };
+}
+
 const evidenceBody = (e: OutgoingEvidenceInput): Record<string, unknown> => ({
   actual_amount_vnd: e.actualVnd,
   bank_id: e.bankId,
@@ -550,6 +559,18 @@ export class AdminFinanceOpsApi extends ApiClient {
       anyData,
     );
   }
+  correctEvidence(csrf: string, command: CorrectCommand): Promise<ApiResult<unknown>> {
+    return this.call(
+      {
+        method: 'POST',
+        path: `${this.withdrawalsPath}/${encodeURIComponent(command.withdrawalId)}/correct-evidence`,
+        body: correctionBody(command),
+        csrf,
+        idempotencyKey: command.key,
+      },
+      anyData,
+    );
+  }
   check(csrf: string, command: CheckCommand): Promise<ApiResult<CheckResult>> {
     return this.call({ method: 'POST', path: '/admin/finance/reconciliation/check', body: {}, csrf, idempotencyKey: command.key }, parseCheckResult);
   }
@@ -582,6 +603,7 @@ export function createFinanceOpsSource(api: AdminFinanceOpsApi, session: CsrfPor
     markPaid: (command) => send((csrf) => api.markPaid(csrf, command)),
     reportReconciliation: (command) => send((csrf) => api.report(csrf, command)),
     reconcile: (command) => send((csrf) => api.reconcile(csrf, command)),
+    correctEvidence: (command) => send((csrf) => api.correctEvidence(csrf, command)),
     runCheck: async (command) => {
       const csrf = session.csrf();
       if (csrf === undefined) {
