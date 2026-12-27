@@ -41,6 +41,7 @@ class AddressChangeView {
     this.originalFeeVnd,
     this.newFeeVnd,
     this.feeDifferenceVnd,
+    this.feeAppliesOnAccept = false,
     this.note,
     this.rejectReason,
     required this.version,
@@ -66,6 +67,7 @@ class AddressChangeView {
       originalFeeVnd: (raw['original_fee_vnd'] as num?)?.toInt(),
       newFeeVnd: (raw['new_fee_vnd'] as num?)?.toInt(),
       feeDifferenceVnd: (raw['fee_difference_vnd'] as num?)?.toInt(),
+      feeAppliesOnAccept: raw['fee_applies_on_accept'] == true,
       note: raw['note'] as String?,
       rejectReason: raw['reject_reason'] as String?,
       version: (raw['version'] as num?)?.toInt() ?? 1,
@@ -87,6 +89,7 @@ class AddressChangeView {
   final int? originalFeeVnd;
   final int? newFeeVnd;
   final int? feeDifferenceVnd;
+  final bool feeAppliesOnAccept;
   final String? note;
   final String? rejectReason;
   final int version;
@@ -94,6 +97,7 @@ class AddressChangeView {
   final DateTime createdAt;
   final DateTime? resolvedAt;
 
+  int? get seenFeeVnd => feeAppliesOnAccept ? newFeeVnd : null;
   bool get isPending => status == 'PENDING' && !isExpired;
   bool get isAccepted => status == 'ACCEPTED';
   bool get isRejected => status == 'REJECTED';

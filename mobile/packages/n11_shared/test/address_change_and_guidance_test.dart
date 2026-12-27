@@ -156,6 +156,41 @@ void main() {
       expect(find.textContaining('giữ nguyên cước hiện tại; nếu cần điều chỉnh phí sẽ qua đề xuất phí riêng'), findsOneWidget);
     });
 
+    testWidgets('shows the new fee and sends it back only when the server says it applies', (WidgetTester tester) async {
+      Map<String, Object?> json(bool applies) => <String, Object?>{
+            'change_request_id': 'req-4',
+            'status': 'PENDING',
+            'is_expired': false,
+            'time_remaining_seconds': 120,
+            'source': 'ORDER',
+            'target_actor': 'SHIPPER',
+            'original_recipient': <String, Object?>{'name': 'A', 'phone': '090', 'address_text': 'Old'},
+            'new_recipient': <String, Object?>{'name': 'B', 'phone': '091', 'address_text': 'New'},
+            'original_fee_vnd': 25000,
+            'new_fee_vnd': 35000,
+            'fee_difference_vnd': 10000,
+            'fee_applies_on_accept': applies,
+            'version': 1,
+            'expires_at': DateTime.now().add(const Duration(minutes: 5)).toIso8601String(),
+            'created_at': DateTime.now().toIso8601String(),
+          };
+      final AddressChangeView applies = AddressChangeView.fromJson(json(true));
+      final AddressChangeView keeps = AddressChangeView.fromJson(json(false));
+      final AddressChangeView oldServer = AddressChangeView.fromJson(<String, Object?>{...json(true)}..remove('fee_applies_on_accept'));
+      expect(applies.seenFeeVnd, 35000);
+      expect(keeps.seenFeeVnd, isNull);
+      expect(oldServer.seenFeeVnd, isNull);
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: AddressChangeBanner(request: applies))));
+      expect(find.byKey(const Key('address-change-new-fee')), findsOneWidget);
+      expect(find.textContaining('phí mới được áp dụng'), findsOneWidget);
+      expect(find.textContaining('giữ nguyên cước hiện tại'), findsNothing);
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: AddressChangeBanner(request: keeps))));
+      expect(find.byKey(const Key('address-change-new-fee')), findsNothing);
+      expect(find.textContaining('giữ nguyên cước hiện tại'), findsOneWidget);
+    });
+
     testWidgets('renders AddressChangeRequestSheet with location picker support and text-only clear pin', (WidgetTester tester) async {
       String? submittedName;
       String? submittedAddress;

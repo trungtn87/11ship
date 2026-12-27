@@ -254,7 +254,7 @@ void main() {
     final HttpShipperDeliverySource shipper = HttpShipperDeliverySource(session: t.session);
     final HttpCustomerDeliverySource customer = HttpCustomerDeliverySource(session: t.session);
     await shipper.accept('d1', expectedVersion: 7, key: k);
-    await shipper.decideAddressChange('d1', accept: true, expectedVersion: 1, changeRequestId: 'c1', key: k);
+    await shipper.decideAddressChange('d1', accept: true, expectedVersion: 1, changeRequestId: 'c1', seenFeeVnd: 35000, key: k);
     await customer.counterAccept('d1', expectedVersion: 3, expectedFeeVnd: 28000, key: k);
     await customer.cancelAddressChange('d1', expectedVersion: 1, changeRequestId: 'c1', key: k);
     await HttpShopDeliverySource(session: t.session).answerCounter('d1', accept: false, expectedVersion: 3, expectedFeeVnd: 17000, key: k);
@@ -262,7 +262,7 @@ void main() {
     Map<String, Object?> bodyOf(String path) => jsonDecode(t.api.to('POST', path).single.body) as Map<String, Object?>;
     expect(bodyOf(paths[5]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 25000});
     expect(bodyOf(paths[0]), <String, Object?>{'expected_version': 7});
-    expect(bodyOf(paths[1]), <String, Object?>{'accept': true, 'expected_version': 1, 'change_request_id': 'c1'});
+    expect(bodyOf(paths[1]), <String, Object?>{'accept': true, 'expected_version': 1, 'change_request_id': 'c1', 'seen_fee_vnd': 35000});
     expect(bodyOf(paths[2]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 28000});
     expect(bodyOf(paths[3]), <String, Object?>{'expected_version': 1, 'change_request_id': 'c1'});
     expect(bodyOf(paths[4]), <String, Object?>{'expected_version': 3, 'expected_fee_vnd': 17000});

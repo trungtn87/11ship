@@ -61,7 +61,14 @@ class AddressChangeBanner extends StatelessWidget {
               'Địa chỉ mới: ${request.newRecipient.addressText}',
               style: const TextStyle(fontSize: 12, color: N11Colors.ink2),
             ),
-            if (request.targetActor == 'SHIPPER') ...<Widget>[
+            if (request.targetActor == 'SHIPPER' && request.feeAppliesOnAccept && request.newFeeVnd != null && request.originalFeeVnd != null) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                'Phí giao hàng: ${_formatMoney(request.originalFeeVnd!)} ➔ ${_formatMoney(request.newFeeVnd!)}$feeText. Khi bạn đồng ý, phí mới được áp dụng cho chuyến này.',
+                key: const Key('address-change-new-fee'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: N11Colors.black),
+              ),
+            ] else if (request.targetActor == 'SHIPPER') ...<Widget>[
               const SizedBox(height: 2),
               Text(
                 request.originalFeeVnd != null

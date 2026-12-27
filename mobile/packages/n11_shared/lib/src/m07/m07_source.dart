@@ -177,6 +177,7 @@ abstract class ShipperDeliverySource {
     required int expectedVersion,
     required String key,
     String? changeRequestId,
+    int? seenFeeVnd,
   }) => throw UnimplementedError();
 }
 

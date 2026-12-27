@@ -232,6 +232,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
     required int expectedVersion,
     required String key,
     String? changeRequestId,
+    int? seenFeeVnd,
   }) async =>
       _delivery(await _call(
         session,
@@ -242,6 +243,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
           if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
           'expected_version': expectedVersion,
           if (changeRequestId != null && changeRequestId.isNotEmpty) 'change_request_id': changeRequestId,
+          if (accept && seenFeeVnd != null) 'seen_fee_vnd': seenFeeVnd,
         },
         key: key,
       ));
