@@ -1470,6 +1470,7 @@ export class WithdrawalDetailView {
     const after = this.#detail;
     if (after !== undefined && before !== undefined && (after.state !== before.state || after.version !== before.version)) {
       this.#pending = undefined;
+      this.#resetForms();
       this.#draw();
       this.#notice.set(`Yêu cầu đã ở trạng thái "${WITHDRAWAL_STATE_LABEL[after.state]}". Đối chiếu với sao kê; không chuyển khoản thêm lần nào.`);
     }
