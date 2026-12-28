@@ -154,6 +154,11 @@ describe('M10 — food orders', () => {
       ok(await asShipper(driver, 'POST', '/driver/deliveries/' + did + '/complete', { expected_version: version }));
       expect(await customerView(alice, order.order_id)).toMatchObject({ status: 'COMPLETED', delivery: { state: 'completed' } });
       expect(await deliveryOf(order.order_id)).toHaveLength(1);
+      await timeoutDrain();
+      expect(await countRows(app.pool,
+        "SELECT 1 FROM app.notifications WHERE recipient_user_id=$1 AND target_id=$2 AND kind='ORDER_COMPLETED'",
+        [alice.userId, order.order_id],
+      )).toBe(1);
     });
   });
 
