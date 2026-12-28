@@ -15,6 +15,11 @@ class _MarketTransport extends FakeApiTransport {
   bool enabled = false;
   bool history = false;
   int feeds = 0;
+  bool broken = false;
+  bool historyBroken = false;
+  int seenHistory = 0;
+  bool owner = false;
+  late RankingGate ranking;
   @override
   Future<ApiResponse> send(String method, String pathAndQuery,
       {Map<String, String> headers = const {},
@@ -22,11 +27,14 @@ class _MarketTransport extends FakeApiTransport {
       Duration? timeout}) async {
     final uri = Uri.parse(pathAndQuery);
     if (uri.path == '/v1/market/config') {
+      if (broken) return json(503, {});
       return json(200, {
         'data': {'enabled': enabled}
       });
     }
     if (uri.path == '/v1/market/history') {
+      seenHistory++;
+      if (historyBroken) return json(503, {});
       return json(200, {
         'data': {'exists': history}
       });
@@ -68,6 +76,14 @@ Future<MarketGate> _pump(WidgetTester tester, _MarketTransport server,
   addTearDown(tester.view.reset);
   installAccountRoutes(server);
   installResetRoutes(server);
+  if (server.owner) {
+    server.routes['GET /v1/client-auth/me'] = (_, a, b, c) async => json(200, {
+          'data': {
+            ...identityJson(active: 'SHOP_OWNER'),
+            'available_roles': ['CUSTOMER', 'SHOP_OWNER']
+          }
+        });
+  }
   final session = createSessionController(ClientApp.food, _config,
       transport: server, bridge: FakeDeviceBridge());
   final flows = createFlows(ClientApp.food, session, _config,
@@ -86,6 +102,7 @@ Future<MarketGate> _pump(WidgetTester tester, _MarketTransport server,
   final ranking = RankingGate(flows.m02!.discovery)..start();
   final gate = MarketGate(MarketApi(flows))..start();
   addTearDown(ranking.dispose);
+  server.ranking = ranking;
   await tester.pumpWidget(foodApp(
       session: session,
       flows: flows,
@@ -114,6 +131,140 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+      'retain standalone shipment draft at off on off, missing config and history errors',
+      (tester) async {
+    final server = _MarketTransport();
+    final gate = await _pump(tester, server, login: true);
+    try {
+      await _tap(tester, find.text('Gọi ship'));
+      final field = find.byKey(const Key('m07-c-goods'));
+      expect(field, findsOneWidget);
+      await tester.enterText(field, 'Hộp nhỏ');
+      await tester.pumpAndSettle();
+      for (final mode in ['on', 'off', 'on', 'bad', 'on', 'nohistory', 'off']) {
+        server.enabled = mode == 'on';
+        server.broken = mode == 'bad';
+        server.historyBroken = mode == 'nohistory';
+        await gate.refresh();
+        await tester.pumpAndSettle();
+        expect(find.text('Hộp nhỏ'), findsOneWidget);
+        expect(gate.api.signed, isTrue);
+        expect(gate.enabled, server.enabled);
+      }
+      expect(server.to('POST', '/v1/customers/me/deliveries'), isEmpty);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      gate.dispose();
+    }
+  });
+  testWidgets(
+      'order tab visibility during an unavailable configuration with historical orders',
+      (tester) async {
+    final server = _MarketTransport()
+      ..enabled = true
+      ..history = true;
+    final gate = await _pump(tester, server, login: true);
+    try {
+      await _tap(tester, find.text('Đơn hàng'));
+      final market = find.byKey(const Key('customer-orders-part-market'));
+      expect(market, findsOneWidget);
+      await _tap(
+          tester, find.byKey(const Key('customer-orders-part-deliveries')));
+      final hub = tester.state(find.byType(CustomerDeliveryHub));
+      server.broken = true;
+      await gate.refresh();
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(CustomerDeliveryHub)), same(hub));
+      expect(gate.enabled, isFalse);
+      expect(gate.history, isTrue);
+      expect(server.seenHistory, 1);
+      expect(market, findsOneWidget);
+      server.enabled = false;
+      server.broken = false;
+      await gate.refresh();
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(CustomerDeliveryHub)), same(hub));
+      expect(market, findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      gate.dispose();
+    }
+  });
+
+  testWidgets(
+      'disable history server while already viewing past market orders then recover',
+      (tester) async {
+    final server = _MarketTransport()
+      ..enabled = true
+      ..history = true;
+    server.routes['GET /v1/market/orders?side=buy&page=0'] =
+        (_, a, b, c) async => json(200, {
+              'data': {'items': [], 'more': false}
+            });
+    final gate = await _pump(tester, server, login: true);
+    try {
+      await _tap(tester, find.text('Đơn hàng'));
+      final key = find.byKey(const Key('customer-orders-part-market'));
+      await _tap(tester, key);
+      expect(find.byType(MarketOrders), findsOneWidget);
+      server.enabled = false;
+      server.historyBroken = true;
+      await gate.refresh();
+      await tester.pumpAndSettle();
+      expect(gate.enabled, isFalse);
+      expect(gate.history, isFalse);
+      expect(find.byType(MarketOrders), findsOneWidget);
+      expect(key, findsOneWidget);
+      server.historyBroken = false;
+      await gate.refresh();
+      await tester.pumpAndSettle();
+      expect(key, findsOneWidget);
+      expect(gate.history, isTrue);
+      expect(find.byType(MarketOrders), findsOneWidget);
+      await tester.runAsync(() async {
+        await gate.api.session.logout();
+      });
+      await tester.pumpAndSettle();
+      expect(gate.showOrders, isFalse);
+      expect(gate.history, isFalse);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      gate.dispose();
+    }
+  });
+  testWidgets(
+      'signed-in shop owner toggling BXH independently with personal and shop tabs',
+      (tester) async {
+    final server = _MarketTransport()..owner = true;
+    final gate = await _pump(tester, server, login: true);
+    try {
+      expect(gate.api.session.identity?.activeRole, 'SHOP_OWNER');
+      await _tap(tester, find.text('Đơn hàng'));
+      expect(find.byKey(const Key('owner-orders-shop')), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('owner-orders-mine')));
+      for (final m in [true, false, true, false]) {
+        server.enabled = m;
+        final fake = server.ranking.discovery.api as FakeDiscoveryApi;
+        fake.rankingEnabled = !m;
+        await Future.wait([gate.refresh(), server.ranking.refresh()]);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('customer-orders-part-market')),
+            m ? findsOneWidget : findsNothing);
+        expect(find.byKey(const Key('tab-ranking')),
+            m ? findsNothing : findsOneWidget);
+        expect(find.text('Gọi ship'), findsOneWidget);
+        expect(find.text('Đơn món'), findsOneWidget);
+        expect(gate.api.session.identity?.activeRole, 'SHOP_OWNER');
+      }
+      await _tap(tester, find.byKey(const Key('owner-orders-shop')));
+      expect(find.byType(ShopOrdersTab), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      gate.dispose();
+    }
+  });
+
   testWidgets(
       'default closed, switching modes keeps food discovery, market filter and standalone delivery',
       (tester) async {

@@ -11,6 +11,8 @@ class MarketFailure implements Exception {
   @override
   String toString() => switch (code) {
         'MARKET_CLOSED' => 'Chợ đang tạm đóng. Đơn đã đặt vẫn được xử lý.',
+        'MARKET_STORAGE_UNAVAILABLE' =>
+          'Dữ liệu Chợ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
         'MARKET_UNAVAILABLE' =>
           'Tin đã thay đổi, hết hàng hoặc hết thời hạn. Hãy tải lại.',
         'MARKET_LIMIT' => 'Bạn đã đạt giới hạn tin đăng trong ngày.',
@@ -65,11 +67,12 @@ class MarketGate extends ChangeNotifier with WidgetsBindingObserver {
   final MarketApi api;
   bool enabled = false;
   bool history = false;
+  bool _pendingHistory = false;
   int _round = 0;
   String? _user;
   Timer? _timer;
   bool _active = true;
-  bool get showOrders => enabled || history;
+  bool get showOrders => enabled || history || _pendingHistory;
   void start() {
     WidgetsBinding.instance.addObserver(this);
     api.session.addListener(_changed);
@@ -84,33 +87,41 @@ class MarketGate extends ChangeNotifier with WidgetsBindingObserver {
     final user = api.session.identity?.userId;
     if (user != _user) {
       _user = user;
+      final visible = showOrders;
       history = false;
+      _pendingHistory = false;
+      if (visible != showOrders) notifyListeners();
       unawaited(refresh());
     }
   }
 
   Future<void> refresh() async {
     final round = ++_round;
-    bool next = false;
-    bool keep = history;
+    bool next;
     try {
-      final result = await api.request('config', guest: true);
-      next = result['enabled'] == true;
-      if (!next &&
-          api.signed &&
-          round == _round &&
-          result['enabled'] == false &&
-          !keep) {
-        keep = (await api.request('history'))['exists'] == true;
-      }
+      next = (await api.request('config', guest: true))['enabled'] == true;
     } on Object {
       next = false;
     }
     if (round != _round) return;
-    if (next != enabled || keep != history) {
+    final checkHistory = !next && api.signed && !history;
+    final pending = checkHistory && showOrders;
+    if (next != enabled || pending != _pendingHistory) {
       enabled = next;
-      history = keep;
+      _pendingHistory = pending;
       notifyListeners();
+    }
+    if (!checkHistory || round != _round) return;
+    try {
+      final exists = (await api.request('history'))['exists'];
+      if (round != _round || exists is! bool) return;
+      if (history != exists || _pendingHistory) {
+        history = exists;
+        _pendingHistory = false;
+        notifyListeners();
+      }
+    } on Object {
+      return;
     }
   }
 

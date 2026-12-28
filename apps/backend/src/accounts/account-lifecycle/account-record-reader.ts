@@ -1,3 +1,4 @@
+import { hasMarketOrdersTable, requireMarketStorage } from '../../platform/database/market-storage';
 import { Injectable } from '@nestjs/common';
 import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
@@ -46,10 +47,11 @@ export class AccountRecordReader {
 
   async ordersExist(context: TransactionContext, userId: string): Promise<boolean> {
     const who = await this.#who(context, userId);
+    const market = await hasMarketOrdersTable(context);
     return this.#flag(
       context,
       `SELECT EXISTS (SELECT 1 FROM app.orders WHERE customer_user_id = $1::uuid OR shop_id = ANY($2::uuid[]))
-           OR EXISTS (SELECT 1 FROM app.market_orders WHERE buyer = $1 OR seller = $1)
+           ${market ? 'OR EXISTS (SELECT 1 FROM app.market_orders WHERE buyer = $1 OR seller = $1)' : ''}
            OR EXISTS (SELECT 1 FROM app.order_chat_messages WHERE sender_user_id = $1::uuid) AS found`,
       [userId, who.shopIds],
     );
@@ -57,10 +59,13 @@ export class AccountRecordReader {
 
   async ordersActive(context: TransactionContext, userId: string): Promise<number> {
     const who = await this.#who(context, userId);
+    const market = await hasMarketOrdersTable(context);
+    if (market) await requireMarketStorage(context);
+    const activeMarket = market ? `(SELECT count(*)::int FROM app.market_order_state m
+      WHERE (m.buyer = $1 OR m.seller = $1) AND m.stage NOT IN ('completed','cancelled','expired','incident'))` : '0';
     return this.#count(
       context,
-      `SELECT count(*)::int + (SELECT count(*)::int FROM app.market_order_state m
-          WHERE (m.buyer = $1 OR m.seller = $1) AND m.stage NOT IN ('completed','cancelled','expired','incident')) AS n FROM app.orders o
+      `SELECT count(*)::int + ${activeMarket} AS n FROM app.orders o
         WHERE o.status = ANY($3::text[]) AND (o.customer_user_id = $1::uuid OR o.shop_id = ANY($2::uuid[]))`,
       [userId, who.shopIds, [...ACTIVE_ORDER_STATUSES]],
     );

@@ -4,6 +4,9 @@ ALTER TABLE app.system_settings ADD CONSTRAINT system_settings_key_ck CHECK (set
 ALTER TABLE app.system_setting_changes DROP CONSTRAINT IF EXISTS system_setting_changes_key_ck;
 ALTER TABLE app.system_setting_changes ADD CONSTRAINT system_setting_changes_key_ck CHECK (setting_key IN ('otp_registration_enabled', 'otp_password_reset_enabled', 'ranking_enabled', 'remember_phone_enabled', 'menu_moderation_enabled', 'zalo_ordering_enabled', 'einvoice_enabled', 'market_enabled'));
 
+ALTER TABLE app.deliveries DROP CONSTRAINT deliveries_source_ck,
+  ADD CONSTRAINT deliveries_market_source_ck CHECK (source IN ('DIRECT', 'ORDER', 'CUSTOMER', 'MARKET'));
+
 CREATE TABLE app.market_listings (
   id uuid PRIMARY KEY,
   seller uuid NOT NULL REFERENCES app.users(user_id),
@@ -79,7 +82,7 @@ CREATE VIEW app.market_catalog AS
 SELECT l.*, a.name AS area, a.status AS area_status, app.fold_vi(l.title || ' ' || l.seller_name) AS search_text
 FROM app.market_listings l JOIN app.service_areas a ON a.service_area_id=l.area_id;
 CREATE VIEW app.market_order_state AS
-SELECT o.*, CASE WHEN o.state='dispatched' THEN x.delivery_id END AS delivery_id,x.attempt,
+SELECT o.*, CASE WHEN o.state='dispatched' THEN x.delivery_id END AS delivery_id,x.delivery_id AS last_delivery_id,x.attempt,
   CASE WHEN o.state='dispatched' THEN d.fee_vnd END AS actual_fee,
   d.ended_at+interval '5 minutes' AS retry_until,
   CASE WHEN o.state='dispatched' THEN
@@ -99,7 +102,7 @@ FROM app.market_listings l;
 
 -- Down Migration
 DO $$ BEGIN
-  IF EXISTS (SELECT 1 FROM app.market_listings) THEN
+  IF EXISTS (SELECT 1 FROM app.market_listings) OR EXISTS (SELECT 1 FROM app.deliveries WHERE source='MARKET') THEN
     RAISE EXCEPTION 'Cannot remove market with listing history';
   END IF;
 END $$;
@@ -111,6 +114,8 @@ DROP TABLE app.market_delivery_links;
 DROP TABLE IF EXISTS app.market_events;
 DROP TABLE app.market_orders;
 DROP TABLE app.market_listings;
+ALTER TABLE app.deliveries DROP CONSTRAINT deliveries_market_source_ck,
+  ADD CONSTRAINT deliveries_source_ck CHECK (source IN ('DIRECT', 'ORDER', 'CUSTOMER'));
 
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM app.system_settings WHERE setting_key = 'market_enabled')

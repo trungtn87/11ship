@@ -1,5 +1,6 @@
 
 export const APP_ERROR_DEFINITIONS = {
+  MARKET_STORAGE_UNAVAILABLE: { status: 503, message: 'Dữ liệu Chợ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.' },
   MARKET_CLOSED: { status: 409, message: 'Chợ đang tạm đóng.' },
   MARKET_UNAVAILABLE: { status: 409, message: 'Tin hoặc đơn không còn khả dụng.' },
   MARKET_USE_BY: { status: 409, message: 'Thời hạn sử dụng không đủ để giao hàng.' },

@@ -1,3 +1,4 @@
+import { hasMarketOrdersTable, marketStorageReady, requireMarketStorage } from '../../platform/database/market-storage';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { AuthPrincipal, AuthenticatedRequest } from '../../accounts/auth/auth-principal';
@@ -45,7 +46,7 @@ export class MarketService {
   }
 
   config() {
-    return this.transactions.withTransaction(async (tx) => ({ enabled: await this.settings.readOne(tx, 'market_enabled') }));
+    return this.transactions.withTransaction(async (tx) => ({ enabled: (await this.settings.readOne(tx, 'market_enabled')) && (await marketStorageReady(tx)) }));
   }
 
   private async write(req: AuthenticatedRequest, operation: string, body: unknown, work: Work) {
@@ -68,6 +69,7 @@ export class MarketService {
       },
       async (tx) => {
         await this.actors.customer(tx, actor, 'update');
+        await requireMarketStorage(tx);
         const payload = await work(tx, actor, req.requestId ?? randomUUID());
         return { status: 200, payload, replayGuard: { user_id: actor.userId } };
       },
@@ -104,6 +106,7 @@ export class MarketService {
     const saved = choice(input.saved ?? '0', ['0', '1']) === '1';
     return this.transactions.withTransaction(async (tx) => {
       await this.enabled(tx);
+      await requireMarketStorage(tx);
       const actor = req ? principal(req) : null;
       if (actor) await this.actors.customer(tx, actor, 'share');
       const point = actor && input.address_id ? await this.stop(tx, actor.userId, parseDeliveryId(input.address_id)) : null;
@@ -126,6 +129,7 @@ export class MarketService {
   image(id: string) {
     return this.transactions.withTransaction(async (tx) => {
       await this.enabled(tx);
+      await requireMarketStorage(tx);
       const image = (
         await tx.query<{ image: Buffer }>(`SELECT l.image FROM ${listings} WHERE l.id=$1 AND ${active} AND s.available>0`, [
           parseDeliveryId(id),
@@ -140,6 +144,7 @@ export class MarketService {
     const actor = principal(req);
     return this.transactions.withTransaction(async (tx) => {
       await this.actors.customer(tx, actor, 'share');
+      if (!(await hasMarketOrdersTable(tx))) return { exists: false };
       const result = await tx.query('SELECT 1 FROM app.market_orders WHERE seller=$1 OR buyer=$1 LIMIT 1', [actor.userId]);
       return { exists: result.rows.length > 0 };
     });
@@ -149,6 +154,7 @@ export class MarketService {
     const actor = principal(req);
     return this.transactions.withTransaction(async (tx) => {
       await this.actors.customer(tx, actor, 'share');
+      await requireMarketStorage(tx);
       return {
         items: (await tx.query(`SELECT ${columns} FROM ${listings} WHERE l.seller=$1 ORDER BY l.created_at DESC LIMIT 100`, [actor.userId]))
           .rows,
@@ -277,6 +283,7 @@ export class MarketService {
     const input = purchaseInput(body, false);
     return this.transactions.withTransaction(async (tx) => {
       await this.actors.customer(tx, actor, 'share');
+      await requireMarketStorage(tx);
       return this.purchase(tx, actor, input, false);
     });
   }
@@ -297,6 +304,7 @@ export class MarketService {
     const offset = integer(Number(b.page ?? 0), 0, 10000) * 30;
     return this.transactions.withTransaction(async (tx) => {
       await this.actors.customer(tx, actor, 'share');
+      await requireMarketStorage(tx);
       const result = await tx.query(
         `SELECT o.id,o.quantity,o.subtotal,coalesce(o.actual_fee,o.fee)::integer AS fee,o.stage,
         o.note,o.reason,o.version,o.created_at,o.deadline,o.retry_until,l.title,l.unit,l.price,l.seller_name,l.area,

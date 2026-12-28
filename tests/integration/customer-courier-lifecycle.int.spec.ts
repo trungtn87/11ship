@@ -1,3 +1,11 @@
+import { rolledBack } from './support/runtime-role';
+import { marketStorageReady } from '../../apps/backend/src/platform/database/market-storage';
+import { resolvePeriod, vietnamDay } from '../../apps/backend/src/admin/admin-m12/vietnam-time';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
+import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery/delivery-sweeper';
+import { DeliveryReportReader } from '../../apps/backend/src/orders-delivery/delivery/delivery-report-reader';
+import { BusinessTradeReader } from '../../apps/backend/src/orders-delivery/orders/business-trade-reader';
+import { marketCases, withMarketSwitch, withoutMarketLinks } from './support/market-isolation';
 import { m14RouteAnswer } from './support/m14-fake-route';
 import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
@@ -13,7 +21,7 @@ import { NotificationEventService } from '../../apps/backend/src/notifications/n
 import { OutboxPublishEvent } from '../../apps/backend/src/platform/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
 import { ApiResponse, AuthApp, createServiceArea, dataOf, errorCode, rowLockWaitersRunning, startAuthApp } from './support/auth-fixtures';
-import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
+import { ageDelivery, Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
 import { createShopOwner } from './support/shop-management-fixtures';
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
@@ -134,6 +142,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
         await client.query('DELETE FROM app.address_change_requests WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_tracking_links WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_incidents WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
+        await client.query('DELETE FROM app.order_chat_messages WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_events WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_assignments WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query(
@@ -189,13 +198,69 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     return delivery;
   }
 
+  it('delivery readers still work for a runtime role without any market privileges', async () => {
+    const repo = app.running.app.get(DeliveryRepository);
+    const customer = await newCustomer(app, 'Khách gửi hàng');
+    const response = await asCustomer(customer, 'POST', '/customers/me/deliveries', {
+      recipient_name: 'An', recipient_phone: '0912345678', pickup_address_text: 'A', pickup_lat: 21, pickup_lng: 105.8,
+      dropoff_address_text: 'B', dropoff_lat: 21.01, dropoff_lng: 105.82, goods_description: 'Quà', fee_payer: 'SENDER',
+    });
+    expect(response.status).toBe(201);
+    const deliveryId = String(dataOf(response).delivery_id);
+    createdDeliveryIds.push(deliveryId);
+    await rolledBack(app, async (tx) => {
+      await tx.query('GRANT USAGE ON SCHEMA app TO ship11_runtime_probe');
+      await tx.query('GRANT SELECT ON app.deliveries, app.orders TO ship11_runtime_probe');
+      await tx.query('GRANT EXECUTE ON FUNCTION app.shop_display_delivery(uuid) TO ship11_runtime_probe');
+      await tx.query('SET LOCAL ROLE ship11_runtime_probe');
+      expect(await marketStorageReady(tx)).toBe(false);
+      expect(await repo.listByOrder(tx, randomUUID())).toEqual([]);
+      expect(await repo.listActiveOfCustomer(tx, customer.userId)).toMatchObject([{ deliveryId }]);
+      expect(await repo.listEndedOfCustomer(tx, customer.userId, 10)).toEqual([]);
+      expect(await repo.findOfCustomer(tx, deliveryId, customer.userId)).toMatchObject({ deliveryId, source: 'CUSTOMER' });
+    });
+  });
+
+  it.each(marketCases)('personal courier through history with market initial=$initial missingLink=$missingLink', async ({ initial, missingLink }) => {
+    const read = (response: ApiResponse): Json => {
+      expect([response.status, response.status === 200 ? '' : response.text]).toEqual([200, '']);
+      return dataOf(response);
+    };
+    await withMarketSwitch(app, alice.userId, missingLink, async (toggle) => {
+      await toggle(initial);
+      const d = await authorizationDelivery();
+      const path = '/customers/me/deliveries/' + d.delivery_id;
+      const driverPath = '/driver/deliveries/' + d.delivery_id;
+      await toggle(!initial);
+      const active = read(await asCustomer(alice, 'GET', '/customers/me/deliveries?scope=active'));
+      expect(active.deliveries).toContainEqual(expect.objectContaining({ delivery_id: d.delivery_id }));
+      expect(read(await asCustomer(alice, 'GET', path))).toMatchObject({ can: { request_address_change: true }, pickup: { lat: 21 } });
+      read(await asCustomer(alice, 'POST', path + '/address-change-request', {
+        expected_version: d.version, recipient_name: 'Nguyen A', recipient_phone: '0991234567',
+        address_text: 'Updated dropoff', lat: 21.0143, lng: 105.8124,
+      }));
+      await toggle(initial);
+      const driver = await newShipper(app, drivers, 100_000);
+      const accepted = read(await asShipper(driver, 'POST', driverPath + '/accept', {}));
+      await toggle(!initial);
+      const picked = read(await asShipper(driver, 'POST', driverPath + '/pickup', { expected_version: accepted.version }));
+      await toggle(initial);
+      read(await asShipper(driver, 'POST', driverPath + '/complete', { expected_version: picked.version }));
+      await toggle(!initial);
+      const ended = read(await asCustomer(alice, 'GET', '/customers/me/deliveries?scope=history'));
+      expect(ended.deliveries.find((x: Json) => x.delivery_id === d.delivery_id)).toMatchObject({
+        state: 'completed', fee: { amount_vnd: 10_000 }, recipient: { address_text: 'Updated dropoff' },
+      });
+    });
+  });
+
   it('market: off by default, one personal sale, atomic reservation, buyer-authorized dispatch even after switch-off', async () => {
     const seller = await newCustomer(app, 'Nguyễn Mai');
     const buyer = await newCustomer(app, 'Trần Anh');
     const address = async (who: Customer, latitude: number) => {
       const response = await asCustomer(who, 'POST', '/customers/me/addresses', {
         label: 'HOME',
-        recipient_name: 'Nguyễn An',
+        recipient_name: who === seller ? 'Tên riêng điểm lấy' : 'Nguyễn An',
         contact_phone: who.phone.local,
         address_description: '12 Đường Riêng',
         latitude,
@@ -306,14 +371,46 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
         expect.objectContaining({ fee: 15000, delivery_id: null }),
       ]);
       ok(await post(owner, path, { action: 'approve', version: 3 }));
+      const period = resolvePeriod('7d', Date.now());
+      const reports = () => app.running.app.get(TransactionManager).withTransaction(async (tx) => {
+        const reader = new BusinessTradeReader();
+        const trade = await reader.summary(tx, period, false, { shop: false, driver: false });
+        const deliveries = await new DeliveryReportReader().summary(tx, 'created', period.fromMs, period.toMs);
+        return {
+          transactions: Number(trade.transactions), goods: Number(trade.goods_vnd), deliveryGoods: deliveries.goodsValueVnd,
+          days: await reader.timeline(tx, period),
+        };
+      });
+      const baseline = await reports();
       const dispatch = { action: 'dispatch', version: 4 };
       const k = randomUUID();
       const created = ok(await post(seller, path, dispatch, k));
       expect(ok(await post(seller, path, dispatch, k))).toEqual(created);
       expect(errorCode(await post(seller, path, dispatch))).toBe('VERSION_CONFLICT');
       const orders = ok(await asCustomer(owner, 'GET', '/market/orders?side=buy'));
-      const deliveryId = orders.items[0].delivery_id;
+      const firstId = orders.items[0].delivery_id;
+      expect(firstId).toBeTruthy();
+      const expected = { transactions: baseline.transactions + 1, goods: baseline.goods + 90_000, deliveryGoods: baseline.deliveryGoods + 90_000 };
+      expect(await reports()).toMatchObject(expected);
+      await ageDelivery(app, firstId, 1440);
+      await app.running.app.get(DeliverySweeper).sweep();
+      const stopped = ok(await asCustomer(seller, 'GET', '/market/orders?side=sell&id=' + order.id)).items[0];
+      expect(stopped.stage).toBe('retry');
+      ok(await post(seller, path, { action: 'dispatch', version: stopped.version }));
+      const deliveryId = ok(await asCustomer(owner, 'GET', '/market/orders?side=buy&id=' + order.id)).items[0].delivery_id;
       expect(deliveryId).toBeTruthy();
+      expect(deliveryId).not.toBe(firstId);
+      const attempts = await app.pool.query(
+        `SELECT d.delivery_id,d.source,d.previous_delivery_id,d.created_at FROM app.deliveries d
+         JOIN app.market_delivery_links m USING (delivery_id) WHERE m.order_id=$1 ORDER BY m.attempt`, [order.id],
+      );
+      expect(attempts.rows).toMatchObject([
+        { delivery_id: firstId, source: 'MARKET', previous_delivery_id: null },
+        { delivery_id: deliveryId, source: 'MARKET', previous_delivery_id: firstId },
+      ]);
+      const day = vietnamDay(attempts.rows[0].created_at.getTime());
+      expect(day).not.toBe(vietnamDay(attempts.rows[1].created_at.getTime()));
+      expect(await reports()).toMatchObject(expected);
       expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries')).deliveries).toHaveLength(0);
       const delivery = ok(await asCustomer(owner, 'GET', '/customers/me/deliveries/' + deliveryId));
       expect(delivery).toMatchObject({
@@ -326,13 +423,36 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       expect(errorCode(await asCustomer(seller, 'GET', '/customers/me/deliveries/' + deliveryId))).toBe('DELIVERY_NOT_FOUND');
       const driver = await newShipper(app, drivers);
       const route = '/driver/deliveries/' + deliveryId;
+      const offers = ok(await asShipper(driver, 'GET', '/driver/deliveries/offers')).offers as Json[];
+      const offer = offers.find((entry) => entry.delivery_id === deliveryId);
+      expect(offer).toMatchObject({ shop: { name: 'Người bán trên Chợ' } });
+      expect(JSON.stringify(offer)).not.toContain('Tên riêng điểm lấy');
       const accepted = ok(await asShipper(driver, 'POST', route + '/accept', {}));
+      const chat = await asCustomer(owner, 'POST', '/customers/me/deliveries/' + deliveryId + '/chat', { body: 'Chào tài xế' });
+      expect(chat.status).toBe(201);
+      expect((dataOf(chat) as Json).message.sender).toEqual({ role: 'CUSTOMER', name: 'Người mua', mine: true });
+      await withoutMarketLinks(app, async () => {
+        await alerts.sweep();
+        expect(ok(await asCustomer(owner, 'GET', '/market/history'))).toEqual({ exists: true });
+        expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries/' + deliveryId)).pickup).toEqual(delivery.pickup);
+        expect(errorCode(await asShipper(driver, 'POST', route + '/pickup', { expected_version: accepted.version }))).toBe('MARKET_STORAGE_UNAVAILABLE');
+      });
       const picked = ok(await asShipper(driver, 'POST', route + '/pickup', { expected_version: accepted.version }));
       ok(await asShipper(driver, 'POST', route + '/complete', { expected_version: picked.version }));
       expect(ok(await asCustomer(seller, 'GET', '/market/orders?side=sell')).items[0].stage).toBe('completed');
+      const final = await reports();
+      expect(final).toMatchObject(expected);
+      const initialDay = baseline.days.find((entry) => entry.day === day)!;
+      expect(final.days.find((entry) => entry.day === day)).toEqual({ ...initialDay, completed: Number(initialDay.completed) + 1 });
+      expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries?scope=history')).deliveries).toHaveLength(0);
+      const legacyCustomerRows = await app.pool.query(
+        "SELECT delivery_id FROM app.deliveries WHERE requested_by=$1 AND source='CUSTOMER' AND delivery_id=ANY($2::uuid[])",
+        [owner.userId, [firstId, deliveryId]],
+      );
+      expect(legacyCustomerRows.rows).toEqual([]);
       expect(
         (await app.pool.query('SELECT action FROM app.market_events WHERE order_id=$1 ORDER BY version', [order.id])).rows.map((e) => e.action),
-      ).toEqual(['authorize_shipping', 'accept', 'reprice', 'approve', 'dispatch']);
+      ).toEqual(['authorize_shipping', 'accept', 'reprice', 'approve', 'dispatch', 'dispatch']);
     } finally {
       routeKm = 2.5;
       const links = await app.pool.query(

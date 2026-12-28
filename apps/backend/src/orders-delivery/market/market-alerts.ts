@@ -1,3 +1,4 @@
+import { marketStorageReady } from '../../platform/database/market-storage';
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { NotificationRepository } from '../../notifications/notification-repository';
@@ -55,6 +56,7 @@ export class MarketAlerts implements OnApplicationBootstrap, OnApplicationShutdo
 
   async sweep() {
     return this.transactions.withTransaction(async (tx) => {
+      if (!(await marketStorageReady(tx))) return;
       const result = await tx.query<{ id: string; buyer: string; seller: string; version: number; stage: string }>(
         `SELECT o.id,o.buyer,o.seller,o.version,s.stage
         FROM app.market_orders o JOIN app.market_order_state s ON s.id=o.id

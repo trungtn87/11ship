@@ -1,3 +1,4 @@
+import { requireMarketStorage } from '../../platform/database/market-storage';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
@@ -526,6 +527,7 @@ export class DeliveryShipperService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         if (delivery.market) {
+          await requireMarketStorage(context);
           const available = await context.query(
             `SELECT 1 FROM app.market_delivery_links x JOIN app.market_orders o ON o.id=x.order_id
              JOIN app.market_listings l ON l.id=o.listing_id WHERE x.delivery_id=$1 AND l.state<>'blocked'

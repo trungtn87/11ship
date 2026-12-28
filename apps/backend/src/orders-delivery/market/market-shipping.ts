@@ -32,6 +32,7 @@ export interface MarketOrder {
   stage: string;
   version: number;
   attempt: number | null;
+  last_delivery_id: string | null;
   retry_until: Date | null;
   usable: boolean;
 }
@@ -72,12 +73,12 @@ export class MarketShipping {
       inserted = await this.deliveries.insert(tx, {
         deliveryId,
         code: newDeliveryCode(),
-        source: 'CUSTOMER',
+        source: 'MARKET',
         orderId: null,
         shopId: null,
-        previousDeliveryId: null,
+        previousDeliveryId: order.last_delivery_id,
         requestedBy: buyer,
-        shopName: pickup.name,
+        shopName: 'Người bán trên Chợ',
         shopPhone: pickup.phone,
         pickupAddressText: pickup.address,
         pickupLat: pickup.lat,

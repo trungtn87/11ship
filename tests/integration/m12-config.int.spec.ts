@@ -1,3 +1,4 @@
+import { withoutMarketLinks } from './support/market-isolation';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, startAdminApp } from './support/admin-fixtures';
@@ -265,6 +266,11 @@ describe('M12-D — central configuration', () => {
       expect(code(await postAs(admin, viewer.login, path, change)).status).toBe(403);
       expect(code(await postAs(admin, systemLoginOf(system), path, { ...change, ranking_enabled: true })).code).toBe('ADMIN_INPUT_INVALID');
       expect(code(await postAs(admin, systemLoginOf(system), path, { ...change, market_enabled: 'true' })).code).toBe('ADMIN_INPUT_INVALID');
+      await withoutMarketLinks(client, async () => {
+        expect(code(await postAs(admin, systemLoginOf(system), path, change))).toEqual({ status: 503, code: 'MARKET_STORAGE_UNAVAILABLE' });
+        expect(await market()).toEqual({ enabled: false });
+        expect(await groupOf('market')).toMatchObject({ version: 0 });
+      });
       expect((await postAs(admin, systemLoginOf(system), path, change)).status).toBe(200);
       expect(code(await postAs(admin, systemLoginOf(system), path, change)).code).toBe('SYSTEM_SETTING_VERSION_CONFLICT');
       expect(await market()).toEqual({ enabled: true });

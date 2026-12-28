@@ -1,3 +1,4 @@
+import { requireMarketStorage } from '../../platform/database/market-storage';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
@@ -120,6 +121,7 @@ export class SystemSettingsService {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
       await this.#lockSystem(context, known);
+      await requireMarketStorage(context);
       const result = await context.query(
         `SELECT l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area, count(*)::int AS reports
          FROM app.market_marks m JOIN app.market_catalog l ON l.id=m.listing_id
@@ -145,6 +147,7 @@ export class SystemSettingsService {
       replay: { kind: 'sensitive', authorize: (context, guard) => this.#authorizeReplay(context, guard, known) },
     }, async (context) => {
       const locked = await this.#lockSystem(context, known);
+      await requireMarketStorage(context);
       const result = await context.query(
         `UPDATE app.market_listings SET state=CASE WHEN $3 THEN 'blocked' ELSE state END, version=version+1
          WHERE id=$1 AND version=$2 AND state<>'blocked' AND EXISTS (
@@ -350,6 +353,7 @@ export class SystemSettingsService {
           if (next === undefined || state.value === next) {
             continue;
           }
+          if (state.key === MARKET_ENABLED && next) await requireMarketStorage(context);
           await this.settings.write(context, { key: state.key, value: next, actorUserId: known.userId });
           await this.settings.appendChange(context, {
             changeId: randomUUID(),

@@ -76,11 +76,10 @@ export interface DeliveryRow {
 }
 
 interface RawDelivery {
-  market?: boolean;
   delivery_id: string;
   code: string;
   display_code?: string | null;
-  source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
+  source: 'DIRECT' | 'ORDER' | 'CUSTOMER' | 'MARKET';
   order_id: string | null;
   order_source?: 'APP' | 'ZALO' | null;
   previous_delivery_id: string | null;
@@ -124,7 +123,6 @@ interface RawDelivery {
 }
 
 export const DELIVERY_COLUMNS = `d.delivery_id::text AS delivery_id, d.code,
-  CASE WHEN d.source='CUSTOMER' THEN EXISTS (SELECT 1 FROM app.market_delivery_links market WHERE market.delivery_id=d.delivery_id) ELSE false END AS market,
   app.shop_display_delivery(d.delivery_id) AS display_code, d.source, d.order_id::text AS order_id, d.previous_delivery_id::text AS previous_delivery_id,
   d.shop_id::text AS shop_id, d.requested_by::text AS requested_by, d.state, d.version::text AS version, d.shop_name, d.shop_phone, d.pickup_address_text,
   d.pickup_lat, d.pickup_lng, d.recipient_name, d.recipient_phone, d.dropoff_address_text, d.dropoff_area_text, d.dropoff_lat, d.dropoff_lng,
@@ -140,8 +138,8 @@ export function toDelivery(row: RawDelivery): DeliveryRow {
     deliveryId: row.delivery_id,
     code: row.code,
     displayCode: row.display_code ?? null,
-    source: row.source,
-    ...(row.market ? { market:true } : {}),
+    source: row.source === 'MARKET' ? 'CUSTOMER' : row.source,
+    ...(row.source === 'MARKET' ? { market: true } : {}),
     orderId: row.order_id,
     orderSource: row.order_source ?? null,
     previousDeliveryId: row.previous_delivery_id,
@@ -188,7 +186,7 @@ export function toDelivery(row: RawDelivery): DeliveryRow {
 export interface NewDelivery {
   readonly deliveryId: string;
   readonly code: string;
-  readonly source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
+  readonly source: 'DIRECT' | 'ORDER' | 'CUSTOMER' | 'MARKET';
   readonly orderId: string | null;
   readonly previousDeliveryId: string | null;
   readonly shopId: string | null;
@@ -800,7 +798,7 @@ export class DeliveryRepository {
   async listActiveOfCustomer(context: TransactionContext, userId: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
-        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND NOT EXISTS (SELECT 1 FROM app.market_delivery_links m WHERE m.delivery_id=d.delivery_id) AND d.state IN ('waiting_driver', 'accepted', 'location_confirmed', 'picked_up', 'delivering')
+        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND d.state IN ('waiting_driver', 'accepted', 'location_confirmed', 'picked_up', 'delivering')
         ORDER BY d.created_at DESC`,
       [userId],
     );
@@ -810,7 +808,7 @@ export class DeliveryRepository {
   async listEndedOfCustomer(context: TransactionContext, userId: string, limit: number): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
-        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND NOT EXISTS (SELECT 1 FROM app.market_delivery_links m WHERE m.delivery_id=d.delivery_id) AND d.state IN ('completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped')
+        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND d.state IN ('completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped')
         ORDER BY d.created_at DESC LIMIT $2::int`,
       [userId, limit],
     );
@@ -820,7 +818,7 @@ export class DeliveryRepository {
   async findOfCustomer(context: TransactionContext, deliveryId: string, userId: string): Promise<DeliveryRow | undefined> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
-        WHERE d.delivery_id = $1::uuid AND d.requested_by = $2::uuid AND d.source = 'CUSTOMER'`,
+        WHERE d.delivery_id = $1::uuid AND d.requested_by = $2::uuid AND d.source IN ('CUSTOMER', 'MARKET')`,
       [deliveryId, userId],
     );
     const row = result.rows[0];

@@ -337,6 +337,7 @@ describe('AllExceptionsFilter', () => {
         'MARKET_ADDRESS',
         'MARKET_CLOSED',
         'MARKET_LIMIT',
+        'MARKET_STORAGE_UNAVAILABLE',
         'MARKET_UNAVAILABLE',
         'MARKET_USE_BY',
         'MENU_CATEGORY_NAME_TAKEN',
