@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'food_m14.dart';
 import 'ranking_gate.dart';
+import 'market/market_api.dart';
+import 'market/market_views.dart';
 
 NotificationRouter foodNotificationRouter(AppFlows flows) =>
     (BuildContext context, NotificationItem? item, OpenOutcome outcome,
@@ -85,7 +87,14 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
           } else {
             actions.goTab('orders');
           }
-        case TargetType.walletTxn || TargetType.none:
+        case TargetType.none:
+          if (target.marketOrderId != null && flows.session.identity?.customerAccess == true) {
+            await openInTab('orders', MarketOrdersPage(
+                api: MarketApi(flows),
+                orderId: target.marketOrderId,
+                sell: target.marketSide == 'sell'));
+          }
+        case TargetType.walletTxn:
           break;
       }
     };
@@ -178,19 +187,21 @@ Widget? _bell(BuildContext context, AppFlows? flows, ShellActions actions) {
 Widget foodApp({
   required SessionController session,
   required RankingGate ranking,
+  MarketGate? market,
   required Widget Function(List<TabSpec> tabs) app,
   AppFlows? flows,
 }) =>
     ListenableBuilder(
-        listenable: Listenable.merge(<Listenable>[session, ranking]),
+        listenable: Listenable.merge(<Listenable>[session, ranking, if (market != null) market]),
         builder: (BuildContext context, Widget? child) => app(buildFoodTabs(
             session,
             flows: flows,
+            market: market,
             showRanking: ranking.enabled,
             onRanking: ranking.report)));
 
 List<TabSpec> buildFoodTabs(SessionController session,
-    {AppFlows? flows, bool showRanking = false, RankingAvailability? onRanking}) {
+    {AppFlows? flows, MarketGate? market, bool showRanking = false, RankingAvailability? onRanking}) {
   return <TabSpec>[
     TabSpec(
         id: 'home',
@@ -200,7 +211,7 @@ List<TabSpec> buildFoodTabs(SessionController session,
         showAppBar: false,
         fullBleed: true,
         body: (BuildContext context, ShellActions actions) =>
-            _home(session, actions, flows)),
+            _home(session, actions, flows, market)),
     TabSpec(
         id: 'orders',
         label: 'Đơn hàng',
@@ -210,7 +221,7 @@ List<TabSpec> buildFoodTabs(SessionController session,
         body: (BuildContext context, ShellActions actions) =>
             ListenableBuilder(
               listenable: session,
-              builder: (BuildContext context, Widget? child) => _orders(session, flows),
+              builder: (BuildContext context, Widget? child) => _orders(session, flows, market),
             )),
     TabSpec(
         id: 'call',
@@ -237,7 +248,7 @@ List<TabSpec> buildFoodTabs(SessionController session,
         title: 'Tài khoản',
         fullBleed: true,
         body: (BuildContext context, ShellActions actions) =>
-            _account(session, actions, flows)),
+            _account(session, actions, flows, market)),
   ];
 }
 
@@ -269,7 +280,7 @@ Widget _guestPrompt(SessionController session, String text,
         reset: flows?.reset,
         shop: flows?.shop);
 
-Widget _home(SessionController session, ShellActions actions, AppFlows? flows) {
+Widget _home(SessionController session, ShellActions actions, AppFlows? flows, MarketGate? market) {
   final M02Flows? m02 = flows?.m02;
   if (m02 == null) {
     return Padding(
@@ -287,8 +298,9 @@ Widget _home(SessionController session, ShellActions actions, AppFlows? flows) {
       ]),
     );
   }
-  return Builder(
+  Widget discovery(Widget? mode) => Builder(
       builder: (BuildContext context) => DiscoveryHome(
+          modeSwitch: mode,
           controller: m02.discovery,
           publicApi: m02.publicApi,
           autoLocate: Theme.of(context).platform != TargetPlatform.android,
@@ -296,6 +308,9 @@ Widget _home(SessionController session, ShellActions actions, AppFlows? flows) {
           ratings: flows?.feedback,
           bell: _bell(context, flows, actions),
           onNotifyWhenShops: _notifyWhenShopsAction(context, session, flows)));
+  if (market == null) return discovery(null);
+  return Builder(builder: (context) => MarketHome(
+      gate: market, food: discovery, bell: _bell(context, flows, actions)));
 }
 
 VoidCallback? _notifyWhenShopsAction(
@@ -426,7 +441,7 @@ Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows, Ran
   );
 }
 
-Widget _orders(SessionController session, AppFlows? flows) {
+Widget _orders(SessionController session, AppFlows? flows, MarketGate? market) {
   final ShopDeliverySource? deliveries = flows?.shopDeliveries;
   final OrderRuntime? orders = flows?.orders;
   final bool signedIn = session.status == SessionStatus.signedIn;
@@ -436,6 +451,9 @@ Widget _orders(SessionController session, AppFlows? flows) {
   final Widget? personalOrders =
       signedIn && orders != null && session.identity?.customerAccess == true
           ? CustomerOrdersTab(
+              market: market != null && market.showOrders
+                  ? MarketOrders(key: ValueKey(session.identity?.userId), api: market.api)
+                  : null,
               runtime: orders,
               deliveries: flows?.customerDeliveries,
               mapBuilder: foodMapBuilder(),
@@ -526,7 +544,7 @@ class _OwnerOrdersState extends State<_OwnerOrders> {
 const bool kShopFinanceEntryVisible = false;
 
 Widget _account(
-    SessionController session, ShellActions actions, AppFlows? flows) {
+    SessionController session, ShellActions actions, AppFlows? flows, MarketGate? market) {
   final ShopController? shop = flows?.shop;
   return Builder(
       builder: (BuildContext context) => GuideLanding(
@@ -551,6 +569,13 @@ Widget _account(
                 : () => Navigator.of(context).push(
                     n11Route(ShopStartScreen(controller: shop, m02: flows?.m02))),
             settingsEntries: <Widget>[
+              if (market != null && market.enabled && session.identity?.customerAccess == true)
+                N11ListItem(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'Tin của tôi',
+                    sub: 'Quản lý tin đăng trên Chợ',
+                    onTap: () => Navigator.of(context).push(
+                        n11Route(MarketMine(api: market.api)))),
               if (flows?.feedback != null)
                 ...m11AccountEntries(context,
                     source: flows!.feedback!,

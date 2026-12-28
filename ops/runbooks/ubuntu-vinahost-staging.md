@@ -198,11 +198,11 @@ cp -a "$SITE" "/root/11ship-site.conf.$STAMP"
 diff "$SITE" /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf
 ```
 
-Tạo đoạn cấu hình cho bảy đường dẫn tải lên, gồm cả /v1/admin/compliance/documents. Kiểm tra kết quả đếm là 7 trước khi tiếp tục.
+Tạo đoạn cấu hình cho tám đường dẫn tải lên, gồm cả /v1/admin/compliance/documents và /v1/market/listings. Kiểm tra kết quả đếm là 8 trước khi tiếp tục.
 
 ```bash
 mkdir -p /etc/nginx/snippets
-awk '/^    location ~\* \^\/v1\/.*(profile|menu\/images|complaints\/attachments|admin\/compliance\/documents)\/\?\$ \{$/{f=1} f{print} f&&/^    \}$/{f=0; print ""}' /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf > /etc/nginx/snippets/11ship-upload-limits.conf
+awk '/^    location ~\* \^\/v1\/.*(profile|menu\/images|market\/listings|complaints\/attachments|admin\/compliance\/documents)\/\?\$ \{$/{f=1} f{print} f&&/^    \}$/{f=0; print ""}' /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf > /etc/nginx/snippets/11ship-upload-limits.conf
 grep -c '^    location' /etc/nginx/snippets/11ship-upload-limits.conf
 ```
 

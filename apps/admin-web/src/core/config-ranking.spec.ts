@@ -111,3 +111,20 @@ describe('Cấu hình tập trung: công tắc tự xuất hóa đơn', () => {
     expect(describeChange({ at: '2026-12-27T01:00:00.000Z', group: 'einvoice', action: 'a', actorName: 'S', metadata: { setting_key: 'einvoice_enabled', old_value: true, new_value: false } })).toBe('Tự xuất hóa đơn khi nạp tiền: bật → tắt');
   });
 });
+
+describe('Công tắc Chợ cá nhân 11Food', () => {
+  it('shows a separate system switch and only posts its value', async () => {
+    const sent: TransportRequest[] = [];
+    const transport: Transport = (request) => {
+      sent.push(request);
+      return Promise.resolve({ status: 200, header: () => null, json: () => Promise.resolve({ data: {} }) });
+    };
+    const market = { ...group, key: 'market', title: 'Chợ cá nhân 11Food', values: [{ key: 'market_enabled', label: 'Chợ cá nhân 11Food', value: false }, {key: 'market_moderation_enabled', label: 'Duyệt tin trước khi đăng', value: false }],
+      edit: { kind: 'MARKET', system_only: true, path: '/v1/admin/system-settings/market', note: 'x' } };
+    expect(GROUP_ORDER).toContain('market');
+    expect(parseGroup(market)).toMatchObject({ key: 'market', edit: { kind: 'MARKET' } });
+    expect(validateConfig('MARKET', {})).toContain('chọn bật hoặc tắt');
+    await new AdminConfigApi(transport).save('csrf', { kind: 'MARKET', version: 0, values: { market_enabled: true, market_moderation_enabled: true }, reason: 'Mở Chợ', key: 'km' });
+    expect(sent).toEqual([{ method: 'POST', path: '/admin/system-settings/market', body: { expected_version: 0, market_enabled: true, market_moderation_enabled: true, reason: 'Mở Chợ' }, csrf: 'csrf', idempotencyKey: 'km' }]);
+  });
+});

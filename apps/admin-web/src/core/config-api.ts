@@ -2,10 +2,10 @@
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
 import { CommandResult, commandResultOf } from './commands.js';
-import { ConfigChange, ConfigGroup, ConfigGroupKey, ConfigKind, ConfigRead, ConfigSave, ConfigSource, ConfigValue, GROUP_ORDER, HistoryRead } from './config.js';
+import { ConfigChange, ConfigGroup, ConfigGroupKey, ConfigKind, ConfigRead, ConfigSave, ConfigSource, ConfigValue, GROUP_ORDER, HistoryRead, MarketReport } from './config.js';
 
 export const CONFIG_BASE = '/v1';
-const KINDS: readonly string[] = ['OTP', 'WALLET', 'ELIGIBILITY', 'ORDER', 'NOTIFICATION', 'RANKING', 'REMEMBER_PHONE', 'MENU_MODERATION', 'ZALO_ORDERING', 'EINVOICE'];
+const KINDS: readonly string[] = ['OTP', 'WALLET', 'ELIGIBILITY', 'ORDER', 'NOTIFICATION', 'MARKET', 'RANKING', 'REMEMBER_PHONE', 'MENU_MODERATION', 'ZALO_ORDERING', 'EINVOICE'];
 const iso = (value: unknown): string | undefined => {
   const text = str(value);
   return text !== undefined && !Number.isNaN(Date.parse(text)) ? text : undefined;
@@ -100,6 +100,8 @@ function ownerRequest(save: ConfigSave): { path: string; body: Record<string, un
   switch (save.kind) {
     case 'OTP':
       return { path: '/admin/system-settings/phone-verification', body: { expected_version: save.version, otp_registration_enabled: v.otp_registration_enabled, otp_password_reset_enabled: v.otp_password_reset_enabled, reason: save.reason } };
+    case 'MARKET':
+      return { path: '/admin/system-settings/market', body: { expected_version: save.version, market_enabled: v.market_enabled, market_moderation_enabled: v.market_moderation_enabled, reason: save.reason } };
     case 'RANKING':
       return { path: '/admin/system-settings/ranking', body: { expected_version: save.version, ranking_enabled: v.ranking_enabled, reason: save.reason } };
     case 'MENU_MODERATION':
@@ -128,6 +130,23 @@ function ownerRequest(save: ConfigSave): { path: string; body: Record<string, un
 }
 
 export class AdminConfigApi extends ApiClient {
+  reports(): Promise<ApiResult<MarketReport[]>> {
+    return this.call({ method: 'GET', path: '/admin/system-settings/market-reports' }, (data) => {
+      if (!Array.isArray(data.items)) return undefined;
+      for (const item of data.items) {
+        const row = record(item);
+        if (!row || !['id','title','description','unit','seller_name','area','state'].every((key) => typeof row[key] === 'string') ||
+          !['price','version','reports'].every((key) => Number.isSafeInteger(row[key]))) return undefined;
+      }
+      return data.items as MarketReport[];
+    });
+  }
+
+  review(csrf: string, report: MarketReport, block: boolean, reason: string, key: string): Promise<ApiResult<Record<string, unknown>>> {
+    return this.call({ method: 'POST', path: '/admin/system-settings/market-reports', csrf, idempotencyKey: key,
+      body: { listing_id: report.id, expected_version: report.version, block, reason } }, (data) => data);
+  }
+
   groups(): Promise<ApiResult<{ groups: ConfigGroup[]; editable: boolean; generatedAt: string; shipperFeeEnabled?: boolean }>> {
     return this.call({ method: 'GET', path: '/admin/config/groups' }, parseGroups);
   }
@@ -144,6 +163,15 @@ export class AdminConfigApi extends ApiClient {
 
 export function createConfigSource(api: AdminConfigApi, session?: CsrfPort): ConfigSource {
   return {
+    async marketReports() {
+      const result = await api.reports();
+      return result.kind === 'ok' ? result.data : undefined;
+    },
+    async reviewMarket(report, block, reason, key) {
+      const csrf = session?.csrf();
+      if (session === undefined || csrf === undefined) return { kind: 'session-expired' };
+      return commandResultOf(await api.review(csrf, report, block, reason, key), session);
+    },
     async read(): Promise<ConfigRead> {
       const result = await api.groups();
       return result.kind === 'ok' ? { kind: 'ready', groups: result.data.groups, editable: result.data.editable, generatedAt: result.data.generatedAt, ...(result.data.shipperFeeEnabled === undefined ? {} : { shipperFeeEnabled: result.data.shipperFeeEnabled }) } : failureOf(result);

@@ -389,6 +389,40 @@ describe('P5-6a public account deletion', () => {
     expect(await audits('account.delete.finalized.v1', c.userId)).toBe(1);
   });
 
+  it('erases market photos, addresses, marks and free text on deletion and preserves amounts', async () => {
+    const buyer = await customer();
+    const seller = await customer();
+    const listing = randomUUID();
+    const order = randomUUID();
+    try {
+      await app.pool.query(
+        `INSERT INTO app.market_listings(id,seller,seller_name,area_id,pickup,title,category,description,unit,price,image,state,expires_at)
+          SELECT $1,$2,'Name',service_area_id,'{"phone":"private"}','Title','food','Private','box',20000,$3,'sold',now()+interval '1 day'
+          FROM app.service_areas LIMIT 1`,
+        [listing, seller.userId, Buffer.from('picture')],
+      );
+      await app.pool.query(
+        `INSERT INTO app.market_orders(id,listing_id,seller,buyer,destination,quantity,subtotal,fee,distance_m,note,state,deadline)
+          VALUES ($1,$2,$3,$4,'{"address":"private"}',1,20000,10000,500,'private','cancelled',now())`,
+        [order, listing, seller.userId, buyer.userId],
+      );
+      await app.pool.query('INSERT INTO app.market_marks(user_id,listing_id,saved) VALUES ($1,$2,true)', [buyer.userId, listing]);
+      expect(await erase(buyer.phone)).toBe('DELETED');
+      expect((await app.pool.query('SELECT destination,note,subtotal FROM app.market_orders WHERE id=$1', [order])).rows).toEqual([
+        { destination: {}, note: '', subtotal: 20000 },
+      ]);
+      expect(await countRows(app.pool, 'SELECT 1 FROM app.market_marks WHERE listing_id=$1', [listing])).toBe(0);
+      expect(await erase(seller.phone)).toBe('DELETED');
+      expect((await app.pool.query('SELECT state,pickup,image FROM app.market_listings WHERE id=$1', [listing])).rows).toEqual([
+        { state: 'erased', pickup: {}, image: null },
+      ]);
+    } finally {
+      await app.pool.query('DELETE FROM app.market_marks WHERE listing_id=$1', [listing]);
+      await app.pool.query('DELETE FROM app.market_orders WHERE id=$1', [order]);
+      await app.pool.query('DELETE FROM app.market_listings WHERE id=$1', [listing]);
+    }
+  });
+
   it('money and orders to keep, nothing in progress: the account is anonymized, the order keeps its money, state and recipient snapshot', async () => {
     const c = await customer();
     const orderId = await insertOrder(c.userId, shop.shopId, 'PREPARING');

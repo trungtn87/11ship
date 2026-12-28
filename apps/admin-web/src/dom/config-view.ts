@@ -121,6 +121,11 @@ export class ConfigView {
       edit.addEventListener('click', () => this.#edit(group));
       actions.push(edit);
     }
+    if (group.key === 'market' && this.#editable && this.host.source.marketReports) {
+      const reports = secondary('Duyệt tin và báo cáo');
+      reports.addEventListener('click', () => void this.#marketReports());
+      actions.push(reports);
+    }
     if (group.key === 'delivery_policy') {
       const fees = secondary('Bảng giá giao hàng');
       fees.classList.add('btn-inline');
@@ -154,6 +159,48 @@ export class ConfigView {
       actions.length === 0 ? undefined : h('div', { class: 'form-actions' }, ...actions),
       h('div', { id: `cfg-history-${group.key}`, class: 'cfg-history' }),
     );
+  }
+
+  async #marketReports(): Promise<void> {
+    const source = this.host.source;
+    const list = h('div', {}, skeleton(2));
+    const back = secondary('Đóng');
+    const handle = (this.#dialog = openDialog({
+      title: 'Duyệt tin Chợ và xử lý báo cáo', body: [list], actions: [back],
+      ...(this.host.dialogHost === undefined ? {} : { host: this.host.dialogHost }), onDismiss: () => handle.close(),
+    }));
+    back.addEventListener('click', () => handle.close());
+    const reports = await source.marketReports?.();
+    if (this.#disposed) return;
+    list.replaceChildren();
+    if (!reports || reports.length === 0) list.textContent = reports ? 'Không còn tin cần xử lý.' : 'Không tải được báo cáo.';
+    for (const report of reports ?? []) {
+      const reason = h('textarea', { class: 'textarea', maxlength: '500', placeholder: 'Lý do xử lý', 'aria-label': 'Lý do xử lý' });
+      const hide = primary('Gỡ tin');
+      const keep = secondary(report.state === 'pending' ? 'Duyệt đăng' : 'Giữ tin');
+      const status = h('p', { role: 'status' });
+      const row = h('section', { class: 'cfg-card' },
+        h('h3', {}, report.title),
+        h('img', { src: '/v1/admin/system-settings/market-reports/' + encodeURIComponent(report.id) + '/image', loading: 'lazy', width: '240', alt: report.title }),
+         h('p', {}, `${report.state === 'pending' ? 'Chờ duyệt · ' : ''}${report.seller_name} · ${report.area} · ${report.reports} báo cáo`),
+        h('p', {}, report.description), h('p', {}, `${report.price.toLocaleString('vi-VN')}đ / ${report.unit}`),
+        reason, h('div', { class: 'form-actions' }, keep, hide), status);
+      const decide = async (block: boolean): Promise<void> => {
+        if (!reason.value.trim()) { status.textContent = 'Cần lý do để ghi vào nhật ký.'; return; }
+        if (!source.reviewMarket) return;
+        keep.disabled = hide.disabled = true;
+        const result = await source.reviewMarket(report, block, reason.value.trim(), this.host.newKey());
+        if (result.kind === 'ok') {
+          row.replaceChildren(h('p', {}, block ? 'Đã gỡ tin.' : 'Đã giữ tin.'));
+        } else {
+          status.textContent = commandFailureText(result) ?? 'Hãy tải lại danh sách.';
+          keep.disabled = hide.disabled = false;
+        }
+      };
+      hide.addEventListener('click', () => void decide(true));
+      keep.addEventListener('click', () => void decide(false));
+      list.append(row);
+    }
   }
 
   async #showHistory(group: ConfigGroupKey): Promise<void> {

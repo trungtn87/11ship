@@ -1,3 +1,4 @@
+import { requireMarketStorage } from '../../platform/database/market-storage';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
@@ -524,6 +525,15 @@ export class DeliveryShipperService {
         const { caller, delivery, assignment } = await this.#mine(context, principal, deliveryId, input.expectedVersion);
         if (delivery.state !== 'accepted' && delivery.state !== 'location_confirmed') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
+        }
+        if (delivery.market) {
+          await requireMarketStorage(context);
+          const available = await context.query<{state: string; usable: boolean}>(
+            `SELECT l.state,(l.use_by IS NULL OR l.use_by>clock_timestamp()) AS usable FROM app.market_delivery_links x JOIN app.market_orders o ON o.id=x.order_id
+             JOIN app.market_listings l ON l.id=o.listing_id WHERE x.delivery_id=$1`, [deliveryId],
+          );
+          if (available.rows[0]?.state === 'blocked') throw new AppError('MARKET_BLOCKED');
+          if (!available.rows[0]?.usable) throw new AppError('MARKET_USE_BY');
         }
         const agreement = await this.agreements.readByDelivery(context, deliveryId);
         let current = delivery;

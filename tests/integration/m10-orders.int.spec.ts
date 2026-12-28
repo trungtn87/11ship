@@ -1,3 +1,4 @@
+import { marketCases, withMarketSwitch } from './support/market-isolation';
 import { m14RouteAnswer } from './support/m14-fake-route';
 import { OrderRecorder } from '../../apps/backend/src/orders-delivery/orders/order-recorder';
 import { randomUUID } from 'node:crypto';
@@ -132,6 +133,34 @@ describe('M10 — food orders', () => {
   const deliverySweeper = (): DeliverySweeper => app.running.app.get(DeliverySweeper);
   const orderSweeper = (): OrderSweeper => app.running.app.get(OrderSweeper);
   const shipper = (funds = 50_000): Promise<Shipper> => newShipper(app, drivers, funds);
+
+  it.each(marketCases)('food checkout through delivery with market initial=$initial missingLink=$missingLink', async ({ initial, missingLink }) => {
+    await withMarketSwitch(app, alice.userId, missingLink, async (toggle) => {
+      await toggle(initial);
+      const put = ok(await asCustomer(alice, 'PUT', '/customers/me/cart', {
+        shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 2 }], note: 'Ít cay',
+      }));
+      await toggle(!initial);
+      const cart = ok(await asCustomer(alice, 'GET', '/customers/me/cart')).cart;
+      expect(cart).toMatchObject({ lines: put.cart.lines, items_total_vnd: 90_000, note: 'Ít cay' });
+      const order = await place(alice, [line(pho, 2)]);
+      await toggle(initial);
+      const accepted = await confirm(order);
+      const driver = await shipper();
+      await toggle(!initial);
+      const { did, version } = await toDelivering(driver, accepted);
+      await toggle(initial);
+      expect((await customerView(alice, order.order_id)).money).toMatchObject({ items_total_vnd: 90_000, fee: { amount_vnd: 10_000 } });
+      ok(await asShipper(driver, 'POST', '/driver/deliveries/' + did + '/complete', { expected_version: version }));
+      expect(await customerView(alice, order.order_id)).toMatchObject({ status: 'COMPLETED', delivery: { state: 'completed' } });
+      expect(await deliveryOf(order.order_id)).toHaveLength(1);
+      await timeoutDrain();
+      expect(await countRows(app.pool,
+        "SELECT 1 FROM app.notifications WHERE recipient_user_id=$1 AND target_id=$2 AND kind='ORDER_COMPLETED'",
+        [alice.userId, order.order_id],
+      )).toBe(1);
+    });
+  });
 
   it('the cart belongs to one shop: the same dish with the same note merges, another note is its own line, and the cart survives (read back from the server)', async () => {
     const put = ok(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 1, note: 'ít cay' }, { item_id: pho.itemId, quantity: 2, note: ' Ít  cay ' }, { item_id: pho.itemId, quantity: 1 }, { item_id: tea.itemId, quantity: 3 }], note: 'Gọi trước khi giao' }));

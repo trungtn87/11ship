@@ -110,6 +110,8 @@ export function configureApp(app: INestApplication): void {
   app.use(`/${GLOBAL_PREFIX}/onboarding/shop/profile`, capturePictureBody);
   app.use(`/${GLOBAL_PREFIX}/shop/me/profile`, capturePictureBody);
   app.use(`/${GLOBAL_PREFIX}/onboarding`, captureRawBody);
+  app.use(`/${GLOBAL_PREFIX}/market`, clientAuthTransportMiddleware);
+  app.use(`/${GLOBAL_PREFIX}/market/listings`, capturePictureBody);
   app.use(`/${GLOBAL_PREFIX}/shop/me/menu/images`, capturePictureBody);
   app.use(`/${GLOBAL_PREFIX}/shop/me`, captureRawBody);
   app.use(`/${GLOBAL_PREFIX}/driver`, captureRawBody);

@@ -147,7 +147,7 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
   it('runbook per-table grants cover exactly the tables the migrations create, and the runtime role cannot touch the history', async () => {
     const grants = readRunbookGrants();
     const tables = await migrator.query<{ table_name: string }>(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type = 'BASE TABLE' AND table_name <> 'pgmigrations' ORDER BY table_name",
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type IN ('BASE TABLE', 'VIEW') AND table_name <> 'pgmigrations' ORDER BY table_name",
     );
     expect([...grants.keys()].sort()).toEqual(tables.rows.map((row) => row.table_name));
 

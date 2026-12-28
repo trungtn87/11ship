@@ -372,7 +372,7 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
 
   test('the file covers exactly the tables the migrations created, and applying it twice changes nothing', async () => {
     await withClient(asMigrator, async (client) => {
-      const tables = (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type = 'BASE TABLE' AND table_name <> 'pgmigrations' ORDER BY table_name")).rows.map((row) => row.table_name);
+      const tables = (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type IN ('BASE TABLE', 'VIEW') AND table_name <> 'pgmigrations' ORDER BY table_name")).rows.map((row) => row.table_name);
       assert.deepEqual([...matrix.keys()].sort(), tables);
       await client.query(grantsSql);
       await client.query(grantsSql);

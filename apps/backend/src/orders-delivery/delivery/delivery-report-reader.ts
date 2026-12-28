@@ -102,9 +102,12 @@ export class DeliveryReportReader {
               count(*) FILTER (WHERE d.state = 'cancelled_by_merchant')::text AS cancelled, count(*) FILTER (WHERE d.state = 'search_stopped')::text AS stopped,
               count(*) FILTER (WHERE d.state = 'cancelled_by_system')::text AS cancelled_by_system,
               count(*) FILTER (WHERE d.state = ANY($3::text[]))::text AS active,
-              count(*) FILTER (WHERE d.source = 'DIRECT')::text AS direct, count(*) FILTER (WHERE d.source = 'ORDER')::text AS from_order, count(*) FILTER (WHERE d.source = 'CUSTOMER')::text AS customer_called,
+              count(*) FILTER (WHERE d.source = 'DIRECT')::text AS direct, count(*) FILTER (WHERE d.source = 'ORDER')::text AS from_order, count(*) FILTER (WHERE d.source IN ('CUSTOMER', 'MARKET'))::text AS customer_called,
               count(*) FILTER (WHERE d.previous_delivery_id IS NOT NULL)::text AS recalls,
-              COALESCE(sum(d.goods_value_vnd), 0)::text AS goods, COALESCE(sum(d.fee_vnd) FILTER (WHERE d.state = 'completed'), 0)::text AS fee
+              COALESCE(sum(d.goods_value_vnd) FILTER (WHERE d.source <> 'MARKET' OR d.previous_delivery_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM app.deliveries prev WHERE prev.delivery_id=d.previous_delivery_id
+                  AND ${column(basis).replace('d.', 'prev.')} >= to_timestamp($1::bigint / 1000.0)
+                  AND ${column(basis).replace('d.', 'prev.')} < to_timestamp($2::bigint / 1000.0))), 0)::text AS goods, COALESCE(sum(d.fee_vnd) FILTER (WHERE d.state = 'completed'), 0)::text AS fee
          FROM app.deliveries d
         WHERE ${column(basis)} >= to_timestamp($1::bigint / 1000.0) AND ${column(basis)} < to_timestamp($2::bigint / 1000.0)`,
       [fromMs, toMs, ACTIVE_STATES],

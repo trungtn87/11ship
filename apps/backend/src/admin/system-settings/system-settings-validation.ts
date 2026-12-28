@@ -1,3 +1,4 @@
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { AppError } from '../../platform/common/app-errors';
 import { parseReason } from '../admin-access/admin-access-validation';
 
@@ -10,6 +11,13 @@ export interface PhoneVerificationBody {
 
 function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
+}
+
+export interface MarketSettingBody {
+  readonly expectedVersion: number;
+  readonly marketEnabled: boolean;
+  readonly marketModerationEnabled?: boolean;
+  readonly reason: string;
 }
 
 export interface RankingSettingBody {
@@ -81,6 +89,18 @@ export function parsePhoneVerificationBody(body: unknown): PhoneVerificationBody
   };
 }
 
+export function parseMarketSettingBody(body: unknown): MarketSettingBody {
+  const source = settingSource(body, body && typeof body === 'object' && Object.hasOwn(body, 'market_moderation_enabled')
+    ? 'expected_version,market_enabled,market_moderation_enabled' : 'expected_version,market_enabled');
+  const expectedVersion = versionOf(source);
+  if (typeof source.market_enabled !== 'boolean') {
+    invalid();
+  }
+  if (source.market_moderation_enabled !== undefined && typeof source.market_moderation_enabled !== 'boolean') invalid();
+  return { expectedVersion, marketEnabled: source.market_enabled, reason: parseReason(source.reason),
+    ...(typeof source.market_moderation_enabled === 'boolean' ? {marketModerationEnabled: source.market_moderation_enabled} : {}) };
+}
+
 export function parseRankingSettingBody(body: unknown): RankingSettingBody {
   const source = settingSource(body, 'expected_version,ranking_enabled');
   const expectedVersion = versionOf(source);
@@ -124,4 +144,10 @@ export function parseRememberPhoneSettingBody(body: unknown): RememberPhoneSetti
     invalid();
   }
   return { expectedVersion, rememberPhoneEnabled: source.remember_phone_enabled, reason: parseReason(source.reason) };
+}
+
+export function parseMarketReview(body: unknown) {
+  const source = settingSource(body, 'block,expected_version,listing_id');
+  if (typeof source.block !== 'boolean' || !isCanonicalUuid(source.listing_id)) invalid();
+  return { id: source.listing_id, block: source.block, version: versionOf(source), reason: parseReason(source.reason) };
 }

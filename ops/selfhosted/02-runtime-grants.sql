@@ -196,3 +196,11 @@ GRANT SELECT, INSERT ON app.business_finance_messages TO ship11_app;
 GRANT SELECT, INSERT ON app.business_bank_receipts TO ship11_app;
 GRANT SELECT, UPDATE ON app.shop_finance_policy TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_entitlement_grants TO ship11_app;
+
+GRANT SELECT, INSERT, UPDATE ON app.market_listings TO ship11_app;
+GRANT SELECT, INSERT, UPDATE ON app.market_orders TO ship11_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.market_marks TO ship11_app;
+GRANT SELECT, INSERT ON app.market_delivery_links TO ship11_app;
+GRANT SELECT ON app.market_catalog TO ship11_app;
+GRANT SELECT ON app.market_order_state TO ship11_app;
+GRANT SELECT, INSERT ON app.market_events TO ship11_app;

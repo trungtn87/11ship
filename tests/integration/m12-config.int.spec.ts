@@ -1,7 +1,8 @@
+import { withoutMarketLinks } from './support/market-isolation';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, startAdminApp } from './support/admin-fixtures';
-import { api, AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
+import { api, AuthApp, countRows, createServiceArea, dataOf, startAuthApp } from './support/auth-fixtures';
 import { ActivatedAdmin, activatedAdmin, getAs, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { SystemSettingsRepository } from '../../apps/backend/src/admin/system-settings/system-settings-repository';
@@ -125,7 +126,7 @@ describe('M12-D — central configuration', () => {
     const asSystem = await groups();
     expect(asAdmin.editable).toBe(false);
     expect(asSystem.editable).toBe(true);
-    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice', 'map_gps', 'storage_backup']);
+    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'market', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice', 'map_gps', 'storage_backup']);
     const security = await groupOf('security');
     expect(security.values.map((v: Json) => v.key)).toEqual(['otp_registration_enabled', 'otp_password_reset_enabled', 'cooldown_seconds', 'max_wrong_attempts', 'phone_per_hour', 'phone_per_day', 'ip_per_hour', 'global_per_day']);
     expect(security.values.slice(2).map((v: Json) => [v.key, v.value])).toEqual([['cooldown_seconds', 60], ['max_wrong_attempts', 3], ['phone_per_hour', 20], ['phone_per_day', 100], ['ip_per_hour', 1000], ['global_per_day', 10000]]);
@@ -250,6 +251,108 @@ describe('M12-D — central configuration', () => {
     expect(code(a.status === 409 ? a : b).code).toBe('SYSTEM_SETTING_VERSION_CONFLICT');
     expect(valueOf(await groupOf('security'), 'otp_registration_enabled')).toBe(false);
     expect((await groupOf('security')).version).toBe(1);
+  });
+
+  it('only SYSTEM can enable the personal market and disable it again independently of ranking and OTP', async () => {
+    await admin.pool.query(`DELETE FROM app.system_setting_changes WHERE setting_key IN ('market_enabled','market_moderation_enabled')`);
+    await admin.pool.query(`DELETE FROM app.system_settings WHERE setting_key IN ('market_enabled','market_moderation_enabled')`);
+    const client: AuthApp = await startAuthApp();
+    try {
+      const market = async (): Promise<Json> => dataOf(await api(client.running.baseUrl, 'GET', '/market/config'));
+      const path = '/system-settings/market';
+      expect(await market()).toEqual({ enabled: false });
+      expect(await groupOf('market')).toMatchObject({
+        version: 0,
+        values: [
+          { key: 'market_enabled', value: false },
+          { key: 'market_moderation_enabled', value: false },
+        ],
+        edit: { kind: 'MARKET', system_only: true },
+      });
+      const change = { expected_version: 0, market_enabled: true, reason: 'Mở Chợ thử nghiệm' };
+      expect(code(await postAs(admin, viewer.login, path, change)).status).toBe(403);
+      expect(code(await postAs(admin, systemLoginOf(system), path, { ...change, ranking_enabled: true })).code).toBe('ADMIN_INPUT_INVALID');
+      expect(code(await postAs(admin, systemLoginOf(system), path, { ...change, market_enabled: 'true' })).code).toBe('ADMIN_INPUT_INVALID');
+      await withoutMarketLinks(client, async () => {
+        expect(code(await postAs(admin, systemLoginOf(system), path, change))).toEqual({ status: 503, code: 'MARKET_STORAGE_UNAVAILABLE' });
+        expect(await market()).toEqual({ enabled: false });
+        expect(await groupOf('market')).toMatchObject({ version: 0 });
+      });
+      expect((await postAs(admin, systemLoginOf(system), path, change)).status).toBe(200);
+      expect(code(await postAs(admin, systemLoginOf(system), path, change)).code).toBe('SYSTEM_SETTING_VERSION_CONFLICT');
+      expect(await market()).toEqual({ enabled: true });
+      expect((await history('market'))[0]).toMatchObject({
+        group: 'market',
+        actor_name: 'SYSTEM',
+        metadata: { setting_key: 'market_enabled', old_value: false, new_value: true, reason: change.reason },
+      });
+      expect((await groupOf('security')).values.map((v: Json) => v.key)).not.toContain('market_enabled');
+      expect(
+        (
+          await postAs(admin, systemLoginOf(system), path, {
+            expected_version: 1,
+            market_enabled: true,
+            market_moderation_enabled: true,
+            reason: 'Duyệt trước',
+          })
+        ).status,
+      ).toBe(200);
+      expect((await groupOf('market')).values[1]).toMatchObject({ value: true });
+      expect(
+        (
+          await postAs(admin, systemLoginOf(system), path, {
+            expected_version: 2,
+            market_enabled: false,
+            market_moderation_enabled: false,
+            reason: 'Đóng Chợ',
+          })
+        ).status,
+      ).toBe(200);
+      expect(await market()).toEqual({ enabled: false });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('market reports exclude private pickup data and require a versioned SYSTEM decision with an audit reason', async () => {
+    const path = '/system-settings/market-reports';
+    const id = randomUUID();
+    const area = await createServiceArea(admin.pool);
+    const body = { listing_id: id, expected_version: 1, block: true, reason: 'Tin vi phạm quy định' };
+    try {
+      await admin.pool.query(
+        `INSERT INTO app.market_listings(id,seller,seller_name,area_id,pickup,title,category,description,unit,price,image,state,expires_at)
+           VALUES ($1,$2,'Mai',$3,'{"address":"private-pickup"}','Dâu vườn','produce','500 g','hộp',45000,$4,'pending',now()+interval '1 day')`,
+        [id, viewer.userId, area, Buffer.from('test')],
+      );
+      const image = path + '/' + id + '/image';
+      expect((await getAs(admin, viewer.login, image)).status).toBe(403);
+      expect((await getAs(admin, systemLoginOf(system), image)).status).toBe(200);
+      expect(adminData(await getAs(admin, systemLoginOf(system), path)).items).toContainEqual(
+        expect.objectContaining({ id, state: 'pending', reports: 0 }),
+      );
+      expect((await postAs(admin, systemLoginOf(system), path, { ...body, block: false, reason: 'Duyệt tin' })).status).toBe(200);
+      expect(await countRows(admin.pool, "SELECT 1 FROM app.market_listings WHERE id=$1 AND state='active'", [id])).toBe(1);
+      body.expected_version = 2;
+      await admin.pool.query("INSERT INTO app.market_marks(user_id,listing_id,report) VALUES ($1,$2,'review')", [system.account.userId, id]);
+      expect((await getAs(admin, viewer.login, path)).status).toBe(403);
+      const reports = adminData(await getAs(admin, systemLoginOf(system), path)) as Json;
+      expect(reports.items).toContainEqual(expect.objectContaining({ id, reports: 1, version: 2 }));
+      expect(JSON.stringify(reports)).not.toContain('private-pickup');
+      expect((await postAs(admin, viewer.login, path, body)).status).toBe(403);
+      expect((await postAs(admin, systemLoginOf(system), path, { ...body, reason: '' })).status).toBe(400);
+      const key = randomUUID();
+      expect((await postAs(admin, systemLoginOf(system), path, body, key)).status).toBe(200);
+      expect((await postAs(admin, systemLoginOf(system), path, body, key)).status).toBe(200);
+      expect((await postAs(admin, systemLoginOf(system), path, body)).status).toBe(409);
+      expect(await countRows(admin.pool, "SELECT 1 FROM app.market_listings WHERE id=$1 AND state='blocked'", [id])).toBe(1);
+      expect(
+        await countRows(admin.pool, "SELECT 1 FROM app.audit_logs WHERE resource_id=$1 AND metadata->>'reason'=$2", [id, body.reason]),
+      ).toBe(1);
+    } finally {
+      await admin.pool.query('DELETE FROM app.market_marks WHERE listing_id=$1', [id]);
+      await admin.pool.query('DELETE FROM app.market_listings WHERE id=$1', [id]);
+    }
   });
 
   it('the ranking switch is off without a row, only SYSTEM turns it on, and the public ranking follows it', async () => {

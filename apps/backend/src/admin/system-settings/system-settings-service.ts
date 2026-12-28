@@ -1,3 +1,5 @@
+import { MarketFulfillment } from '../../orders-delivery/market/market-fulfillment';
+import { requireMarketStorage } from '../../platform/database/market-storage';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
@@ -26,6 +28,11 @@ import {
   OTP_REGISTRATION_ENABLED,
   PHONE_VERIFICATION_KEYS,
   PHONE_VERIFICATION_SETTINGS_GROUP,
+  MARKET_ENABLED,
+  MARKET_MODERATION_ENABLED,
+  MARKET_KEYS,
+  MARKET_SETTING_ACTION,
+  MARKET_SETTINGS_GROUP,
   RANKING_ENABLED,
   RANKING_KEYS,
   RANKING_SETTING_ACTION,
@@ -45,7 +52,7 @@ import {
   ZALO_ORDERING_SETTINGS_GROUP,
 } from './system-settings-constants';
 import { SettingState, SystemSettingsRepository } from './system-settings-repository';
-import { EinvoiceSettingBody, MenuModerationSettingBody, PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody, ZaloOrderingSettingBody } from './system-settings-validation';
+import { EinvoiceSettingBody, MenuModerationSettingBody, PhoneVerificationBody, parseMarketReview, MarketSettingBody, RankingSettingBody, RememberPhoneSettingBody, ZaloOrderingSettingBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -70,6 +77,7 @@ export class SystemSettingsService {
     private readonly executor: IdempotencyExecutor,
     private readonly actor: AdminSystemActor,
     private readonly settings: SystemSettingsRepository,
+    private readonly market: MarketFulfillment,
     private readonly audit: AuditWriter,
     private readonly einvoice: EinvoiceConnectionCheck,
     @Inject(APP_CONFIG) appConfig: AppConfig,
@@ -109,6 +117,88 @@ export class SystemSettingsService {
       },
       reason: body.reason,
       payload: async (context) => view(await this.settings.readAll(context), await this.settings.recentChanges(context, SYSTEM_SETTING_HISTORY_LIMIT)),
+    });
+  }
+
+  async marketImage(sessionToken: string | undefined, id: string) {
+    const known = await this.actor.precheck(sessionToken, { required: false });
+    return this.transactions.withTransaction(async (context) => {
+      await this.#lockSystem(context, known);
+      await requireMarketStorage(context);
+      const result = await context.query<{ image: Buffer }>(
+        `SELECT image FROM app.market_listings WHERE id=$1 AND state NOT IN ('blocked','erased')
+          AND (state='pending' OR EXISTS (SELECT 1 FROM app.market_marks WHERE listing_id=$1 AND report='review'))`, [id]);
+      if (!result.rows[0]) throw new AppError('MARKET_UNAVAILABLE');
+      return result.rows[0].image;
+    });
+  }
+
+  async marketReports(sessionToken: string | undefined) {
+    const known = await this.actor.precheck(sessionToken, { required: false });
+    return this.transactions.withTransaction(async (context) => {
+      await this.#lockSystem(context, known);
+      await requireMarketStorage(context);
+      const result = await context.query(
+        `SELECT l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area,l.state, count(m.user_id)::int AS reports
+         FROM app.market_catalog l LEFT JOIN app.market_marks m ON l.id=m.listing_id AND m.report='review'
+         WHERE l.state NOT IN ('blocked','erased') AND (l.state='pending' OR m.user_id IS NOT NULL)
+         GROUP BY l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area,l.state,l.created_at
+         ORDER BY count(m.user_id) DESC,l.created_at,l.id LIMIT 50`,
+      );
+      return { items: result.rows };
+    });
+  }
+
+  async reviewMarket(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: ReturnType<typeof parseMarketReview>,
+    idempotencyKey: string | readonly string[] | undefined,
+    requestId: string,
+  ): Promise<IdempotentOutcome> {
+    const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
+    const action = 'admin.market_review.decide.v1';
+    return this.executor.execute({
+      scopeType: PROVISIONING_SCOPE_TYPE, scopeId: known.userId, operationId: action, idempotencyKey, logicalRequest: body,
+      replay: { kind: 'sensitive', authorize: (context, guard) => this.#authorizeReplay(context, guard, known) },
+    }, async (context) => {
+      const locked = await this.#lockSystem(context, known);
+      await requireMarketStorage(context);
+      const result = await context.query(
+        `UPDATE app.market_listings SET state=CASE WHEN $3 THEN 'blocked' WHEN state='pending' THEN 'active' ELSE state END, version=version+1
+         WHERE id=$1 AND version=$2 AND state NOT IN ('blocked','erased') AND (state='pending' OR EXISTS (
+           SELECT 1 FROM app.market_marks WHERE listing_id=$1 AND report='review'))`, [body.id, body.version, body.block]);
+      if (!result.rowCount) throw new AppError('VERSION_CONFLICT');
+      if (body.block) await this.market.block(context, body.id, requestId);
+      await context.query("UPDATE app.market_marks SET report='reviewed' WHERE listing_id=$1 AND report='review'", [body.id]);
+      await this.audit.append(context, {
+        requestId, actorType: locked.checked.membership.adminRole, actorId: known.userId, action,
+        resourceType: 'market_listing', resourceId: body.id, outcome: 'SUCCESS', metadata: { reason: body.reason, blocked: body.block },
+      });
+      return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: { id: body.id, blocked: body.block } };
+    });
+  }
+
+  updateMarket(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: MarketSettingBody,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+  ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: MARKET_SETTINGS_GROUP,
+      operationId: MARKET_SETTING_ACTION,
+      action: MARKET_SETTING_ACTION,
+      keys: MARKET_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: { [MARKET_ENABLED]: body.marketEnabled,
+        ...(body.marketModerationEnabled === undefined ? {} : { [MARKET_MODERATION_ENABLED]: body.marketModerationEnabled }) },
+      reason: body.reason,
+      payload: async (context) => {
+        const states = await this.settings.readAll(context, MARKET_KEYS);
+        return { version: groupVersion(states), market_enabled: states[0]?.value ?? false, market_moderation_enabled: states[1]?.value ?? false };
+      },
     });
   }
 
@@ -281,6 +371,7 @@ export class SystemSettingsService {
           if (next === undefined || state.value === next) {
             continue;
           }
+          if ((state.key === MARKET_ENABLED || state.key === MARKET_MODERATION_ENABLED) && next) await requireMarketStorage(context);
           await this.settings.write(context, { key: state.key, value: next, actorUserId: known.userId });
           await this.settings.appendChange(context, {
             changeId: randomUUID(),

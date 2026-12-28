@@ -1,5 +1,13 @@
 
 export const APP_ERROR_DEFINITIONS = {
+  MARKET_STORAGE_UNAVAILABLE: { status: 503, message: 'Dữ liệu Chợ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.' },
+  MARKET_BANNED_TERM: { status: 400, message: 'Nội dung tin có từ bị cấm.' },
+  MARKET_BLOCKED: { status: 409, message: 'Tin đã bị quản trị viên gỡ.' },
+  MARKET_CLOSED: { status: 409, message: 'Chợ đang tạm đóng.' },
+  MARKET_UNAVAILABLE: { status: 409, message: 'Tin hoặc đơn không còn khả dụng.' },
+  MARKET_USE_BY: { status: 409, message: 'Thời hạn sử dụng không đủ để giao hàng.' },
+  MARKET_ADDRESS: { status: 400, message: 'Chọn địa chỉ có ghim trong khu vực phục vụ.' },
+  MARKET_LIMIT: { status: 429, message: 'Đã đạt giới hạn đăng tin trong ngày.' },
   BUSINESS_CHAT_RATE_LIMITED: { status: 429, message: 'Gửi tin nhắn quá nhanh. Vui lòng chờ một phút.' },
   MENU_VISIBLE_LIMIT_REACHED: { status: 409, message: 'Đã đạt giới hạn món hiển thị. Ẩn bớt món hoặc liên hệ quản trị để mở rộng thực đơn.' },
   BUSINESS_PUSH_NOT_CONFIGURED: { status: 503, message: 'Thông báo đẩy chưa được cấu hình. Vẫn có thể xem danh sách chờ.' },

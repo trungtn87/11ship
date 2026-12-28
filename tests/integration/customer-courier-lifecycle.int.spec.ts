@@ -1,10 +1,21 @@
+import { rolledBack } from './support/runtime-role';
+import { marketStorageReady } from '../../apps/backend/src/platform/database/market-storage';
+import { resolvePeriod, vietnamDay } from '../../apps/backend/src/admin/admin-m12/vietnam-time';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
+import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery/delivery-sweeper';
+import { DeliveryReportReader } from '../../apps/backend/src/orders-delivery/delivery/delivery-report-reader';
+import { BusinessTradeReader } from '../../apps/backend/src/orders-delivery/orders/business-trade-reader';
+import { marketCases, withMarketSwitch, withoutMarketLinks } from './support/market-isolation';
 import { m14RouteAnswer } from './support/m14-fake-route';
 import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { DeliveryRepository } from '../../apps/backend/src/orders-delivery/delivery/delivery-repository';
-import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
+import { MarketFulfillment } from '../../apps/backend/src/orders-delivery/market/market-fulfillment';
+import { AccountRecordReader } from '../../apps/backend/src/accounts/account-lifecycle/account-record-reader';
+import { MarketAlerts } from '../../apps/backend/src/orders-delivery/market/market-alerts';
+import { M14_ROUTING, M14RouteClient } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { ShipperLocationJanitor } from '../../apps/backend/src/orders-delivery/delivery/shipper-location-janitor';
 import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispatcher';
 import { PUSH_PROVIDER, PushMessage } from '../../apps/backend/src/notifications/push-provider';
@@ -12,7 +23,7 @@ import { NotificationEventService } from '../../apps/backend/src/notifications/n
 import { OutboxPublishEvent } from '../../apps/backend/src/platform/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
 import { ApiResponse, AuthApp, createServiceArea, dataOf, errorCode, rowLockWaitersRunning, startAuthApp } from './support/auth-fixtures';
-import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
+import { ageDelivery, Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
 import { createShopOwner } from './support/shop-management-fixtures';
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
@@ -133,6 +144,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
         await client.query('DELETE FROM app.address_change_requests WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_tracking_links WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_incidents WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
+        await client.query('DELETE FROM app.order_chat_messages WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_events WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_assignments WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query(
@@ -187,6 +199,483 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     createdDeliveryIds.push(String(delivery.delivery_id));
     return delivery;
   }
+
+  it('delivery readers still work for a runtime role without any market privileges', async () => {
+    const repo = app.running.app.get(DeliveryRepository);
+    const customer = await newCustomer(app, 'Khách gửi hàng');
+    const response = await asCustomer(customer, 'POST', '/customers/me/deliveries', {
+      recipient_name: 'An', recipient_phone: '0912345678', pickup_address_text: 'A', pickup_lat: 21, pickup_lng: 105.8,
+      dropoff_address_text: 'B', dropoff_lat: 21.01, dropoff_lng: 105.82, goods_description: 'Quà', fee_payer: 'SENDER',
+    });
+    expect(response.status).toBe(201);
+    const deliveryId = String(dataOf(response).delivery_id);
+    createdDeliveryIds.push(deliveryId);
+    await rolledBack(app, async (tx) => {
+      await tx.query('GRANT USAGE ON SCHEMA app TO ship11_runtime_probe');
+      await tx.query('GRANT SELECT ON app.deliveries, app.orders TO ship11_runtime_probe');
+      await tx.query('GRANT EXECUTE ON FUNCTION app.shop_display_delivery(uuid) TO ship11_runtime_probe');
+      await tx.query('SET LOCAL ROLE ship11_runtime_probe');
+      expect(await marketStorageReady(tx)).toBe(false);
+      expect(await repo.listByOrder(tx, randomUUID())).toEqual([]);
+      expect(await repo.listActiveOfCustomer(tx, customer.userId)).toMatchObject([{ deliveryId }]);
+      expect(await repo.listEndedOfCustomer(tx, customer.userId, 10)).toEqual([]);
+      expect(await repo.findOfCustomer(tx, deliveryId, customer.userId)).toMatchObject({ deliveryId, source: 'CUSTOMER' });
+    });
+  });
+
+  it.each(marketCases)('personal courier through history with market initial=$initial missingLink=$missingLink', async ({ initial, missingLink }) => {
+    const read = (response: ApiResponse): Json => {
+      expect([response.status, response.status === 200 ? '' : response.text]).toEqual([200, '']);
+      return dataOf(response);
+    };
+    await withMarketSwitch(app, alice.userId, missingLink, async (toggle) => {
+      await toggle(initial);
+      const d = await authorizationDelivery();
+      const path = '/customers/me/deliveries/' + d.delivery_id;
+      const driverPath = '/driver/deliveries/' + d.delivery_id;
+      await toggle(!initial);
+      const active = read(await asCustomer(alice, 'GET', '/customers/me/deliveries?scope=active'));
+      expect(active.deliveries).toContainEqual(expect.objectContaining({ delivery_id: d.delivery_id }));
+      expect(read(await asCustomer(alice, 'GET', path))).toMatchObject({ can: { request_address_change: true }, pickup: { lat: 21 } });
+      read(await asCustomer(alice, 'POST', path + '/address-change-request', {
+        expected_version: d.version, recipient_name: 'Nguyen A', recipient_phone: '0991234567',
+        address_text: 'Updated dropoff', lat: 21.0143, lng: 105.8124,
+      }));
+      await toggle(initial);
+      const driver = await newShipper(app, drivers, 100_000);
+      const accepted = read(await asShipper(driver, 'POST', driverPath + '/accept', {}));
+      await toggle(!initial);
+      const picked = read(await asShipper(driver, 'POST', driverPath + '/pickup', { expected_version: accepted.version }));
+      await toggle(initial);
+      read(await asShipper(driver, 'POST', driverPath + '/complete', { expected_version: picked.version }));
+      await toggle(!initial);
+      const ended = read(await asCustomer(alice, 'GET', '/customers/me/deliveries?scope=history'));
+      expect(ended.deliveries.find((x: Json) => x.delivery_id === d.delivery_id)).toMatchObject({
+        state: 'completed', fee: { amount_vnd: 10_000 }, recipient: { address_text: 'Updated dropoff' },
+      });
+    });
+  });
+
+  it('market: off by default, no inventory, limits, atomic cancellation, buyer-authorized dispatch even after switch-off', async () => {
+    const seller = await newCustomer(app, 'Nguyễn Mai');
+    const buyer = await newCustomer(app, 'Trần Anh');
+    const address = async (who: Customer, latitude: number) => {
+      const response = await asCustomer(who, 'POST', '/customers/me/addresses', {
+        label: 'HOME',
+        recipient_name: who === seller ? 'Tên riêng điểm lấy' : 'Nguyễn An',
+        contact_phone: who.phone.local,
+        address_description: '12 Đường Riêng',
+        latitude,
+        longitude: 105.8,
+      });
+      expect(response.status).toBe(201);
+      return dataOf(response).id;
+    };
+    const pickup = await address(seller, 21);
+    const destination = await address(buyer, 21.01);
+    const post = (who: Customer, path: string, body: unknown, key = randomUUID()) => asCustomer(who, 'POST', '/market/' + path, body, key);
+    const payload = {
+      address_id: pickup,
+      title: 'Dâu tây vườn',
+      price: 45000,
+      unit: 'hộp',
+      description: '500 g mỗi hộp',
+      category: 'produce',
+      hours: 6,
+      image: {
+        content_type: 'image/png',
+        data_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO++o5cAAAAASUVORK5CYII=',
+      },
+    };
+    const ok = (response: ApiResponse): Json => {
+      expect([response.status, response.status === 200 ? '' : response.text]).toEqual([200, '']);
+      return dataOf(response);
+    };
+    const toggle = async (enabled: boolean) =>
+      app.pool.query(
+        `INSERT INTO app.system_settings(setting_key,bool_value,version,updated_by,updated_at)
+          VALUES ('market_enabled',$1,1,$2,now()) ON CONFLICT (setting_key) DO UPDATE SET bool_value=$1,version=app.system_settings.version+1`,
+        [enabled, seller.userId],
+      );
+    const uid = seller.userId;
+    try {
+      expect(ok(await app.call('GET', '/market/config')).enabled).toBe(false);
+      expect(errorCode(await post(seller, 'listings', payload))).toBe('MARKET_CLOSED');
+      await toggle(true);
+      expect(errorCode(await post(seller, 'listings', { ...payload, use_by: new Date(Date.now() + 3600000).toISOString() }))).toBe(
+        'MARKET_USE_BY',
+      );
+      for (const invalid of [{ title: '' }, { price: 10000001 }, { quantity: 1 }, { description: 'x'.repeat(401) }]) {
+        expect((await post(seller, 'listings', { ...payload, ...invalid })).status).toBe(400);
+      }
+      for (const offset of [16, 20]) {
+        const bad = Buffer.from(payload.image.data_base64, 'base64');
+        bad.writeUInt32BE(0, offset);
+        expect(
+          (await post(seller, 'listings', { ...payload, image: { ...payload.image, data_base64: bad.toString('base64') } })).status,
+        ).toBe(400);
+      }
+      await app.pool.query(
+        `INSERT INTO app.menu_moderation_terms(term_id,kind,term,folded_term,created_by,created_at)
+          VALUES ($1,'BANNED','cam754','cam754',$2,now())`,
+        [randomUUID(), uid],
+      );
+      expect(errorCode(await post(seller, 'listings', { ...payload, description: 'Cấm754' }))).toBe('MARKET_BANNED_TERM');
+      await app.pool.query(
+        `INSERT INTO app.system_settings(setting_key,bool_value,version,updated_by,updated_at)
+          VALUES ('market_moderation_enabled',true,1,$1,now()) ON CONFLICT (setting_key) DO UPDATE SET bool_value=true`,
+        [uid],
+      );
+      const pending = ok(await post(seller, 'listings', payload));
+      expect(pending.state).toBe('pending');
+      expect((await app.call('GET', '/market/images/' + pending.id)).status).toBe(409);
+      expect(errorCode(await post(seller, 'listings/' + pending.id, { action: 'show', version: 1 }))).toBe('MARKET_UNAVAILABLE');
+      await app.pool.query("UPDATE app.system_settings SET bool_value=false WHERE setting_key='market_moderation_enabled'");
+      const expired = ok(await post(seller, 'listings', payload)).id;
+      expect(errorCode(await post(buyer, 'listings/' + expired, { action: 'hide', version: 1 }))).toBe('MARKET_UNAVAILABLE');
+      ok(await post(seller, 'listings/' + expired, { action: 'hide', version: 1 }));
+      expect(ok(await app.call('GET', '/market/listings')).items).toEqual([]);
+      ok(await post(seller, 'listings/' + expired, { action: 'show', version: 2 }));
+      await app.pool.query(
+        "UPDATE app.market_listings SET created_at=now()-interval '7 hours',expires_at=now()-interval '1 minute' WHERE id=$1",
+        [expired],
+      );
+      expect(errorCode(await post(buyer, 'quotes', { listing_id: expired, address_id: destination, quantity: 1 }))).toBe(
+        'MARKET_UNAVAILABLE',
+      );
+      const { image, ...repost } = payload;
+      const id = ok(await post(seller, 'listings', { ...repost, copy_id: expired })).id;
+      expect(image.content_type).toBe('image/png');
+      const routeClient = app.running.app.get(M14RouteClient);
+      const originalRoute = routeClient.route.bind(routeClient);
+      const changed = jest.spyOn(M14RouteClient.prototype, 'route').mockImplementationOnce(async (from, to) => {
+        await app.running.app.get(TransactionManager).withTransaction(async (tx) => {
+          await tx.query('SELECT id FROM app.market_listings WHERE id=$1 FOR UPDATE NOWAIT', [id]);
+          await tx.query('UPDATE app.market_listings SET version=version+1 WHERE id=$1', [id]);
+        });
+        return originalRoute(from, to);
+      });
+      try {
+        expect(errorCode(await post(buyer, 'quotes', { listing_id: id, address_id: destination, quantity: 1 }))).toBe('VERSION_CONFLICT');
+        expect(changed).toHaveBeenCalledTimes(1);
+      } finally {
+        changed.mockRestore();
+      }
+      const feed = ok(await app.call('GET', '/market/listings?q=dau'));
+      expect(feed.items).toEqual([expect.objectContaining({ id, state: 'active' })]);
+      expect(JSON.stringify(feed)).not.toContain('Đường Riêng');
+      ok(await post(buyer, 'listings/' + id, { action: 'save', version: feed.items[0].version }));
+      expect(ok(await asCustomer(buyer, 'GET', '/market/browse?saved=1&address_id=' + destination)).items).toHaveLength(1);
+      const cart = { listing_id: id, address_id: destination, quantity: 2 };
+      expect(errorCode(await post(seller, 'quotes', { ...cart, address_id: pickup }))).toBe('MARKET_UNAVAILABLE');
+      const q = ok(await post(buyer, 'quotes', cart));
+      expect(q).not.toHaveProperty('distance');
+      for (const quantity of [0, 1000, 999]) expect((await post(buyer, 'quotes', { ...cart, quantity })).status).toBe(400);
+      const imageResponse = await fetch(app.running.baseUrl + '/v1/market/images/' + id);
+      expect(imageResponse.headers.get('cache-control')).toContain('max-age=60');
+      await imageResponse.arrayBuffer();
+      const report = () => post(buyer, 'listings/' + id, { action: 'report', version: q.version });
+      ok(await report());
+      await app.pool.query("UPDATE app.market_marks SET report='reviewed' WHERE listing_id=$1", [id]);
+      ok(await report());
+      expect((await app.pool.query('SELECT report FROM app.market_marks WHERE listing_id=$1', [id])).rows[0].report).toBe('reviewed');
+      const buy = { ...cart, version: q.version, address_version: q.address_version, fee: q.fee, authorize_shipping: true };
+      expect(errorCode(await post(buyer, 'orders', { ...buy, fee: 1 }))).toBe('VERSION_CONFLICT');
+      const stale = ok(await post(buyer, 'orders', buy));
+      await app.pool.query("UPDATE app.market_orders SET deadline=now()-interval '1 minute' WHERE id=$1", [stale.id]);
+      const alerts = app.running.app.get(MarketAlerts);
+      await alerts.sweep();
+      await alerts.sweep();
+      const notices = await app.pool.query('SELECT notification_id FROM app.notifications WHERE dedupe_key LIKE $1', [
+        'market:%:' + stale.id + ':1:expired',
+      ]);
+      expect(notices.rows).toHaveLength(2);
+      expect(errorCode(await post(seller, 'orders/' + stale.id, { action: 'accept', version: 1 }))).toBe('DELIVERY_STATE_CONFLICT');
+      expect(ok(await app.call('GET', '/market/listings')).items[0]).not.toHaveProperty('available');
+      const key = randomUUID();
+      const broken = jest.spyOn(alerts, 'notify').mockRejectedValueOnce(new Error('rollback market order'));
+      try {
+        expect((await post(buyer, 'orders', buy, key)).status).toBe(500);
+        expect((await app.pool.query('SELECT id FROM app.market_orders WHERE buyer=$1 AND id<>$2', [buyer.userId, stale.id])).rowCount).toBe(
+          0,
+        );
+        expect(
+          (await app.pool.query('SELECT order_id FROM app.market_events WHERE actor=$1 AND order_id<>$2', [buyer.userId, stale.id])).rowCount,
+        ).toBe(0);
+      } finally {
+        broken.mockRestore();
+      }
+      const first = ok(await post(buyer, 'orders', buy, key));
+      expect(ok(await post(buyer, 'orders', buy, key))).toEqual(first);
+      const second = ok(await post(buyer, 'orders', buy));
+      const race = await Promise.all([post(buyer, 'orders', buy), post(buyer, 'orders', buy)]);
+      expect(race.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(errorCode(race.find((r) => r.status !== 200)!)).toBe('ORDER_OPEN_LIMIT_REACHED');
+      for (const row of [second, ok(race.find((r) => r.status === 200)!)])
+        ok(await post(buyer, 'orders/' + row.id, { action: 'cancel', version: 1 }));
+      ok(await post(buyer, 'orders/' + first.id, { action: 'cancel', version: 1 }));
+      const secondAddress = await address(bob, 21.02);
+      const held = await Promise.all([post(buyer, 'orders', buy), post(bob, 'orders', { ...buy, address_id: secondAddress })]);
+      expect(held.map((r) => r.status)).toEqual([200, 200]);
+      const order = ok(held[0]!);
+      const owner = buyer;
+      ok(await post(bob, 'orders/' + ok(held[1]!).id, { action: 'cancel', version: 1 }));
+      expect(ok(await asCustomer(owner, 'GET', '/market/history'))).toEqual({ exists: true });
+      const notice = await app.pool.query('SELECT notification_id FROM app.notifications WHERE dedupe_key=$1', [
+        'market:sell:' + order.id + ':1',
+      ]);
+      const open = await asCustomer(seller, 'POST', '/notifications/' + notice.rows[0].notification_id + '/open', {});
+      expect(dataOf(open).target).toMatchObject({ market_order_id: order.id, market_side: 'sell' });
+      await app.pool.query(
+        "UPDATE app.market_listings SET created_at=now()-interval '7 hours',expires_at=now()-interval '1 minute' WHERE id=$1",
+        [id],
+      );
+      await toggle(false);
+      expect(errorCode(await post(buyer, 'orders', buy))).toBe('MARKET_CLOSED');
+      const path = 'orders/' + order.id;
+      expect(errorCode(await post(buyer, path, { action: 'accept', version: 1 }))).toBe('MARKET_UNAVAILABLE');
+      ok(await post(seller, path, { action: 'accept', version: 1 }));
+      routeKm = 4.5;
+      const routeAfterCacheExpiry = await app.running.app
+        .get(M14RouteClient)
+        .route({ lat: 21, lng: 105.8 }, { lat: owner === buyer ? 21.01 : 21.02, lng: 105.8 }, Date.now() + 6 * 60_000);
+      expect(routeAfterCacheExpiry?.distanceM).toBe(4500);
+      expect(ok(await post(seller, path, { action: 'dispatch', version: 2 })).state).toBe('reprice');
+      expect(errorCode(await post(seller, path, { action: 'approve', version: 3 }))).toBe('MARKET_UNAVAILABLE');
+      expect(ok(await asCustomer(owner, 'GET', '/market/orders?side=buy&id=' + order.id)).items).toEqual([
+        expect.objectContaining({ fee: 15000, delivery_id: null }),
+      ]);
+      ok(await post(owner, path, { action: 'approve', version: 3 }));
+      const period = resolvePeriod('7d', Date.now());
+      const reports = (range = period) =>
+        app.running.app.get(TransactionManager).withTransaction(async (tx) => {
+          const reader = new BusinessTradeReader();
+          const trade = await reader.summary(tx, range, false, { shop: false, driver: false });
+          const deliveries = await new DeliveryReportReader().summary(tx, 'created', range.fromMs, range.toMs);
+          return {
+            transactions: Number(trade.transactions),
+            goods: Number(trade.goods_vnd),
+            deliveryGoods: deliveries.goodsValueVnd,
+            days: await reader.timeline(tx, range),
+          };
+        });
+      const baseline = await reports();
+      const dispatch = { action: 'dispatch', version: 4 };
+      const k = randomUUID();
+      const created = ok(await post(seller, path, dispatch, k));
+      expect(ok(await post(seller, path, dispatch, k))).toEqual(created);
+      expect(errorCode(await post(seller, path, dispatch))).toBe('VERSION_CONFLICT');
+      const orders = ok(await asCustomer(owner, 'GET', '/market/orders?side=buy'));
+      const firstId = orders.items[0].delivery_id;
+      expect(firstId).toBeTruthy();
+      const expected = {
+        transactions: baseline.transactions + 1,
+        goods: baseline.goods + 90_000,
+        deliveryGoods: baseline.deliveryGoods + 90_000,
+      };
+      expect(await reports()).toMatchObject(expected);
+      await ageDelivery(app, firstId, 1440);
+      await app.running.app.get(DeliverySweeper).sweep();
+      const stopped = ok(await asCustomer(seller, 'GET', '/market/orders?side=sell&id=' + order.id)).items[0];
+      expect(stopped.stage).toBe('retry');
+      const today = resolvePeriod('today', Date.now());
+      const beforeRetry = await reports(today);
+      ok(await post(seller, path, { action: 'dispatch', version: stopped.version }));
+      const deliveryId = ok(await asCustomer(owner, 'GET', '/market/orders?side=buy&id=' + order.id)).items[0].delivery_id;
+      expect(deliveryId).toBeTruthy();
+      expect(deliveryId).not.toBe(firstId);
+      expect(await reports(today)).toMatchObject({ goods: beforeRetry.goods + 90000, deliveryGoods: beforeRetry.deliveryGoods + 90000 });
+      const attempts = await app.pool.query(
+        `SELECT d.delivery_id,d.source,d.previous_delivery_id,d.created_at FROM app.deliveries d
+           JOIN app.market_delivery_links m USING (delivery_id) WHERE m.order_id=$1 ORDER BY m.attempt`,
+        [order.id],
+      );
+      expect(attempts.rows).toMatchObject([
+        { delivery_id: firstId, source: 'MARKET', previous_delivery_id: null },
+        { delivery_id: deliveryId, source: 'MARKET', previous_delivery_id: firstId },
+      ]);
+      const day = vietnamDay(attempts.rows[0].created_at.getTime());
+      expect(day).not.toBe(vietnamDay(attempts.rows[1].created_at.getTime()));
+      expect(await reports()).toMatchObject(expected);
+      expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries')).deliveries).toHaveLength(0);
+      const delivery = ok(await asCustomer(owner, 'GET', '/customers/me/deliveries/' + deliveryId));
+      expect(delivery).toMatchObject({
+        source: 'CUSTOMER',
+        cod_vnd: 90000,
+        recipient_pays_vnd: 105000,
+        can: { request_address_change: false },
+        pickup: { lat: null, phone: '' },
+      });
+      expect(errorCode(await asCustomer(seller, 'GET', '/customers/me/deliveries/' + deliveryId))).toBe('DELIVERY_NOT_FOUND');
+      const driver = await newShipper(app, drivers);
+      const route = '/driver/deliveries/' + deliveryId;
+      const offers = ok(await asShipper(driver, 'GET', '/driver/deliveries/offers')).offers as Json[];
+      const offer = offers.find((entry) => entry.delivery_id === deliveryId);
+      expect(offer).toMatchObject({ advance_vnd: 90000, shop: { name: 'Người bán trên Chợ' } });
+      expect(JSON.stringify(offer)).not.toContain('Tên riêng điểm lấy');
+      const accepted = ok(await asShipper(driver, 'POST', route + '/accept', {}));
+      expect(accepted.goods.advance_vnd).toBe(90000);
+      const tracking = '/customers/me/deliveries/' + deliveryId;
+      const link = dataOf(await asCustomer(owner, 'POST', tracking + '/tracking-link'));
+      ok(await asCustomer(owner, 'POST', tracking + '/tracking-link/toggle-location', { share_location: true }));
+      const locations = async () => [
+        ok(await asCustomer(owner, 'GET', tracking)).location,
+        ok(await app.call('GET', '/public/tracking/' + link.token)).location,
+      ];
+      expect(await locations()).toEqual([null, null]);
+      const chat = await asCustomer(owner, 'POST', '/customers/me/deliveries/' + deliveryId + '/chat', { body: 'Chào tài xế' });
+      expect(chat.status).toBe(201);
+      expect((dataOf(chat) as Json).message.sender).toEqual({ role: 'CUSTOMER', name: 'Người mua', mine: true });
+      await withoutMarketLinks(app, async () => {
+        await alerts.sweep();
+        expect(ok(await asCustomer(owner, 'GET', '/market/history'))).toEqual({ exists: true });
+        expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries/' + deliveryId)).pickup).toEqual(delivery.pickup);
+        expect(errorCode(await asShipper(driver, 'POST', route + '/pickup', { expected_version: accepted.version }))).toBe(
+          'MARKET_STORAGE_UNAVAILABLE',
+        );
+      });
+      const picked = ok(await asShipper(driver, 'POST', route + '/pickup', { expected_version: accepted.version }));
+      expect(await locations()).toEqual([
+        expect.objectContaining({ lat: expect.any(Number) }),
+        expect.objectContaining({ lat: expect.any(Number) }),
+      ]);
+      ok(await asShipper(driver, 'POST', route + '/complete', { expected_version: picked.version }));
+      expect(ok(await asCustomer(seller, 'GET', '/market/orders?side=sell&id=' + order.id)).items[0].stage).toBe('completed');
+      const final = await reports();
+      expect(final).toMatchObject(expected);
+      const initialDay = baseline.days.find((entry) => entry.day === day)!;
+      expect(final.days.find((entry) => entry.day === day)).toEqual({ ...initialDay, completed: Number(initialDay.completed) + 1 });
+      expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries?scope=history')).deliveries).toHaveLength(0);
+      const legacyCustomerRows = await app.pool.query(
+        "SELECT delivery_id FROM app.deliveries WHERE requested_by=$1 AND source='CUSTOMER' AND delivery_id=ANY($2::uuid[])",
+        [owner.userId, [firstId, deliveryId]],
+      );
+      expect(legacyCustomerRows.rows).toEqual([]);
+      expect(
+        (await app.pool.query('SELECT action FROM app.market_events WHERE order_id=$1 ORDER BY version', [order.id])).rows.map(
+          (e) => e.action,
+        ),
+      ).toEqual(['authorize_shipping', 'accept', 'reprice', 'approve', 'dispatch', 'dispatch']);
+      await toggle(true);
+      const listing = ok(await post(seller, 'listings', payload)).id;
+      const currentCart = { ...cart, listing_id: listing };
+      const currentQuote = ok(await post(buyer, 'quotes', currentCart));
+      const next = { ...buy, listing_id: listing, version: currentQuote.version, fee: currentQuote.fee };
+      const read = async (id: string, sell = true) =>
+        ok(await asCustomer(sell ? seller : buyer, 'GET', '/market/orders?side=' + (sell ? 'sell' : 'buy') + '&id=' + id)).items[0];
+      const send = async () => {
+        const { id } = ok(await post(buyer, 'orders', next));
+        const path = 'orders/' + id;
+        ok(await post(seller, path, { action: 'accept', version: 1 }));
+        ok(await post(seller, path, { action: 'dispatch', version: 2, fee_payer: 'SHOP' }));
+        const details = await read(id, false);
+        expect(details).toMatchObject({ fee_payer: 'SHOP', buyer_total_vnd: 90000, stage: 'waiting_driver' });
+        const tripId = details.delivery_id;
+        const customerPath = '/customers/me/deliveries/' + tripId;
+        const shipment = ok(await asCustomer(buyer, 'GET', customerPath));
+        expect(shipment).toMatchObject({ recipient_pays_vnd: 90000, fee: { payer: 'SENDER' } });
+        return { id, path, tripId, customerPath, shipment, shipPath: '/driver/deliveries/' + tripId };
+      };
+      const retry = await send();
+      await ageDelivery(app, retry.tripId, 1440);
+      await app.running.app.get(DeliverySweeper).sweep();
+      expect((await read(retry.id)).stage).toBe('retry');
+      const [recalled, cancelled] = await Promise.all([
+        post(seller, retry.path, { action: 'dispatch', version: 3, fee_payer: 'SHOP' }),
+        post(buyer, retry.path, { action: 'cancel', version: 3 }),
+      ]);
+      ok(cancelled);
+      expect([200, 409]).toContain(recalled.status);
+      expect((await read(retry.id)).stage).toBe('cancelled');
+      expect(
+        (
+          await app.pool.query(
+            `SELECT 1 FROM app.market_delivery_links x JOIN app.deliveries d USING(delivery_id)
+          WHERE x.order_id=$1 AND d.ended_at IS NULL`,
+            [retry.id],
+          )
+        ).rowCount,
+      ).toBe(0);
+      const direct = await send();
+      await ageDelivery(app, direct.tripId, 1440);
+      await app.running.app.get(DeliverySweeper).sweep();
+      const prior = ok(await asCustomer(buyer, 'GET', direct.customerPath));
+      ok(await post(seller, direct.path, { action: 'dispatch', version: 3, fee_payer: 'SHOP' }));
+      const newId = (await read(direct.id)).delivery_id;
+      expect(newId).not.toBe(direct.tripId);
+      ok(await asCustomer(buyer, 'POST', direct.customerPath + '/cancel', { expected_version: prior.version, reason: 'Người mua đổi ý' }));
+      expect((await app.pool.query('SELECT state FROM app.deliveries WHERE delivery_id=$1', [newId])).rows).toEqual([
+        { state: 'cancelled_by_merchant' },
+      ]);
+      expect((await read(direct.id)).stage).toBe('cancelled');
+      expect(
+        (await app.pool.query('SELECT action,fee_payer FROM app.market_events WHERE order_id=$1 AND version=5', [direct.id])).rows,
+      ).toEqual([{ action: 'cancel', fee_payer: 'SHOP' }]);
+      const back = await send();
+      const returning = await newShipper(app, drivers, 100000);
+      const acceptedBack = ok(await asShipper(returning, 'POST', back.shipPath + '/accept', {}));
+      expect(acceptedBack.goods.advance_vnd).toBe(90000);
+      ok(await asShipper(returning, 'POST', back.shipPath + '/fee/counter', { amount_vnd: 28000 }));
+      const offerBack = (await read(back.id)).trip;
+      expect(offerBack.fee_decision.offered_vnd).toBe(28000);
+      const decision = { expected_version: offerBack.version, expected_fee_vnd: 28000 };
+      expect(errorCode(await asCustomer(buyer, 'POST', back.customerPath + '/fee/counter-accept', decision))).toBe('DELIVERY_NOT_FOUND');
+      expect(ok(await asCustomer(seller, 'POST', back.customerPath + '/fee/counter-accept', decision))).toEqual({ delivery_id: back.tripId });
+      const pickupBack = ok(await asShipper(returning, 'GET', back.shipPath));
+      const pickedBack = ok(await asShipper(returning, 'POST', back.shipPath + '/pickup', { expected_version: pickupBack.version }));
+      ok(
+        await asCustomer(buyer, 'POST', back.customerPath + '/cancel-after-pickup', {
+          expected_version: pickedBack.version,
+          reason: 'Không thể nhận hàng',
+        }),
+      );
+      const incident = await read(back.id);
+      expect(incident).toMatchObject({ stage: 'incident', custody: 'SHIPPER', fee: 28000, trip: { phone: expect.any(String) } });
+      expect(incident.trip).not.toHaveProperty('driver_id');
+      expect((await read(back.id, false)).trip).toBeNull();
+      const active = (userId: string) =>
+        app.running.app.get(TransactionManager).withTransaction((tx) => app.running.app.get(AccountRecordReader).ordersActive(tx, userId));
+      expect(await active(uid)).toBe(1);
+      expect(await active(buyer.userId)).toBe(1);
+      const returnKey = randomUUID();
+      const receive = () => post(seller, back.path, { action: 'returned', version: incident.version }, returnKey);
+      expect(ok(await receive())).toEqual(ok(await receive()));
+      expect(await active(uid)).toBe(0);
+      expect(await read(back.id)).toMatchObject({ stage: 'cancelled', custody: 'SHOP', fee: 28000, trip: null });
+      const blocked = await send();
+      ok(await asShipper(returning, 'POST', blocked.shipPath + '/accept', {}));
+      const pendingBlock = ok(await post(buyer, 'orders', next));
+      expect(errorCode(await post(buyer, 'orders', next))).toBe('ORDER_RATE_LIMITED');
+      await app.running.app.get(TransactionManager).withTransaction(async (tx) => {
+        await tx.query("UPDATE app.market_listings SET state='blocked',version=version+1 WHERE id=$1", [listing]);
+        await app.running.app.get(MarketFulfillment).block(tx, listing, randomUUID());
+      });
+      expect((await read(blocked.id)).stage).toBe('cancelled');
+      expect((await read(pendingBlock.id)).stage).toBe('cancelled');
+      expect((await walletOf(app, returning)).held).toBe(0);
+      expect(errorCode(await post(buyer, 'quotes', currentCart))).toBe('MARKET_BLOCKED');
+      expect(errorCode(await post(seller, blocked.path, { action: 'dispatch', version: 3 }))).toBe('MARKET_BLOCKED');
+      const lastListing = ok(await post(seller, 'listings', payload));
+      ok(await post(seller, 'listings/' + lastListing.id, { action: 'sold', version: 1 }));
+      expect(errorCode(await post(buyer, 'quotes', { ...cart, listing_id: lastListing.id }))).toBe('MARKET_UNAVAILABLE');
+    } finally {
+      routeKm = 2.5;
+      const links = await app.pool.query(
+        'DELETE FROM app.market_delivery_links WHERE order_id IN (SELECT id FROM app.market_orders WHERE seller=$1) RETURNING delivery_id',
+        [uid],
+      );
+      for (const row of links.rows) createdDeliveryIds.push(row.delivery_id);
+      await app.pool.query('DELETE FROM app.market_marks WHERE user_id=$1', [buyer.userId]);
+      await app.pool.query('DELETE FROM app.market_events WHERE order_id IN (SELECT id FROM app.market_orders WHERE seller=$1)', [uid]);
+      await app.pool.query('DELETE FROM app.market_orders WHERE seller=$1', [uid]);
+      await app.pool.query('DELETE FROM app.market_listings WHERE seller=$1', [uid]);
+      await app.pool.query("DELETE FROM app.menu_moderation_terms WHERE created_by=$1 AND folded_term='cam754'", [uid]);
+      await app.pool.query(
+        "DELETE FROM app.system_settings WHERE setting_key IN ('market_enabled','market_moderation_enabled') AND updated_by=$1",
+        [uid],
+      );
+    }
+  });
 
   it('a STANDARD fee repriced before acceptance stays at the new band for both readers', async () => {
     const shipper = await newShipper(app, drivers, 100_000);

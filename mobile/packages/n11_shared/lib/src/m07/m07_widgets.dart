@@ -646,6 +646,7 @@ class MoneySummary extends StatelessWidget {
           const Text('Tiền hàng và phí giao', style: N11Text.label),
           KeyValueRows(<(String, String)>[
             if (goods.valueVnd > 0 || (goods.codVnd ?? 0) == 0) ('Giá trị hàng', m07Vnd(goods.valueVnd)),
+            if (goods.advanceVnd != null) ('Ứng cho người bán khi lấy', m07Vnd(goods.advanceVnd!)),
             if ((goods.codVnd ?? 0) > 0) ('Thu hộ (COD)', m07Vnd(goods.codVnd!)),
             ('Phí giao', fee.amountVnd == null ? kFeeUnknown : m07Vnd(fee.amountVnd)),
             if (fee.estimated) ('Cách tính phí', 'Ước tính theo mốc, không phải quãng đường đo trên bản đồ'),

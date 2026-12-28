@@ -131,11 +131,12 @@ export class NotificationInboxService {
       const byRelation = audienceRequested && actor.app === 'FOOD';
       const outcome: Access = (byRelation ? await this.#accessWithRole(context, actor, n) : undefined) ?? (await this.#access(context, actor, n));
       const nowMs = await freshClockMs(context);
+      const market = n.kind === 'ANNOUNCEMENT' && n.targetType === 'NONE' ? /^market:(buy|sell):([a-f0-9-]{36}):\d+(?::[a-z]+)?$/.exec(n.dedupeKey) : null;
       const target = outcome.kind === 'NO_ACCESS' ? null : outcome.target ?? { type: n.targetType, id: n.targetId, ...(n.targetType === 'DELIVERY_LIST' ? { list: listOf(n.kind) } : {}) };
       return {
         notification_id: n.notificationId,
         outcome: outcome.kind,
-        target,
+        target: market && target ? { ...target, market_side: market[1]!, market_order_id: market[2]! } : target,
         delivery_state: outcome.kind === 'NO_ACCESS' || n.targetType === 'COMPLAINT' ? null : outcome.state,
         object_state: outcome.kind === 'NO_ACCESS' || n.targetType !== 'COMPLAINT' ? null : outcome.state,
         expired: n.validUntilMs !== null && nowMs >= n.validUntilMs,

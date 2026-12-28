@@ -40,7 +40,7 @@ const directRoom = (d: DeliveryRow): ChatRoom => ({
   id: d.deliveryId,
   shopId: d.shopId,
   customerUserId: d.source === 'CUSTOMER' ? d.requestedBy : null,
-  customerName: d.source === 'CUSTOMER' ? d.shopName : null,
+  customerName: d.market ? 'Người mua' : d.source === 'CUSTOMER' ? d.shopName : null,
   shopName: d.shopName,
   open: deliveryIsOpen(d.state),
 });

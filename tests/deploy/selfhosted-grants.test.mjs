@@ -38,15 +38,15 @@ function sqlStatements() {
 
 const COLUMN_GRANT = /^GRANT (UPDATE) \(([a-z_]+)\) ON app\.([a-z_]+) TO ship11_app$/;
 
-function migrationTables() {
+function migrationRelations() {
   const dir = root('database/migrations');
   const tables = new Set();
   for (const name of readdirSync(dir).filter((file) => file.endsWith('.sql'))) {
     const up = readFileSync(`${dir}/${name}`, 'utf8').split(/^-- Down Migration/m)[0];
-    for (const match of up.matchAll(/^\s*CREATE TABLE app\.([a-z_]+)\s*\(/gm)) {
+    for (const match of up.matchAll(/^\s*CREATE (?:TABLE|VIEW) app\.([a-z_]+)\s*(?:\(|AS\b)/gm)) {
       tables.add(match[1]);
     }
-    for (const match of up.matchAll(/^\s*DROP TABLE app\.([a-z_]+)/gm)) {
+    for (const match of up.matchAll(/^\s*DROP (?:TABLE|VIEW) app\.([a-z_]+)/gm)) {
       tables.delete(match[1]);
     }
   }
@@ -108,8 +108,8 @@ describe('ops/selfhosted/02-runtime-grants.sql', () => {
     assert.doesNotMatch(code, /\b(?:GRANT|REVOKE|INSERT|UPDATE|DELETE|TRUNCATE|ALTER|CREATE|DROP|COPY)\b/i);
   });
 
-  test('covers exactly the tables the migrations create', () => {
-    assert.deepEqual([...parsed.keys()].sort(), [...migrationTables()].sort());
+  test('covers exactly the tables and views the migrations create', () => {
+    assert.deepEqual([...parsed.keys()].sort(), [...migrationRelations()].sort());
     assert.ok(parsed.size >= 28);
   });
 

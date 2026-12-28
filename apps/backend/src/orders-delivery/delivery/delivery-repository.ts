@@ -28,6 +28,7 @@ export interface TrackingLinkRow {
 }
 
 export interface DeliveryRow {
+  readonly market?: boolean;
   readonly deliveryId: string;
   readonly code: string;
   readonly displayCode?: string | null;
@@ -78,7 +79,7 @@ interface RawDelivery {
   delivery_id: string;
   code: string;
   display_code?: string | null;
-  source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
+  source: 'DIRECT' | 'ORDER' | 'CUSTOMER' | 'MARKET';
   order_id: string | null;
   order_source?: 'APP' | 'ZALO' | null;
   previous_delivery_id: string | null;
@@ -121,7 +122,8 @@ interface RawDelivery {
   updated_ms: string;
 }
 
-export const DELIVERY_COLUMNS = `d.delivery_id::text AS delivery_id, d.code, app.shop_display_delivery(d.delivery_id) AS display_code, d.source, d.order_id::text AS order_id, d.previous_delivery_id::text AS previous_delivery_id,
+export const DELIVERY_COLUMNS = `d.delivery_id::text AS delivery_id, d.code,
+  app.shop_display_delivery(d.delivery_id) AS display_code, d.source, d.order_id::text AS order_id, d.previous_delivery_id::text AS previous_delivery_id,
   d.shop_id::text AS shop_id, d.requested_by::text AS requested_by, d.state, d.version::text AS version, d.shop_name, d.shop_phone, d.pickup_address_text,
   d.pickup_lat, d.pickup_lng, d.recipient_name, d.recipient_phone, d.dropoff_address_text, d.dropoff_area_text, d.dropoff_lat, d.dropoff_lng,
   d.dropoff_pinned_by::text AS dropoff_pinned_by, d.goods_description, d.goods_value_vnd::text AS goods_value_vnd, d.paid_vnd::text AS paid_vnd, d.cod_vnd::text AS cod_vnd, d.note, d.dropoff_note,
@@ -136,7 +138,8 @@ export function toDelivery(row: RawDelivery): DeliveryRow {
     deliveryId: row.delivery_id,
     code: row.code,
     displayCode: row.display_code ?? null,
-    source: row.source,
+    source: row.source === 'MARKET' ? 'CUSTOMER' : row.source,
+    ...(row.source === 'MARKET' ? { market: true } : {}),
     orderId: row.order_id,
     orderSource: row.order_source ?? null,
     previousDeliveryId: row.previous_delivery_id,
@@ -183,7 +186,7 @@ export function toDelivery(row: RawDelivery): DeliveryRow {
 export interface NewDelivery {
   readonly deliveryId: string;
   readonly code: string;
-  readonly source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
+  readonly source: 'DIRECT' | 'ORDER' | 'CUSTOMER' | 'MARKET';
   readonly orderId: string | null;
   readonly previousDeliveryId: string | null;
   readonly shopId: string | null;
@@ -815,7 +818,7 @@ export class DeliveryRepository {
   async findOfCustomer(context: TransactionContext, deliveryId: string, userId: string): Promise<DeliveryRow | undefined> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
-        WHERE d.delivery_id = $1::uuid AND d.requested_by = $2::uuid AND d.source = 'CUSTOMER'`,
+        WHERE d.delivery_id = $1::uuid AND d.requested_by = $2::uuid AND d.source IN ('CUSTOMER', 'MARKET')`,
       [deliveryId, userId],
     );
     const row = result.rows[0];
