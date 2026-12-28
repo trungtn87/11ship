@@ -2,6 +2,7 @@
 
 Mỗi ngày lúc **22:00 (giờ Việt Nam)** VPS gửi **một tin** vào một kênh Discord riêng.
 Báo cáo chỉ nói **kinh doanh**: đơn, doanh thu, hoa hồng, nạp/rút tiền, quán, shipper, tài khoản mới.
+Báo cáo có thêm một cảnh báo `MENU_BANNED_TERM`: món đang bán (VISIBLE) có tên/mô tả chứa từ cấm trong Web Admin → Duyệt món (so khớp không dấu). Sau khi merge phải chạy lại `01-report-reader.sql` (thêm quyền đọc `menu_items`, `menu_moderation_terms`), nếu không báo cáo ngày sẽ lỗi.
 Mọi thứ hệ thống (incident, SMS Gateway, OTP, sao lưu, deploy) do M13/Web Admin tự báo Discord nên **không** có trong báo cáo này.
 Số liệu do SQL tính (chỉ đọc). Không có AI tính số. AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét, và chỉ khi AI bật **và** có cảnh báo kinh doanh; **tắt mặc định**.
 

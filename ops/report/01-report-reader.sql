@@ -25,3 +25,5 @@ GRANT SELECT ON app.ops_incidents TO ship11_report;
 GRANT SELECT ON app.ops_backup_reports TO ship11_report;
 GRANT SELECT ON app.ops_deploys TO ship11_report;
 GRANT SELECT ON app.users TO ship11_report;
+GRANT SELECT ON app.menu_items TO ship11_report;
+GRANT SELECT ON app.menu_moderation_terms TO ship11_report;

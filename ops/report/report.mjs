@@ -78,6 +78,31 @@ export function fmtInt(n) {
 export const fmtVnd = (n) => `${fmtInt(n)} đ`;
 export const fmtPct = (r) => `${(r * 100).toFixed(1).replace('.', ',')}%`;
 
+const FOLD_FROM = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
+const FOLD_TO = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+
+export function foldVietnamese(input) {
+  let out = '';
+  for (const ch of String(input).toLowerCase()) {
+    const at = FOLD_FROM.indexOf(ch);
+    out += at >= 0 ? FOLD_TO[at] : ch;
+  }
+  return out.replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export function findBannedItems(data) {
+  const terms = Array.isArray(data.banned_terms) ? data.banned_terms.filter((t) => typeof t === 'string' && t !== '') : [];
+  const items = Array.isArray(data.menu_items) ? data.menu_items : [];
+  const hits = [];
+  if (terms.length === 0) return hits;
+  for (const item of items) {
+    const text = foldVietnamese(`${item.name ?? ''} ${item.description ?? ''}`);
+    const term = terms.find((t) => text.includes(t));
+    if (term !== undefined) hits.push({ name: String(item.name ?? ''), term });
+  }
+  return hits;
+}
+
 export function evaluate(data) {
   const T = THRESHOLDS;
   const days = data.daily;
@@ -106,6 +131,13 @@ export function evaluate(data) {
 
   if (today.topup_error >= 1) {
     add('TOPUP_ERROR', today.topup_error >= T.TOPUP_ERROR_CRITICAL ? 'CRITICAL' : 'WARNING', `${today.topup_error} giao dịch nạp tiền cần admin xử lý`);
+  }
+
+  const bannedHits = findBannedItems(data);
+  if (bannedHits.length > 0) {
+    const shown = bannedHits.slice(0, 3).map((h) => `"${h.name.slice(0, 40)}" (${h.term})`).join(', ');
+    const more = bannedHits.length - 3;
+    add('MENU_BANNED_TERM', 'WARNING', `${fmtInt(bannedHits.length)} món đang bán có từ cấm: ${shown}${more > 0 ? ` … và ${fmtInt(more)} món khác` : ''}`);
   }
 
   anomalies.sort((x, y) => (x.severity === 'CRITICAL' ? 0 : 1) - (y.severity === 'CRITICAL' ? 0 : 1));

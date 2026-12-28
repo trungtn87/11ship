@@ -140,6 +140,13 @@ SELECT json_build_object(
                FROM app.ops_deploys d
               ORDER BY d.started_at DESC
               LIMIT 1),
+  'banned_terms', (SELECT COALESCE(json_agg(t.folded_term ORDER BY t.folded_term), '[]'::json)
+                     FROM app.menu_moderation_terms t WHERE t.kind = 'BANNED'),
+  'menu_items', (SELECT CASE WHEN EXISTS (SELECT 1 FROM app.menu_moderation_terms WHERE kind = 'BANNED')
+                             THEN COALESCE((SELECT json_agg(json_build_object('name', m.name, 'description', m.description))
+                                              FROM (SELECT i.name, i.description FROM app.menu_items i
+                                                     WHERE i.status = 'VISIBLE' ORDER BY i.item_id LIMIT 20000) m), '[]'::json)
+                             ELSE '[]'::json END),
   'withdrawals_pending', (SELECT json_build_object('count', count(*),
                                                  'amount_vnd', COALESCE(sum(w.amount_vnd), 0))
                             FROM app.wallet_withdrawals w
