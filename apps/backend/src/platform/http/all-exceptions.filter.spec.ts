@@ -335,6 +335,8 @@ describe('AllExceptionsFilter', () => {
         'INVOICE_BUYER_INVALID',
         'LOGIN_RATE_LIMITED',
         'MARKET_ADDRESS',
+        'MARKET_BANNED_TERM',
+        'MARKET_BLOCKED',
         'MARKET_CLOSED',
         'MARKET_LIMIT',
         'MARKET_STORAGE_UNAVAILABLE',

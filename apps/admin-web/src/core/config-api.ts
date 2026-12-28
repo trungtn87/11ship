@@ -101,7 +101,7 @@ function ownerRequest(save: ConfigSave): { path: string; body: Record<string, un
     case 'OTP':
       return { path: '/admin/system-settings/phone-verification', body: { expected_version: save.version, otp_registration_enabled: v.otp_registration_enabled, otp_password_reset_enabled: v.otp_password_reset_enabled, reason: save.reason } };
     case 'MARKET':
-      return { path: '/admin/system-settings/market', body: { expected_version: save.version, market_enabled: v.market_enabled, reason: save.reason } };
+      return { path: '/admin/system-settings/market', body: { expected_version: save.version, market_enabled: v.market_enabled, market_moderation_enabled: v.market_moderation_enabled, reason: save.reason } };
     case 'RANKING':
       return { path: '/admin/system-settings/ranking', body: { expected_version: save.version, ranking_enabled: v.ranking_enabled, reason: save.reason } };
     case 'MENU_MODERATION':
@@ -135,7 +135,7 @@ export class AdminConfigApi extends ApiClient {
       if (!Array.isArray(data.items)) return undefined;
       for (const item of data.items) {
         const row = record(item);
-        if (!row || !['id','title','description','unit','seller_name','area'].every((key) => typeof row[key] === 'string') ||
+        if (!row || !['id','title','description','unit','seller_name','area','state'].every((key) => typeof row[key] === 'string') ||
           !['price','version','reports'].every((key) => Number.isSafeInteger(row[key]))) return undefined;
       }
       return data.items as MarketReport[];

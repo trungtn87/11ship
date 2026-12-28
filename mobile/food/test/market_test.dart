@@ -50,7 +50,6 @@ class _MarketTransport extends FakeApiTransport {
               'title': 'Dâu vườn',
               'category': 'produce',
               'unit': 'hộp',
-              'available': 2,
               'price': 45000,
               'area': 'Cao Bằng',
               'seller_name': 'Mai',
@@ -296,7 +295,7 @@ void main() {
     gate.dispose();
   });
   testWidgets(
-      'buyer confirms total once, cannot exceed stock, old orders stay reachable when closed',
+      'buyer confirms total once, can change quantity, old orders stay reachable when closed',
       (tester) async {
     final server = _MarketTransport()..enabled = true;
     server.routes['GET /v1/customers/me/addresses'] =
@@ -341,16 +340,19 @@ void main() {
             .widget<IconButton>(
                 find.widgetWithIcon(IconButton, Icons.add_circle_outline))
             .onPressed,
-        isNull);
+        isNotNull);
     await _tap(tester, find.text('Mua ngay'));
-    final place = find.text('Đặt hàng · 100.000đ');
+    final place = find.text('Đặt hàng · tối đa 100.000đ');
     expect(place, findsOneWidget);
     expect(
         tester
             .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Đặt hàng · 100.000đ'))
+                find.widgetWithText(FilledButton, 'Đặt hàng · tối đa 100.000đ'))
             .onPressed,
         isNull);
+    await tester.scrollUntilVisible(find.byType(Checkbox), 160,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Nếu người bán trả phí'), findsOneWidget);
     await _tap(tester, find.byType(Checkbox));
     await _tap(tester, place);
     final request = server.to('POST', '/v1/market/orders').single;
@@ -373,7 +375,7 @@ void main() {
   });
 
   testWidgets(
-      'seller confirms a reserved order then dispatches the linked trip only from that order',
+      'seller confirms an order then dispatches the linked trip only from that order',
       (tester) async {
     final server = _MarketTransport()..enabled = true;
     const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -408,6 +410,7 @@ void main() {
       final body = jsonDecode(c);
       expect(body['version'], actions.length + 1);
       expect(body.containsKey('fee'), isFalse);
+      if (body['action'] == 'dispatch') expect(body['fee_payer'], 'SHOP');
       actions.add(body['action']);
       return json(200, {
         'data': {'id': id}
@@ -419,6 +422,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Gọi shipper'), findsNothing);
     for (final label in ['Xác nhận đơn', 'Gọi shipper']) {
+      if (label == 'Gọi shipper') await _tap(tester, find.text('Người bán'));
       await _tap(tester, find.text(label));
       await _tap(
           tester,

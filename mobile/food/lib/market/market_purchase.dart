@@ -144,7 +144,8 @@ Widget _summary(int subtotal, int fee) => _panel([
       _line('Tiền hàng', subtotal),
       _line('Phí giao', fee),
       const Divider(),
-      _line('Trả khi nhận', subtotal + fee, total: true),
+      _line('Nếu bạn trả phí giao', subtotal + fee, total: true),
+      _line('Nếu người bán trả phí', subtotal),
     ]);
 
 class _Detail extends StatefulWidget {
@@ -189,7 +190,6 @@ class _DetailState extends State<_Detail> {
   Widget build(BuildContext context) {
     final p = widget.item;
     final int price = p['price'];
-    final int stock = p['available'];
     return Scaffold(
         appBar: AppBar(title: const Text('Chi tiết tin'), actions: [
           IconButton(
@@ -220,7 +220,7 @@ class _DetailState extends State<_Detail> {
           ]),
           _panel([
             Row(children: [
-              Expanded(child: Text('Còn $stock ${p["unit"]}')),
+              const Expanded(child: Text('Số lượng mua')),
               IconButton(
                   tooltip: 'Giảm',
                   onPressed:
@@ -230,7 +230,7 @@ class _DetailState extends State<_Detail> {
               IconButton(
                   tooltip: 'Tăng',
                   onPressed:
-                      quantity >= stock || price * (quantity + 1) > 10000000
+                      quantity >= 999 || price * (quantity + 1) > 10000000
                           ? null
                           : () => setState(() => quantity++),
                   icon: const Icon(Icons.add_circle_outline)),
@@ -239,9 +239,7 @@ class _DetailState extends State<_Detail> {
             const Text('Phí giao được tính theo địa chỉ nhận ở bước tiếp theo.',
                 style: _small),
           ]),
-          FilledButton(
-              onPressed: stock > 0 ? _buy : null,
-              child: const Text('Mua ngay')),
+          FilledButton(onPressed: _buy, child: const Text('Mua ngay')),
         ])));
   }
 }
@@ -355,7 +353,7 @@ class _CheckoutState extends State<_Checkout> {
                 onPressed: !busy && consent && q != null ? _submit : null,
                 child: Text(q == null
                     ? 'Đặt hàng'
-                    : 'Đặt hàng · ${_money(q["subtotal"] + q["fee"])}'))),
+                    : 'Đặt hàng · tối đa ${_money(q["subtotal"] + q["fee"])}'))),
         body: SafeArea(
             child: AbsorbPointer(
                 absorbing: busy,
@@ -390,7 +388,7 @@ class _CheckoutState extends State<_Checkout> {
                         title: const Text(
                             'Tôi đồng ý để người bán gọi shipper cho đơn này với phí đã hiển thị.')),
                     const Text(
-                        'Giữ hàng trong 10 phút để người bán xác nhận. Bạn cần đồng ý nếu phí giao thay đổi.',
+                        'Người bán có 10 phút để xác nhận và chọn bên trả phí khi gọi shipper. Nếu phí bạn trả thay đổi, bạn sẽ được hỏi lại.',
                         style: _small),
                     _gap,
                   ],

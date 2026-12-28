@@ -10,12 +10,11 @@ export async function marketStorageReady(tx: TransactionContext): Promise<boolea
       SELECT 1 FROM (VALUES
         ('app.market_listings', 'SELECT,INSERT,UPDATE'),
         ('app.market_orders', 'SELECT,INSERT,UPDATE'),
-        ('app.market_marks', 'SELECT,INSERT,UPDATE'),
+        ('app.market_marks', 'SELECT,INSERT,UPDATE,DELETE'),
         ('app.market_events', 'SELECT,INSERT'),
         ('app.market_delivery_links', 'SELECT,INSERT'),
         ('app.market_catalog', 'SELECT'),
-        ('app.market_order_state', 'SELECT'),
-        ('app.market_stock', 'SELECT')
+        ('app.market_order_state', 'SELECT')
       ) AS required(relation_name, permissions)
       CROSS JOIN LATERAL unnest(string_to_array(permissions, ',')) AS grants(permission)
       WHERE has_table_privilege(to_regclass(relation_name), permission) IS NOT TRUE

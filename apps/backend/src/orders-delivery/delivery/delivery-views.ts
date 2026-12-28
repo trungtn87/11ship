@@ -40,7 +40,8 @@ export function agreementView(agreement: Agreement | undefined): JsonObject | nu
   };
 }
 
-export function feeDeciderOf(d: Pick<DeliveryRow, 'source' | 'feePayer'>): 'CUSTOMER' | 'SHOP' {
+export function feeDeciderOf(d: Pick<DeliveryRow, 'source' | 'feePayer' | 'market'>): 'CUSTOMER' | 'SHOP' {
+  if (d.market && d.feePayer === 'SENDER') return 'SHOP';
   if (d.source === 'CUSTOMER') {
     return 'CUSTOMER';
   }
@@ -297,7 +298,7 @@ export class DeliveryViews {
         picked_up_at: iso(assignment.pickedUpAtMs),
         destination_confirmed: assignment.destinationConfirmedAtMs !== null || d.feeVnd !== null,
       };
-      if (isRunning && d.pickupLat !== null && d.dropoffLat !== null) {
+      if (isRunning && (!d.market || d.pickedUpAtMs !== null) && d.pickupLat !== null && d.dropoffLat !== null) {
         location = await this.#location(context, assignment.driverId);
       }
     } else if (d.source === 'CUSTOMER' && BEFORE_PICKUP_STATES.includes(d.state) && !searchExpired(nowMs, d.searchExpiresAtMs) && agreement !== undefined && NEGOTIATING_STATUSES.includes(agreement.status) && (agreement.answerExpiresAtMs == null || nowMs < agreement.answerExpiresAtMs) && (agreement.revisionBy || agreement.counterBy || agreement.boundDriverId)) {
@@ -320,6 +321,7 @@ export class DeliveryViews {
       ? feeDecisionView(agreement)
       : null;
     const feeView = this.#fee(d, agreement);
+    if (d.market) feeView.distance_m = null;
     let activeAddressChange = this.addressChanges ? await this.addressChanges.findActiveByDeliveryId(context, d.deliveryId) : undefined;
     if (activeAddressChange === undefined && d.orderId !== null && this.addressChanges) {
       activeAddressChange = await this.addressChanges.findActiveByOrderId(context, d.orderId);
@@ -331,7 +333,7 @@ export class DeliveryViews {
     if (feeQuestion !== null && decider === 'CUSTOMER') {
       feeView.status = 'AWAITING_CUSTOMER';
     }
-    const routeFields: Partial<RouteFields> = withRoute ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, true, d.source !== 'DIRECT') : {};
+    const routeFields: Partial<RouteFields> = withRoute && !d.market ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, true, d.source !== 'DIRECT') : {};
     return {
       delivery_id: d.deliveryId,
       code: d.code,
@@ -412,6 +414,7 @@ export class DeliveryViews {
         description: d.goodsDescription,
         value_vnd: d.goodsValueVnd,
         paid_vnd: d.paidVnd,
+        ...(d.market ? { advance_vnd: d.codVnd } : {}),
         cod_vnd: d.codVnd ?? 0,
         recipient_pays_vnd: d.source === 'CUSTOMER'
           ? (d.feePayer === 'RECIPIENT' || d.feePayer === 'CUSTOMER' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
@@ -477,6 +480,7 @@ export class DeliveryViews {
       goods_value_vnd: d.goodsValueVnd,
       unpaid_vnd: d.goodsValueVnd - d.paidVnd,
       cod_vnd: d.codVnd ?? 0,
+      ...(d.market ? { advance_vnd: d.codVnd } : {}),
       recipient_pays_vnd: recipientPaysVnd,
       fee_vnd: d.feeVnd,
       fee_status: feeStatusOf({ feeVnd: d.feeVnd, agreementStatus: agreement?.status ?? null }),

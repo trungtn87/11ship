@@ -468,6 +468,8 @@ class OfferCard extends StatelessWidget {
     final bool hasDropoffLine = offer.dropoffAreaText != null || offer.routeDistanceM != null;
     final bool hasRoute = hasPickupLine || hasDropoffLine;
     final List<(String, String)> money = <(String, String)>[
+      if (offer.advanceVnd != null) ('Ứng cho người bán khi lấy', m07Vnd(offer.advanceVnd!)),
+      if (offer.advanceVnd != null && offer.feePayer == 'SENDER') ('Thu phí từ người bán', m07Vnd(offer.feeVnd)),
       if (offer.codVnd != null && offer.codVnd! > 0)
         ('Thu hộ (COD)', m07Vnd(offer.codVnd!))
       else if (offer.source != 'CUSTOMER')
@@ -773,18 +775,21 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
   Future<void> _pickup(DeliveryView d) async {
     final bool yes = await showConfirmDialog(
       context,
-      title: 'Xác nhận đã nhận hàng?',
+      title: d.goods.advanceVnd == null ? 'Xác nhận đã nhận hàng?' : 'Đã ứng ${m07Vnd(d.goods.advanceVnd!)} và nhận hàng?',
       confirmLabel: 'Xác nhận đã nhận hàng',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           KeyValueRows(<(String, String)>[
+            if (d.goods.advanceVnd != null) ('Ứng cho người bán', m07Vnd(d.goods.advanceVnd!)),
             ('Người nhận', d.recipient.name),
             ('Địa chỉ', d.recipient.addressText ?? '—'),
             ('Phí giao', m07Vnd(d.fee.amountVnd)),
           ]),
           const SizedBox(height: N11Space.gap2),
-          const Text('Sau khi xác nhận, đơn chuyển sang "Đang giao". Phí bị khóa, bạn không hủy nhận được nữa. Nếu không giao được, hãy gọi quán để thống nhất.', style: N11Text.caption),
+          if (d.goods.advanceVnd != null)
+            const Text('Xác nhận sau khi ứng tiền hàng cho người bán. Nếu giao thất bại, liên hệ người bán để trả hàng và nhận lại tiền ứng.', style: N11Text.caption)
+          else const Text('Sau khi xác nhận, đơn chuyển sang "Đang giao". Phí bị khóa, bạn không hủy nhận được nữa. Nếu không giao được, hãy gọi quán để thống nhất.', style: N11Text.caption),
         ],
       ),
     );

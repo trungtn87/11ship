@@ -18,6 +18,7 @@ export class MarketController {
   }
 
   @Get('images/:id')
+  @Header('Cache-Control', 'public, max-age=60, must-revalidate')
   @Header('Content-Type', 'image/png')
   async image(@Param('id') id: string) {
     return new StreamableFile(await this.service.image(id), { type: 'image/png' });

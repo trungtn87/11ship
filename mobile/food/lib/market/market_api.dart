@@ -15,6 +15,13 @@ class MarketFailure implements Exception {
           'Dữ liệu Chợ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.',
         'MARKET_UNAVAILABLE' =>
           'Tin đã thay đổi, hết hàng hoặc hết thời hạn. Hãy tải lại.',
+        'MARKET_BANNED_TERM' => 'Tin có từ bị cấm. Hãy kiểm tra nội dung.',
+        'MARKET_BLOCKED' => 'Tin đã bị quản trị viên gỡ.',
+        'ORDER_OPEN_LIMIT_REACHED' =>
+          'Bạn đang có 3 đơn Chợ mở. Hãy chờ xử lý trước khi đặt thêm.',
+        'ORDER_RATE_LIMITED' => 'Bạn đã đạt giới hạn đặt đơn trong một giờ.',
+        'AFTER_PICKUP_NO_CANCEL' =>
+          'Shipper đã lấy hàng. Hãy kiểm tra lại trước khi hủy.',
         'MARKET_LIMIT' => 'Bạn đã đạt giới hạn tin đăng trong ngày.',
         'MARKET_USE_BY' =>
           'Chọn thời gian đăng ngắn hơn. Hạn dùng cần dài hơn hạn tin ít nhất 1 giờ.',
@@ -42,6 +49,15 @@ class MarketApi {
   String photo(String id) => Uri.parse(session.apiBaseUrl ?? '')
       .resolve('/v1/market/images/$id')
       .toString();
+
+  Future<void> answerFee(
+      String deliveryId, bool accept, MarketData body, String key) async {
+    final answer = accept ? 'counter-accept' : 'counter-reject';
+    final result = await session.protectedCall(
+        'POST', '/v1/customers/me/deliveries/$deliveryId/fee/$answer',
+        body: jsonEncode(body), idempotencyKey: key);
+    if (result.status != 200) throw MarketFailure(result.errorCode);
+  }
 
   Future<MarketData> request(String tail,
       {MarketData? body, String? key, bool guest = false}) async {

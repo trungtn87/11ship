@@ -174,7 +174,7 @@ export class AdminConfigService {
           '11Food',
           market.reduce((sum, row) => sum + row.version, 0),
           maxMs(market.map((row) => row.updatedAtMs)),
-          market.map((row): Value => ({ key: row.key, label: 'Chợ cá nhân 11Food', value: row.value })),
+          market.map((row): Value => ({ key: row.key, label: row.key === 'market_enabled' ? 'Chợ cá nhân 11Food' : 'Duyệt tin trước khi đăng', value: row.value })),
           [],
           { kind: 'MARKET', system_only: true, path: '/v1/admin/system-settings/market', note: 'Bật để cho phép đăng tin và đặt hàng trên Chợ. Tắt để ngừng nhận tin và đơn mới. Đơn đã đặt vẫn được xử lý.' },
         ),

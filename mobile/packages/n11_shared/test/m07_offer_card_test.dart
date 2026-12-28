@@ -68,6 +68,18 @@ Widget _card(OfferView offer, {VoidCallback? onAccept, VoidCallback? onCounter})
     );
 
 void main() {
+  testWidgets('market separates the advance from the seller delivery fee before acceptance', (WidgetTester tester) async {
+    final offer = OfferView.fromJson(_offerJson(extra: <String, Object?>{
+      'advance_vnd': 200000, 'cod_vnd': 200000, 'fee_payer': 'SENDER', 'recipient_pays_vnd': 200000, 'source': 'CUSTOMER',
+    }));
+    await mountCard(tester, _card(offer));
+    expect(offer.advanceVnd, 200000);
+    expect(find.text('Ứng cho người bán khi lấy'), findsOneWidget);
+    expect(find.text('Thu phí từ người bán'), findsOneWidget);
+    expect(find.text('Nhận đơn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('OfferView.route_distance_m', () {
     test('reads the shop-to-drop-off metres when the server sends them', () {
       final OfferView offer = OfferView.fromJson(_offerJson(extra: <String, Object?>{'route_distance_m': 2350}));

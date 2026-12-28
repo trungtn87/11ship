@@ -119,12 +119,12 @@ describe('Công tắc Chợ cá nhân 11Food', () => {
       sent.push(request);
       return Promise.resolve({ status: 200, header: () => null, json: () => Promise.resolve({ data: {} }) });
     };
-    const market = { ...group, key: 'market', title: 'Chợ cá nhân 11Food', values: [{ key: 'market_enabled', label: 'Chợ cá nhân 11Food', value: false }],
+    const market = { ...group, key: 'market', title: 'Chợ cá nhân 11Food', values: [{ key: 'market_enabled', label: 'Chợ cá nhân 11Food', value: false }, {key: 'market_moderation_enabled', label: 'Duyệt tin trước khi đăng', value: false }],
       edit: { kind: 'MARKET', system_only: true, path: '/v1/admin/system-settings/market', note: 'x' } };
     expect(GROUP_ORDER).toContain('market');
     expect(parseGroup(market)).toMatchObject({ key: 'market', edit: { kind: 'MARKET' } });
     expect(validateConfig('MARKET', {})).toContain('chọn bật hoặc tắt');
-    await new AdminConfigApi(transport).save('csrf', { kind: 'MARKET', version: 0, values: { market_enabled: true }, reason: 'Mở Chợ', key: 'km' });
-    expect(sent).toEqual([{ method: 'POST', path: '/admin/system-settings/market', body: { expected_version: 0, market_enabled: true, reason: 'Mở Chợ' }, csrf: 'csrf', idempotencyKey: 'km' }]);
+    await new AdminConfigApi(transport).save('csrf', { kind: 'MARKET', version: 0, values: { market_enabled: true, market_moderation_enabled: true }, reason: 'Mở Chợ', key: 'km' });
+    expect(sent).toEqual([{ method: 'POST', path: '/admin/system-settings/market', body: { expected_version: 0, market_enabled: true, market_moderation_enabled: true, reason: 'Mở Chợ' }, csrf: 'csrf', idempotencyKey: 'km' }]);
   });
 });

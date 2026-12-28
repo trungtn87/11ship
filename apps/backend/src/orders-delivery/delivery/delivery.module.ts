@@ -1,10 +1,8 @@
 import { CustomersRepository } from '../../accounts/customers/customers-repository';
 import { SystemSettingsRepository } from '../../admin/system-settings/system-settings-repository';
 import { ServiceAreaRepository } from '../../merchants/shop/service-area-repository';
-import { NotificationRepository } from '../../notifications/notification-repository';
-import { NotificationPushQueue } from '../../notifications/notification-push-queue';
+import { MenuModerationRepository } from '../../merchants/menu/menu-moderation-repository';
 import { MarketController } from '../market/market.controller';
-import { MarketAlerts } from '../market/market-alerts';
 import { MarketService } from '../market/market-service';
 import { MarketShipping } from '../market/market-shipping';
 import { DynamicModule, Module } from '@nestjs/common';
@@ -35,7 +33,7 @@ export class DeliveryModule {
       module: DeliveryModule,
       imports: [auth, DeliveryCoreModule.register(auth), OrdersCoreModule, M14RoutingModule, DriverModule, TransactionModule, IdempotencyModule, AuditModule, ShipperSettlementModule, AddressChangeModule.register(auth)],
       controllers: [MarketController, DeliveryShopController, DeliveryShipperController, DeliveryCustomerController, DeliveryTrackingPublicController],
-      providers: [MarketService, MarketShipping, MarketAlerts, CustomersRepository, ServiceAreaRepository, SystemSettingsRepository, NotificationRepository, NotificationPushQueue, DeliveryShopService, DeliveryShipperService, DeliveryCustomerService, DeliverySweeper, DeliverySweeperRunner, { provide: ORDER_DELIVERY_PORT, useExisting: OrderDeliveryAdapter }],
+      providers: [MarketService, MarketShipping, MenuModerationRepository, CustomersRepository, ServiceAreaRepository, SystemSettingsRepository, DeliveryShopService, DeliveryShipperService, DeliveryCustomerService, DeliverySweeper, DeliverySweeperRunner, { provide: ORDER_DELIVERY_PORT, useExisting: OrderDeliveryAdapter }],
       exports: [DeliverySweeper, DeliveryShopService, DeliveryCustomerService],
     };
   }

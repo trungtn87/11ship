@@ -528,12 +528,12 @@ export class DeliveryShipperService {
         }
         if (delivery.market) {
           await requireMarketStorage(context);
-          const available = await context.query(
-            `SELECT 1 FROM app.market_delivery_links x JOIN app.market_orders o ON o.id=x.order_id
-             JOIN app.market_listings l ON l.id=o.listing_id WHERE x.delivery_id=$1 AND l.state<>'blocked'
-             AND (l.use_by IS NULL OR l.use_by>clock_timestamp())`, [deliveryId],
+          const available = await context.query<{state: string; usable: boolean}>(
+            `SELECT l.state,(l.use_by IS NULL OR l.use_by>clock_timestamp()) AS usable FROM app.market_delivery_links x JOIN app.market_orders o ON o.id=x.order_id
+             JOIN app.market_listings l ON l.id=o.listing_id WHERE x.delivery_id=$1`, [deliveryId],
           );
-          if (!available.rowCount) throw new AppError('MARKET_USE_BY');
+          if (available.rows[0]?.state === 'blocked') throw new AppError('MARKET_BLOCKED');
+          if (!available.rows[0]?.usable) throw new AppError('MARKET_USE_BY');
         }
         const agreement = await this.agreements.readByDelivery(context, deliveryId);
         let current = delivery;

@@ -8,6 +8,8 @@ import { ShopModule } from '../../merchants/shop/shop.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { WalletModule } from '../../finance/wallet/wallet.module';
 import { DeliveryActors } from './delivery-actors';
+import { MarketAlertsModule } from '../market/market-alerts.module';
+import { MarketFulfillment } from '../market/market-fulfillment';
 import { DeliveryCancel } from './delivery-cancel';
 import { DeliveryHandback } from './delivery-handback';
 import { DeliveryReadModule } from './delivery-read.module';
@@ -23,9 +25,9 @@ export class DeliveryCoreModule {
   static register(auth: DynamicModule): DynamicModule {
     return {
       module: DeliveryCoreModule,
-      imports: [auth, TransactionModule, IdempotencyModule, AuditModule, OutboxModule, DriverModule, ShopModule, WalletModule, ShippingEligibilityModule, DeliveryReadModule, ShipperLocationModule, AddressChangeReadModule, OrdersCoreModule],
-      providers: [DeliveryActors, DeliveryViews, DeliveryRecorder, DeliveryCancel, DeliveryHandback, FeeAnswerExpiry],
-      exports: [DeliveryActors, DeliveryViews, DeliveryRecorder, DeliveryCancel, DeliveryHandback, FeeAnswerExpiry, DeliveryReadModule, ShipperLocationModule, WalletModule, ShippingEligibilityModule, AddressChangeReadModule],
+      imports: [MarketAlertsModule, auth, TransactionModule, IdempotencyModule, AuditModule, OutboxModule, DriverModule, ShopModule, WalletModule, ShippingEligibilityModule, DeliveryReadModule, ShipperLocationModule, AddressChangeReadModule, OrdersCoreModule],
+      providers: [MarketFulfillment, DeliveryActors, DeliveryViews, DeliveryRecorder, DeliveryCancel, DeliveryHandback, FeeAnswerExpiry],
+      exports: [MarketFulfillment, MarketAlertsModule, DeliveryActors, DeliveryViews, DeliveryRecorder, DeliveryCancel, DeliveryHandback, FeeAnswerExpiry, DeliveryReadModule, ShipperLocationModule, WalletModule, ShippingEligibilityModule, AddressChangeReadModule],
     };
   }
 }

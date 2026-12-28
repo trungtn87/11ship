@@ -216,7 +216,7 @@ class PickupView {
 }
 
 class GoodsView {
-  const GoodsView({required this.description, required this.valueVnd, required this.paidVnd, this.codVnd, this.recipientPaysVnd});
+  const GoodsView({required this.description, required this.valueVnd, required this.paidVnd, this.advanceVnd, this.codVnd, this.recipientPaysVnd});
 
   factory GoodsView.fromJson(Object? raw) {
     final Map<String, Object?> m = _obj(raw);
@@ -224,6 +224,7 @@ class GoodsView {
       description: _str(m['description']),
       valueVnd: _int(m['value_vnd']),
       paidVnd: _int(m['paid_vnd']),
+      advanceVnd: _intOrNull(m['advance_vnd']),
       codVnd: _intOrNull(m['cod_vnd']),
       recipientPaysVnd: _intOrNull(m['recipient_pays_vnd']),
     );
@@ -232,6 +233,7 @@ class GoodsView {
   final String description;
   final int valueVnd;
   final int paidVnd;
+  final int? advanceVnd;
   final int? codVnd;
   final int? recipientPaysVnd;
 
@@ -543,7 +545,7 @@ class OfferView {
     required this.destinationKnown,
     required this.goodsValueVnd,
     required this.unpaidVnd,
-    this.codVnd,
+    this.advanceVnd, this.codVnd,
     this.recipientPaysVnd,
     this.feeVnd,
     required this.feeStatus,
@@ -574,6 +576,7 @@ class OfferView {
       destinationKnown: _bool(m['destination_known']),
       goodsValueVnd: _int(m['goods_value_vnd']),
       unpaidVnd: _int(m['unpaid_vnd']),
+      advanceVnd: _intOrNull(m['advance_vnd']),
       codVnd: _intOrNull(m['cod_vnd']),
       recipientPaysVnd: _intOrNull(m['recipient_pays_vnd']),
       feeVnd: _intOrNull(m['fee_vnd']),
@@ -616,6 +619,7 @@ class OfferView {
   final bool destinationKnown;
   final int goodsValueVnd;
   final int unpaidVnd;
+  final int? advanceVnd;
   final int? codVnd;
   final int? recipientPaysVnd;
   final int? feeVnd;

@@ -1,3 +1,4 @@
+import { MarketFulfillment } from '../../orders-delivery/market/market-fulfillment';
 import { requireMarketStorage } from '../../platform/database/market-storage';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
@@ -28,6 +29,7 @@ import {
   PHONE_VERIFICATION_KEYS,
   PHONE_VERIFICATION_SETTINGS_GROUP,
   MARKET_ENABLED,
+  MARKET_MODERATION_ENABLED,
   MARKET_KEYS,
   MARKET_SETTING_ACTION,
   MARKET_SETTINGS_GROUP,
@@ -75,6 +77,7 @@ export class SystemSettingsService {
     private readonly executor: IdempotencyExecutor,
     private readonly actor: AdminSystemActor,
     private readonly settings: SystemSettingsRepository,
+    private readonly market: MarketFulfillment,
     private readonly audit: AuditWriter,
     private readonly einvoice: EinvoiceConnectionCheck,
     @Inject(APP_CONFIG) appConfig: AppConfig,
@@ -117,17 +120,30 @@ export class SystemSettingsService {
     });
   }
 
+  async marketImage(sessionToken: string | undefined, id: string) {
+    const known = await this.actor.precheck(sessionToken, { required: false });
+    return this.transactions.withTransaction(async (context) => {
+      await this.#lockSystem(context, known);
+      await requireMarketStorage(context);
+      const result = await context.query<{ image: Buffer }>(
+        `SELECT image FROM app.market_listings WHERE id=$1 AND state NOT IN ('blocked','erased')
+          AND (state='pending' OR EXISTS (SELECT 1 FROM app.market_marks WHERE listing_id=$1 AND report='review'))`, [id]);
+      if (!result.rows[0]) throw new AppError('MARKET_UNAVAILABLE');
+      return result.rows[0].image;
+    });
+  }
+
   async marketReports(sessionToken: string | undefined) {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
       await this.#lockSystem(context, known);
       await requireMarketStorage(context);
       const result = await context.query(
-        `SELECT l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area, count(*)::int AS reports
-         FROM app.market_marks m JOIN app.market_catalog l ON l.id=m.listing_id
-         WHERE m.report='review' AND l.state<>'blocked'
-         GROUP BY l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area
-         ORDER BY count(*) DESC,l.id LIMIT 50`,
+        `SELECT l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area,l.state, count(m.user_id)::int AS reports
+         FROM app.market_catalog l LEFT JOIN app.market_marks m ON l.id=m.listing_id AND m.report='review'
+         WHERE l.state NOT IN ('blocked','erased') AND (l.state='pending' OR m.user_id IS NOT NULL)
+         GROUP BY l.id,l.title,l.description,l.price,l.unit,l.seller_name,l.version,l.area,l.state,l.created_at
+         ORDER BY count(m.user_id) DESC,l.created_at,l.id LIMIT 50`,
       );
       return { items: result.rows };
     });
@@ -149,10 +165,11 @@ export class SystemSettingsService {
       const locked = await this.#lockSystem(context, known);
       await requireMarketStorage(context);
       const result = await context.query(
-        `UPDATE app.market_listings SET state=CASE WHEN $3 THEN 'blocked' ELSE state END, version=version+1
-         WHERE id=$1 AND version=$2 AND state<>'blocked' AND EXISTS (
-           SELECT 1 FROM app.market_marks WHERE listing_id=$1 AND report='review')`, [body.id, body.version, body.block]);
+        `UPDATE app.market_listings SET state=CASE WHEN $3 THEN 'blocked' WHEN state='pending' THEN 'active' ELSE state END, version=version+1
+         WHERE id=$1 AND version=$2 AND state NOT IN ('blocked','erased') AND (state='pending' OR EXISTS (
+           SELECT 1 FROM app.market_marks WHERE listing_id=$1 AND report='review'))`, [body.id, body.version, body.block]);
       if (!result.rowCount) throw new AppError('VERSION_CONFLICT');
+      if (body.block) await this.market.block(context, body.id, requestId);
       await context.query("UPDATE app.market_marks SET report='reviewed' WHERE listing_id=$1 AND report='review'", [body.id]);
       await this.audit.append(context, {
         requestId, actorType: locked.checked.membership.adminRole, actorId: known.userId, action,
@@ -175,11 +192,12 @@ export class SystemSettingsService {
       action: MARKET_SETTING_ACTION,
       keys: MARKET_KEYS,
       expectedVersion: body.expectedVersion,
-      wanted: { [MARKET_ENABLED]: body.marketEnabled },
+      wanted: { [MARKET_ENABLED]: body.marketEnabled,
+        ...(body.marketModerationEnabled === undefined ? {} : { [MARKET_MODERATION_ENABLED]: body.marketModerationEnabled }) },
       reason: body.reason,
       payload: async (context) => {
         const states = await this.settings.readAll(context, MARKET_KEYS);
-        return { version: groupVersion(states), market_enabled: states[0]?.value ?? false };
+        return { version: groupVersion(states), market_enabled: states[0]?.value ?? false, market_moderation_enabled: states[1]?.value ?? false };
       },
     });
   }
@@ -353,7 +371,7 @@ export class SystemSettingsService {
           if (next === undefined || state.value === next) {
             continue;
           }
-          if (state.key === MARKET_ENABLED && next) await requireMarketStorage(context);
+          if ((state.key === MARKET_ENABLED || state.key === MARKET_MODERATION_ENABLED) && next) await requireMarketStorage(context);
           await this.settings.write(context, { key: state.key, value: next, actorUserId: known.userId });
           await this.settings.appendChange(context, {
             changeId: randomUUID(),

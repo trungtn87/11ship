@@ -120,7 +120,6 @@ class _PublishState extends State<_Publish> {
     final body = <String, dynamic>{
       ...fields,
       'price': int.parse(fields['price']!),
-      'quantity': int.parse(fields['stock']!),
       'category': category,
       'address_id': pickup!.id,
       'hours': hours,
@@ -132,15 +131,19 @@ class _PublishState extends State<_Publish> {
         }
       else
         'copy_id': widget.copy!['id'],
-    }..remove('stock');
+    };
     setState(() {
       busy = true;
     });
     try {
-      await widget.api
+      final result = await widget.api
           .request('listings', body: body, key: requestKey.forBody(body));
       if (mounted) {
-        _toast(context, 'Đã đăng tin lên Chợ.');
+        _toast(
+            context,
+            result['state'] == 'pending'
+                ? 'Tin đã gửi, đang chờ duyệt.'
+                : 'Đã đăng tin lên Chợ.');
         Navigator.pop(context);
       }
     } on Object catch (e) {
@@ -157,8 +160,7 @@ class _PublishState extends State<_Publish> {
   Widget _field(String key, String label, int length,
           {int? max, String? hint}) =>
       TextFormField(
-          initialValue:
-              widget.copy?[key]?.toString() ?? (key == 'stock' ? '1' : null),
+          initialValue: widget.copy?[key]?.toString(),
           maxLength: length,
           maxLines: key == 'description' ? 4 : 1,
           keyboardType: max == null ? TextInputType.text : TextInputType.number,
@@ -235,18 +237,11 @@ class _PublishState extends State<_Publish> {
                                         'Quy cách, ngày đóng gói, tình trạng và cách bảo quản'),
                                 _field('price', 'Giá mỗi đơn vị (đ)', 8,
                                     max: 10000000),
-                                Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                          child: _field('unit', 'Đơn vị', 16,
-                                              hint: 'Hộp, kg, cái')),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                          child: _field('stock', 'Số lượng', 3,
-                                              max: 999)),
-                                    ]),
+                                _field('unit', 'Đơn vị', 16,
+                                    hint: 'Hộp, kg, cái'),
+                                const Text(
+                                    'Khi hết hàng, chọn Đã bán hết trong Tin của tôi.',
+                                    style: _small),
                               ]),
                               _panel([
                                 const Text('Thời gian hiển thị', style: _title),
@@ -376,6 +371,7 @@ class _MarketMineState extends State<MarketMine> {
     final expired = _remaining(p) == 'Hết hạn',
         sold = p['state'] == 'sold',
         hidden = p['state'] == 'hidden',
+        pending = p['state'] == 'pending',
         blocked = p['state'] == 'blocked';
     final status = blocked
         ? 'Bị gỡ'
@@ -385,15 +381,15 @@ class _MarketMineState extends State<MarketMine> {
                 ? 'Hết hạn'
                 : hidden
                     ? 'Tạm ẩn'
-                    : p['available'] == 0
-                        ? 'Đã có người đặt'
+                    : pending
+                        ? 'Chờ duyệt'
                         : 'Đang bán';
     return _panel([
       Text('$status · ${_when(p["expires_at"])}', style: _small),
       Text(p['title'], style: _title),
       Text('${_money(p["price"])} / ${p["unit"]}', style: _price),
-      Text('Còn ${p["available"]} / ${p["stock"]} ${p["unit"]} · ${p["area"]}'),
-      if (!blocked)
+      Text(p['area']),
+      if (!blocked && (!pending || expired))
         if (expired || sold)
           OutlinedButton(
               onPressed: busy ? null : () => _publish(p),

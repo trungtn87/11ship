@@ -24,6 +24,10 @@ export interface MarketOrder {
   quantity: number;
   subtotal: number;
   fee: number;
+  fee_payer: 'SHOP' | 'CUSTOMER';
+  blocked: boolean;
+  delivery_id: string | null;
+  listing_version: number;
   distance_m: number;
   destination: Stop;
   pickup: Stop;
@@ -46,10 +50,10 @@ export class MarketShipping {
     private readonly recorder: DeliveryRecorder,
   ) {}
 
-  async quote(tx: TransactionContext, pickup: Stop, destination: Stop) {
+  async distance(pickup: Stop, destination: Stop) {
     const route = await this.routes.route({ lat: pickup.lat, lng: pickup.lng }, { lat: destination.lat, lng: destination.lng });
     if (!route) throw new AppError('ROUTE_UNAVAILABLE');
-    return { distance: route.distanceM, fee: await this.price(tx, route.distanceM) };
+    return route.distanceM;
   }
 
   async price(tx: TransactionContext, distance: number) {
@@ -67,6 +71,7 @@ export class MarketShipping {
 
   async dispatch(tx: TransactionContext, order: MarketOrder, requestId: string) {
     const { pickup, destination, buyer, subtotal, fee } = order;
+    const payer = order.fee_payer === 'SHOP' ? 'SENDER' : 'RECIPIENT';
     const deliveryId = randomUUID();
     let inserted = false;
     for (let i = 0; i < 6 && !inserted; i++) {
@@ -96,7 +101,7 @@ export class MarketShipping {
         note: null,
         dropoffNote: null,
         feeMode: 'STANDARD',
-        feePayer: 'RECIPIENT',
+        feePayer: payer,
         feeVnd: fee,
         routeDistanceM: order.distance_m,
       });
@@ -110,9 +115,9 @@ export class MarketShipping {
     ]);
     const agreement = await this.fees.createStandard(tx, {
       deliveryId,
-      payer: 'RECIPIENT',
+      payer,
       distanceM: order.distance_m,
-      createdBy: buyer,
+      createdBy: order.seller,
       expiresAtMs: delivery.searchExpiresAtMs,
       requestId,
       nowMs: delivery.createdAtMs,

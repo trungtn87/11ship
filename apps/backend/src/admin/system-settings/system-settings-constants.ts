@@ -2,6 +2,7 @@
 export const OTP_REGISTRATION_ENABLED = 'otp_registration_enabled';
 export const OTP_PASSWORD_RESET_ENABLED = 'otp_password_reset_enabled';
 
+export const MARKET_MODERATION_ENABLED = 'market_moderation_enabled';
 export const MARKET_ENABLED = 'market_enabled';
 export const RANKING_ENABLED = 'ranking_enabled';
 export const REMEMBER_PHONE_ENABLED = 'remember_phone_enabled';
@@ -10,7 +11,7 @@ export const ZALO_ORDERING_ENABLED = 'zalo_ordering_enabled';
 export const EINVOICE_ENABLED = 'einvoice_enabled';
 
 export const PHONE_VERIFICATION_KEYS = [OTP_REGISTRATION_ENABLED, OTP_PASSWORD_RESET_ENABLED] as const;
-export const MARKET_KEYS = [MARKET_ENABLED] as const;
+export const MARKET_KEYS = [MARKET_ENABLED, MARKET_MODERATION_ENABLED] as const;
 export const RANKING_KEYS = [RANKING_ENABLED] as const;
 export const REMEMBER_PHONE_KEYS = [REMEMBER_PHONE_ENABLED] as const;
 export const MENU_MODERATION_KEYS = [MENU_MODERATION_ENABLED] as const;
@@ -22,6 +23,7 @@ export const SYSTEM_SETTING_DEFAULTS: Readonly<Record<SystemSettingKey, boolean>
   [OTP_REGISTRATION_ENABLED]: true,
   [OTP_PASSWORD_RESET_ENABLED]: true,
   [MARKET_ENABLED]: false,
+  [MARKET_MODERATION_ENABLED]: false,
   [RANKING_ENABLED]: false,
   [REMEMBER_PHONE_ENABLED]: false,
   [MENU_MODERATION_ENABLED]: false,

@@ -76,6 +76,7 @@ Các zone nằm trong mẫu `ops/vinahost/nginx-11ship-staging.conf` (cấp http
 
 | Zone | Location | Rate nginx | Burst | Mốc backend | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| `ship11_market_images` | `~* ^/v1/market/images/` | 120 r/phút | 48 | Ảnh công khai của Chợ | Cache 60 giây, giới hạn riêng theo IP |
 | `ship11_tracking` | `~* ^/(v1/(public/tracking\|track)\|public/tracking\|track)/` | 60 r/phút | 20 | `PUBLIC_TRACKING_LIMIT` = 60/phút | khớp; gồm cả alias gốc `/track/`, `/public/tracking/` |
 | `ship11_route_dist` | `~* ^/v1/discovery/route-distances/?$` | 120 r/phút | 40 | `ROUTE_DISTANCES_LIMIT_PER_MINUTE` = 120 | khớp |
 | `ship11_admin_login` | `~* ^/v1/admin-auth/login/?$` | 10 r/phút | 5 | `LOGIN_REQUEST_LIMIT` = 10 trong 60 s theo IP | khớp |

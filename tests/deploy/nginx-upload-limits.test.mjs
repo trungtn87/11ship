@@ -37,6 +37,11 @@ function backendUploads() {
   return uploads;
 }
 
+test('public market photos are rate limited independently of checkout', () => {
+  assert.match(nginx, /limit_req_zone \$binary_remote_addr zone=ship11_market_images:10m rate=120r\/m;/);
+  assert.deepEqual(locations().filter(({ body }) => body.includes('limit_req zone=ship11_market_images')).map(({header}) => header), ['~* ^/v1/market/images/']);
+});
+
 function locations() {
   return [...nginx.matchAll(/^    location ([^{]+)\{\n([\s\S]*?)^    \}$/gm)].map(([, header, body]) => ({ header: header.trim(), body }));
 }

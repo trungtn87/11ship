@@ -1,6 +1,6 @@
 import { TimeoutPolicyService } from '../../orders-delivery/order-timeouts/timeout-policy-service';
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, StreamableFile, Headers, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { ADMIN_SESSION_COOKIE } from '../admin-auth/admin-auth-constants';
 import { isJsonContentType } from '../admin-auth/admin-auth-validation';
@@ -80,6 +80,15 @@ export class SystemSettingsController {
     }
     const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
     return { data: await this.settings.marketReports(token) };
+  }
+
+  @Get('market-reports/:id/image')
+  @Header('Cache-Control','private, no-store')
+  async marketImage(@Param('id', ParseUUIDPipe) id: string, @Req() request: AdminRequest) {
+    const origin = request.headers.origin;
+    if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) throw new AppError('ADMIN_CSRF_INVALID');
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    return new StreamableFile(await this.settings.marketImage(token, id), { type: 'image/png' });
   }
 
   @Post('market-reports')

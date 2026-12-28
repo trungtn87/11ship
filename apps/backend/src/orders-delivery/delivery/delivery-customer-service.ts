@@ -1,3 +1,4 @@
+import { lockMarketTrip } from '../market/market-cancellation';
 import { createHash, randomUUID } from 'node:crypto';
 import { SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { Injectable } from '@nestjs/common';
@@ -259,10 +260,12 @@ export class DeliveryCustomerService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
-        if ((await this.deliveries.findOfCustomer(context, deliveryId, principal.userId)) === undefined) throw new AppError('DELIVERY_NOT_FOUND');
-        const delivery = await this.deliveries.lockById(context, deliveryId);
-        if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
-        if (delivery.version !== input.expectedVersion) throw new AppError('VERSION_CONFLICT');
+        const original = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
+        if (!original) throw new AppError('DELIVERY_NOT_FOUND');
+        const currentId = await lockMarketTrip(context, original);
+        const delivery = await this.deliveries.lockById(context, currentId);
+        if (!delivery) throw new AppError('DELIVERY_NOT_FOUND');
+        if ((currentId === deliveryId ? delivery : original).version !== input.expectedVersion) throw new AppError('VERSION_CONFLICT');
 
         const cancelled = await this.cancelling.cancel(
           context,
@@ -294,8 +297,11 @@ export class DeliveryCustomerService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
-        const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
-        if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
+        const original = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
+        if (!original) throw new AppError('DELIVERY_NOT_FOUND');
+        if (await lockMarketTrip(context, original) !== deliveryId) throw new AppError('VERSION_CONFLICT');
+        const delivery = original.market ? await this.deliveries.lockById(context, deliveryId) : original;
+        if (!delivery) throw new AppError('DELIVERY_NOT_FOUND');
         if (delivery.version !== input.expectedVersion) throw new AppError('VERSION_CONFLICT');
 
         const cancelled = await this.cancelling.cancelAfterPickup(
@@ -316,7 +322,14 @@ export class DeliveryCustomerService {
   }
 
   async #lockForFeeDecision(context: TransactionContext, userId: string, deliveryId: string): Promise<DeliveryRow> {
-    if ((await this.deliveries.findOfCustomer(context, deliveryId, userId)) === undefined) {
+    const target = await this.deliveries.findById(context, deliveryId);
+    if (!target || target.source !== 'CUSTOMER') throw new AppError('DELIVERY_NOT_FOUND');
+    const sellerPays = target.market && target.feePayer === 'SENDER';
+    if (sellerPays) {
+      const owner = await context.query(
+        `SELECT 1 FROM app.market_order_state WHERE delivery_id=$1 AND seller=$2 AND fee_payer='SHOP'`, [deliveryId,userId]);
+      if (!owner.rowCount) throw new AppError('DELIVERY_NOT_FOUND');
+    } else if (target.requestedBy !== userId) {
       throw new AppError('DELIVERY_NOT_FOUND');
     }
     const holder = await this.deliveries.findActiveAssignment(context, deliveryId);
@@ -324,7 +337,7 @@ export class DeliveryCustomerService {
       await this.drivers.lockById(context, holder.driverId);
     }
     const delivery = await this.deliveries.lockById(context, deliveryId);
-    if (delivery === undefined || delivery.source !== 'CUSTOMER' || delivery.requestedBy !== userId) {
+    if (delivery === undefined || delivery.source !== 'CUSTOMER' || delivery.feePayer !== target.feePayer || (!sellerPays && delivery.requestedBy !== userId)) {
       throw new AppError('DELIVERY_NOT_FOUND');
     }
     const currentHolder = await this.deliveries.findActiveAssignment(context, deliveryId);
@@ -366,7 +379,7 @@ export class DeliveryCustomerService {
           nowMs,
           action: { type: 'SHOP_ACCEPT_COUNTER' },
           actorUserId: principal.userId,
-          answeredBy: 'CUSTOMER',
+          answeredBy: delivery.market && delivery.feePayer === 'SENDER' ? 'SHOP' : 'CUSTOMER',
         });
 
         if (outcome.kind === 'ok' && outcome.agreement.status === 'AWAITING_CUSTOMER') {
@@ -377,7 +390,7 @@ export class DeliveryCustomerService {
             nowMs: await freshClockMs(context),
             action: { type: 'CUSTOMER_CONFIRM', approve: true },
             actorUserId: principal.userId,
-            answeredBy: 'CUSTOMER',
+            answeredBy: delivery.market && delivery.feePayer === 'SENDER' ? 'SHOP' : 'CUSTOMER',
           });
         }
 
@@ -404,7 +417,7 @@ export class DeliveryCustomerService {
         return {
           status: 200,
           replayGuard: { user_id: principal.userId },
-          payload: await this.views.forCustomer(context, updated, await freshClockMs(context)),
+          payload: delivery.market && delivery.feePayer === 'SENDER' ? { delivery_id: deliveryId } : await this.views.forCustomer(context, updated, await freshClockMs(context)),
         };
       },
     );
@@ -442,7 +455,7 @@ export class DeliveryCustomerService {
           nowMs,
           action: { type: 'SHOP_REJECT_COUNTER' },
           actorUserId: principal.userId,
-          answeredBy: 'CUSTOMER',
+          answeredBy: delivery.market && delivery.feePayer === 'SENDER' ? 'SHOP' : 'CUSTOMER',
         });
 
         if (outcome.kind !== 'ok' && outcome.kind !== 'replayed') {
@@ -471,7 +484,7 @@ export class DeliveryCustomerService {
         return {
           status: 200,
           replayGuard: { user_id: principal.userId },
-          payload: await this.views.forCustomer(context, after, await freshClockMs(context)),
+          payload: delivery.market && delivery.feePayer === 'SENDER' ? { delivery_id: deliveryId } : await this.views.forCustomer(context, after, await freshClockMs(context)),
         };
       },
     );
@@ -621,7 +634,7 @@ export class DeliveryCustomerService {
       }
 
       let location: PublicTrackResult['location'] = null;
-      if (link.shareLocation && delivery.pickupLat !== null && delivery.dropoffLat !== null) {
+      if (link.shareLocation && (!delivery.market || delivery.pickedUpAtMs !== null) && delivery.pickupLat !== null && delivery.dropoffLat !== null) {
         const assignment = await this.deliveries.findActiveAssignment(context, delivery.deliveryId);
         if (assignment !== undefined && RUNNING_STATES.includes(delivery.state)) {
           const loc = await this.locations.find(context, assignment.driverId);

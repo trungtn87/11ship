@@ -13,7 +13,7 @@ const messages: Record<string, string> = {
   pending: 'Đơn Chợ sắp hết giờ xác nhận. Vui lòng kiểm tra hàng.',
   confirmed: 'Đơn Chợ sắp hết giờ gọi shipper.',
   reprice: 'Đơn Chợ cần bạn xác nhận lại phí giao.',
-  expired: 'Đơn Chợ đã hết giờ xử lý. Hàng không còn được giữ.',
+  expired: 'Đơn Chợ đã hết giờ xử lý.',
   retry: 'Đã dừng tìm tài xế. Người bán có 5 phút để tìm lại.',
   incident: 'Chuyến giao hàng Chợ có sự cố. Vui lòng kiểm tra đơn.',
   cancelled: 'Chuyến giao đã dừng và đơn Chợ đã đóng.',

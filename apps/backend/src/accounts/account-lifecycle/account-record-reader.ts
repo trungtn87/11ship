@@ -62,7 +62,7 @@ export class AccountRecordReader {
     const market = await hasMarketOrdersTable(context);
     if (market) await requireMarketStorage(context);
     const activeMarket = market ? `(SELECT count(*)::int FROM app.market_order_state m
-      WHERE (m.buyer = $1 OR m.seller = $1) AND m.stage NOT IN ('completed','cancelled','expired','incident'))` : '0';
+      WHERE (m.buyer = $1 OR m.seller = $1) AND (m.incident_status='OPEN' OR m.stage NOT IN ('completed','cancelled','expired','incident')))` : '0';
     return this.#count(
       context,
       `SELECT count(*)::int + ${activeMarket} AS n FROM app.orders o
@@ -85,7 +85,9 @@ export class AccountRecordReader {
     const who = await this.#who(context, userId);
     return this.#count(
       context,
-      `SELECT count(*)::int AS n FROM app.deliveries d
+      `SELECT count(*)::int + (SELECT count(*)::int FROM app.delivery_incidents i
+           JOIN app.deliveries trip ON trip.delivery_id=i.delivery_id
+           WHERE i.status='OPEN' AND i.driver_id=$3::uuid AND trip.source='MARKET') AS n FROM app.deliveries d
         WHERE d.state = ANY($4::text[])
           AND (d.requested_by = $1::uuid
                OR d.shop_id = ANY($2::uuid[])

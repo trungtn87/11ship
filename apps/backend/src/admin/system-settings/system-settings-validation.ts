@@ -16,6 +16,7 @@ function invalid(): never {
 export interface MarketSettingBody {
   readonly expectedVersion: number;
   readonly marketEnabled: boolean;
+  readonly marketModerationEnabled?: boolean;
   readonly reason: string;
 }
 
@@ -89,12 +90,15 @@ export function parsePhoneVerificationBody(body: unknown): PhoneVerificationBody
 }
 
 export function parseMarketSettingBody(body: unknown): MarketSettingBody {
-  const source = settingSource(body, 'expected_version,market_enabled');
+  const source = settingSource(body, body && typeof body === 'object' && Object.hasOwn(body, 'market_moderation_enabled')
+    ? 'expected_version,market_enabled,market_moderation_enabled' : 'expected_version,market_enabled');
   const expectedVersion = versionOf(source);
   if (typeof source.market_enabled !== 'boolean') {
     invalid();
   }
-  return { expectedVersion, marketEnabled: source.market_enabled, reason: parseReason(source.reason) };
+  if (source.market_moderation_enabled !== undefined && typeof source.market_moderation_enabled !== 'boolean') invalid();
+  return { expectedVersion, marketEnabled: source.market_enabled, reason: parseReason(source.reason),
+    ...(typeof source.market_moderation_enabled === 'boolean' ? {marketModerationEnabled: source.market_moderation_enabled} : {}) };
 }
 
 export function parseRankingSettingBody(body: unknown): RankingSettingBody {

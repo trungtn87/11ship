@@ -4,6 +4,8 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
+import { MarketAlerts } from '../market/market-alerts';
+import { recordMarketCancellation } from '../market/market-cancellation';
 import { OPERATIONS } from './delivery-constants';
 import { DeliveryRecorder } from './delivery-recorder';
 import { DeliveryRepository, DeliveryRow } from './delivery-repository';
@@ -16,6 +18,7 @@ export class DeliveryCancel {
     private readonly recorder: DeliveryRecorder,
     private readonly commission: CommissionHoldService,
     private readonly addressChanges?: AddressChangeRepository,
+    private readonly marketAlerts?: MarketAlerts,
   ) {}
 
   async cancel(
@@ -65,6 +68,7 @@ export class DeliveryCancel {
       requestId,
       metadata: { had_shipper: assignment !== undefined, via_order: viaOrder, before_state: delivery.state, reason, assignment_id: assignment?.assignmentId ?? null, commission_status: assignment === undefined ? null : 'RELEASED' },
     });
+    if (after.market) await recordMarketCancellation(context, after, actor.userId, reason, this.marketAlerts);
     return after;
   }
 
@@ -117,6 +121,7 @@ export class DeliveryCancel {
       requestId,
       metadata: { before_state: delivery.state, source: delivery.source, reason, assignment_id: assignment.assignmentId, commission_status: 'RELEASED', goods_custody: 'SHIPPER' },
     });
+    if (after.market) await recordMarketCancellation(context, after, actor.userId, reason, this.marketAlerts);
     return after;
   }
 }

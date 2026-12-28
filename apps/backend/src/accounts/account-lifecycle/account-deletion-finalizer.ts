@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AdminUserAccountParticipant, OrdinaryAccount } from '../auth/admin-user-account-participant';
 import { PASSWORD_HASHER, PasswordHasher } from '../auth/password-hasher';
 import { TechnicalError } from '../../platform/common/app-errors';
+import { hasMarketOrdersTable, requireMarketStorage } from '../../platform/database/market-storage';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AccountActivityRegistry } from './account-activity-registry';
 import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
@@ -65,6 +66,18 @@ export class AccountDeletionFinalizer {
     const unusable = await this.hasher.hash(randomBytes(32).toString('base64url'));
     if (!(await this.accounts.anonymize(context, account, unusable))) {
       throw new TechnicalError('internal', 'Locked account could not be anonymized');
+    }
+    if (await hasMarketOrdersTable(context)) {
+      await requireMarketStorage(context);
+      await context.query(
+        `UPDATE app.market_listings SET state='erased',version=version+1,seller_name='Người bán đã xóa',
+         title='Tin đã xóa',description='Đã xóa',unit='—',pickup='{}',image=NULL WHERE seller=$1 AND state<>'erased'`, [account.userId]);
+      await context.query(
+        `UPDATE app.market_orders SET destination=CASE WHEN buyer=$1 THEN '{}'::jsonb ELSE destination END,
+         note='',reason=NULL WHERE seller=$1 OR buyer=$1`, [account.userId]);
+      await context.query(
+        `DELETE FROM app.market_marks WHERE user_id=$1 OR listing_id IN (SELECT id FROM app.market_listings WHERE seller=$1)`,
+        [account.userId]);
     }
     await this.invoiceBuyers.eraseForUser(context, account.userId);
     return { kind: 'DELETED', relatedData: related };

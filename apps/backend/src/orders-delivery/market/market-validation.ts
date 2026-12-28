@@ -16,7 +16,7 @@ export function choice<T extends string>(v: unknown, options: readonly T[]): T {
 export function listingInput(value: unknown) {
   const b = shaped(
     value,
-    ['address_id', 'title', 'description', 'price', 'quantity', 'unit', 'category', 'hours'],
+    ['address_id', 'title', 'description', 'price', 'unit', 'category', 'hours'],
     ['image', 'copy_id', 'use_by'],
   );
   const hours = integer(b.hours);
@@ -30,7 +30,6 @@ export function listingInput(value: unknown) {
       title: text(b.title, 1, 60),
       description: text(b.description, 1, 400),
       price: integer(b.price, 1, MAX_COD_VND),
-      quantity: integer(b.quantity, 1, 999),
       unit: text(b.unit, 1, 16),
       category: choice(b.category, ['produce', 'food', 'household']),
       hours,
@@ -49,6 +48,8 @@ export function listingPhoto(value: unknown): Buffer {
     bytes.length > 2400000 ||
     bytes.toString('ascii', 12, 16) !== 'IHDR' ||
     bytes.readUInt32BE(8) !== 13 ||
+    bytes.readUInt32BE(16) === 0 ||
+    bytes.readUInt32BE(20) === 0 ||
     bytes.readUInt32BE(16) > 1280 ||
     bytes.readUInt32BE(20) > 1280
   )

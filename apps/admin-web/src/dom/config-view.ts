@@ -122,7 +122,7 @@ export class ConfigView {
       actions.push(edit);
     }
     if (group.key === 'market' && this.#editable && this.host.source.marketReports) {
-      const reports = secondary('Tin bị báo cáo');
+      const reports = secondary('Duyệt tin và báo cáo');
       reports.addEventListener('click', () => void this.#marketReports());
       actions.push(reports);
     }
@@ -166,21 +166,23 @@ export class ConfigView {
     const list = h('div', {}, skeleton(2));
     const back = secondary('Đóng');
     const handle = (this.#dialog = openDialog({
-      title: 'Tin Chợ bị báo cáo', body: [list], actions: [back],
+      title: 'Duyệt tin Chợ và xử lý báo cáo', body: [list], actions: [back],
       ...(this.host.dialogHost === undefined ? {} : { host: this.host.dialogHost }), onDismiss: () => handle.close(),
     }));
     back.addEventListener('click', () => handle.close());
     const reports = await source.marketReports?.();
     if (this.#disposed) return;
     list.replaceChildren();
-    if (!reports || reports.length === 0) list.textContent = reports ? 'Đã xử lý hết báo cáo.' : 'Không tải được báo cáo.';
+    if (!reports || reports.length === 0) list.textContent = reports ? 'Không còn tin cần xử lý.' : 'Không tải được báo cáo.';
     for (const report of reports ?? []) {
       const reason = h('textarea', { class: 'textarea', maxlength: '500', placeholder: 'Lý do xử lý', 'aria-label': 'Lý do xử lý' });
       const hide = primary('Gỡ tin');
-      const keep = secondary('Giữ tin');
+      const keep = secondary(report.state === 'pending' ? 'Duyệt đăng' : 'Giữ tin');
       const status = h('p', { role: 'status' });
       const row = h('section', { class: 'cfg-card' },
-        h('h3', {}, report.title), h('p', {}, `${report.seller_name} · ${report.area} · ${report.reports} báo cáo`),
+        h('h3', {}, report.title),
+        h('img', { src: '/v1/admin/system-settings/market-reports/' + encodeURIComponent(report.id) + '/image', loading: 'lazy', width: '240', alt: report.title }),
+         h('p', {}, `${report.state === 'pending' ? 'Chờ duyệt · ' : ''}${report.seller_name} · ${report.area} · ${report.reports} báo cáo`),
         h('p', {}, report.description), h('p', {}, `${report.price.toLocaleString('vi-VN')}đ / ${report.unit}`),
         reason, h('div', { class: 'form-actions' }, keep, hide), status);
       const decide = async (block: boolean): Promise<void> => {

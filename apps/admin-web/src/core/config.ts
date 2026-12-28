@@ -48,6 +48,7 @@ export interface ConfigSave {
 }
 
 export interface MarketReport {
+  state: string;
   id: string;
   title: string;
   description: string;
@@ -99,7 +100,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
     { key: 'pickup_service_seconds', label: 'Thời gian phục vụ lấy hàng', type: 'integer', min: 0, max: 1800, unit: 'giây' },
     { key: 'handoff_service_seconds', label: 'Thời gian phục vụ giao hàng', type: 'integer', min: 0, max: 1800, unit: 'giây' },
   ],
-  MARKET: [{ key: 'market_enabled', label: 'Chợ cá nhân 11Food', type: 'boolean' }],
+  MARKET: [{ key: 'market_enabled', label: 'Chợ cá nhân 11Food', type: 'boolean' }, { key: 'market_moderation_enabled', label: 'Duyệt tin trước khi đăng', type: 'boolean' }],
   RANKING: [{ key: 'ranking_enabled', label: 'Bảng xếp hạng (BXH) 11Food', type: 'boolean' }],
   REMEMBER_PHONE: [{ key: 'remember_phone_enabled', label: 'Ghi nhớ số điện thoại đăng nhập', type: 'boolean' }],
   MENU_MODERATION: [{ key: 'menu_moderation_enabled', label: 'Kiểm duyệt món trước khi hiển thị', type: 'boolean' }],

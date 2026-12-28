@@ -49,6 +49,7 @@ const PROXY_HEADERS = [
 ];
 
 const LIMITED_ZONES = [
+  'ship11_market_images',
   'ship11_tracking',
   'ship11_route_dist',
   'ship11_admin_login',
@@ -73,14 +74,14 @@ test('tracking tokens and area coordinates are omitted from access logs', () => 
 describe('zones', () => {
   const rates = zones(nginx);
 
-  test('the eight zones exist, keyed on the socket address, with a fixed rate per minute', () => {
+  test('the nine zones exist, keyed on the socket address, with a fixed rate per minute', () => {
     assert.deepEqual([...rates.keys()].sort(), [...LIMITED_ZONES].sort());
-    assert.equal(nginx.match(/^limit_req_zone /gm)?.length, 8);
+    assert.equal(nginx.match(/^limit_req_zone /gm)?.length, 9);
   });
 
   test('every limit_req names a defined zone, with a burst and nodelay (over the burst is 429, never queued)', () => {
     const used = [...nginx.matchAll(/^\s+limit_req zone=(\w+) burst=(\d+) nodelay;$/gm)];
-    assert.equal(used.length, 8, 'one limit_req per limited location');
+    assert.equal(used.length, 9, 'one limit_req per limited location');
     for (const [, zone, burst] of used) {
       assert.ok(rates.has(zone), `${zone} must be defined`);
       assert.ok(Number(burst) > 0);
@@ -115,7 +116,7 @@ describe('limited locations', () => {
   const limited = locations(nginx).filter((l) => /limit_req /.test(l.body));
 
   test('every limited location repeats the full proxy header set (a location-level proxy_set_header hides the inherited ones)', () => {
-    assert.equal(limited.length, 8);
+    assert.equal(limited.length, 9);
     for (const l of limited) {
       for (const header of PROXY_HEADERS) {
         assert.match(l.body, header, `${l.header} must set ${header}`);

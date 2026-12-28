@@ -11,7 +11,9 @@ export class BusinessTradeReader {
     const result = await c.query<{ day: string; completed: number; cancelled: number; active: number; other: number }>(`
       WITH RECURSIVE calls AS (
         SELECT delivery_id AS root, delivery_id, created_at AS started, state, 0 AS depth
-        FROM app.deliveries WHERE source IN ('DIRECT','CUSTOMER','MARKET') AND previous_delivery_id IS NULL
+        FROM app.deliveries d WHERE source IN ('DIRECT','CUSTOMER','MARKET') AND (previous_delivery_id IS NULL OR
+          (source='MARKET' AND NOT EXISTS (SELECT 1 FROM app.deliveries prev WHERE prev.delivery_id=d.previous_delivery_id
+            AND prev.created_at >= $1::timestamptz AND prev.created_at < $2::timestamptz)))
           AND created_at >= $1::timestamptz AND created_at < $2::timestamptz
         UNION ALL
         SELECT calls.root, next.delivery_id, calls.started, next.state, calls.depth + 1
@@ -45,7 +47,9 @@ export class BusinessTradeReader {
       SELECT o.order_id AS id,o.shop_id,o.items_total_vnd AS goods FROM app.orders o
         WHERE o.created_at>=to_timestamp($1::bigint/1000.0) AND o.created_at<to_timestamp($2::bigint/1000.0)
       UNION ALL
-      SELECT d.delivery_id,d.shop_id,d.goods_value_vnd FROM app.deliveries d WHERE d.source IN ('DIRECT','CUSTOMER','MARKET') AND d.previous_delivery_id IS NULL
+      SELECT d.delivery_id,d.shop_id,d.goods_value_vnd FROM app.deliveries d WHERE d.source IN ('DIRECT','CUSTOMER','MARKET') AND (d.previous_delivery_id IS NULL OR
+        (d.source='MARKET' AND NOT EXISTS (SELECT 1 FROM app.deliveries prev WHERE prev.delivery_id=d.previous_delivery_id
+          AND prev.created_at>=to_timestamp($1::bigint/1000.0) AND prev.created_at<to_timestamp($2::bigint/1000.0))))
         AND d.created_at>=to_timestamp($1::bigint/1000.0) AND d.created_at<to_timestamp($2::bigint/1000.0))
       SELECT count(*)::text AS transactions,COALESCE(sum(goods),0)::text AS goods_vnd FROM trades`,[p.fromMs,p.toMs])).rows[0]!;
     const ranking=(await c.query<{shop_id:string;orders:string;goods:string}>(`WITH t AS (

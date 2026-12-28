@@ -49,6 +49,7 @@ class _MarketOrdersState extends State<MarketOrders> {
   String? problem;
   bool loading = false, busy = false, sending = false, more = false;
   final requestKey = _RequestKey();
+  final Map<String, String> payers = {};
   @override
   void initState() {
     super.initState();
@@ -136,7 +137,23 @@ class _MarketOrdersState extends State<MarketOrders> {
       setState(() {
         sending = true;
       });
+      if (action == 'counter-accept' || action == 'counter-reject') {
+        final trip = order['trip'];
+        final answer = <String, dynamic>{
+          'expected_version': trip['version'],
+          'expected_fee_vnd': trip['fee_decision']['offered_vnd']
+        };
+        await widget.api.answerFee(
+            order['delivery_id'],
+            action == 'counter-accept',
+            answer,
+            requestKey.forBody(
+                {'id': order['delivery_id'], 'action': action, ...answer}));
+        return;
+      }
       final body = {
+        if (action == 'dispatch')
+          'fee_payer': payers[order['id']] ?? order['fee_payer'] ?? 'CUSTOMER',
         'action': action,
         'version': order['version'],
         if (reason != null) 'reason': reason
@@ -174,7 +191,13 @@ class _MarketOrdersState extends State<MarketOrders> {
     final ready = stage == 'confirmed' || stage == 'retry';
     final open = stage == 'pending' || ready || stage == 'reprice';
     final String goods = '${o["quantity"]} ${o["unit"]} ${o["title"]}';
-    final int total = o['subtotal'] + o['fee'];
+    final sellerPays =
+        (sell && ready ? payers[o['id']] ?? o['fee_payer'] : o['fee_payer']) ==
+            'SHOP';
+    final int total = o['subtotal'] + (sellerPays ? 0 : o['fee']);
+    final trip = o['trip'];
+    final decision = trip?['fee_decision'];
+    final afterPickup = stage == 'picked_up' || stage == 'delivering';
     Widget action(String code, String label, String text) => FilledButton(
         onPressed: busy ? null : () => _act(o, code, label, text),
         child: Text(label));
@@ -192,8 +215,52 @@ class _MarketOrdersState extends State<MarketOrders> {
       if (o['reason'] != null) Text('Lý do · ${o["reason"]}'),
       const Divider(),
       _line('Tiền hàng', o['subtotal']),
-      _line('Phí giao', o['fee']),
-      _line(sell ? 'Thu khi giao' : 'Trả khi nhận', total, total: true),
+      if (sell && ready) ...[
+        const Text('Ai trả phí giao?', style: _title),
+        _options(['Người mua', 'Người bán'], sellerPays ? 1 : 0, (i) {
+          if (!busy) {
+            setState(() => payers[o['id']] = i == 0 ? 'CUSTOMER' : 'SHOP');
+          }
+        }),
+      ],
+      _line(
+          sellerPays ? 'Phí giao · người bán trả' : 'Phí giao · người mua trả',
+          o['fee']),
+      _line(sell ? 'Người mua trả' : 'Trả khi nhận', total, total: true),
+      if (sell) _line('Shipper ứng khi lấy hàng', o['subtotal']),
+      if (!sell && (ready || stage == 'pending'))
+        Text('Nếu người bán chịu phí giao, bạn trả ${_money(o["subtotal"])}.',
+            style: _small),
+      if (sell && trip != null) ...[
+        const Divider(),
+        Text(
+            'Chuyến ${trip["code"]} · ${_stages[trip["state"]] ?? _stages[stage]}'),
+        if (trip['phone'] != null)
+          OutlinedButton.icon(
+              onPressed: () => orderPhoneDialer.dial(trip['phone']),
+              icon: const Icon(Icons.phone_outlined),
+              label: Text('Gọi ${trip["name"]} · ${trip["phone"]}')),
+        if (decision != null) ...[
+          _line('Shipper đề nghị phí giao', decision['offered_vnd']),
+          action('counter-accept', 'Đồng ý trả phí',
+              'Bạn sẽ trả ${_money(decision["offered_vnd"])} phí giao.'),
+          action('counter-reject', 'Từ chối phí mới',
+              'Bạn muốn từ chối đề nghị của shipper?'),
+        ],
+        if (stage == 'incident' && o['custody'] == 'SHIPPER')
+          action('returned', 'Đã nhận lại hàng',
+              'Chỉ xác nhận sau khi đã nhận lại $goods và hoàn tiền ứng cho shipper.'),
+      ],
+      if (!sell &&
+          (['waiting_driver', 'accepted', 'location_confirmed']
+                  .contains(stage) ||
+              afterPickup))
+        action(
+            afterPickup ? 'cancel_after_pickup' : 'cancel',
+            'Hủy đơn',
+            afterPickup
+                ? 'Shipper đã lấy hàng. Hủy đơn để shipper trả hàng cho người bán?'
+                : 'Bạn muốn hủy đơn và dừng chuyến giao?'),
       if (open) ...[
         _gap,
         Text(
@@ -208,7 +275,7 @@ class _MarketOrdersState extends State<MarketOrders> {
           action(
               'dispatch',
               stage == 'retry' ? 'Tìm lại shipper' : 'Gọi shipper',
-              'Hãy chuẩn bị $goods tại ${o["address"]}. Tài xế thu hộ ${_money(o["subtotal"])} và thu phí giao từ người nhận.'),
+              'Hãy chuẩn bị $goods tại ${o["address"]}. Shipper ứng ${_money(o["subtotal"])} khi lấy hàng. ${sellerPays ? 'Bạn' : 'Người mua'} trả phí giao ${_money(o["fee"])}.'),
         if (!sell && stage == 'reprice')
           action('approve', 'Đồng ý phí mới',
               'Phí giao ${_money(o["fee"])}. Tổng thanh toán ${_money(total)}.'),
