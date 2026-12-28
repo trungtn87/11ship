@@ -85,6 +85,17 @@ describe('abnormal-day rules (hard thresholds, no AI)', () => {
     assert.equal(ev.level, 'OK');
   });
 
+  it('flags visible dishes containing a banned term, accent-insensitive; no terms or no hits is clean', () => {
+    const base = cleanData();
+    const items = [{ name: 'Cơm gà', description: null }, { name: 'Bánh Đặc Biệt', description: 'có THUỐC lắc' }];
+    assert.deepEqual(codes(evaluate({ ...base, banned_terms: [], menu_items: items })), []);
+    assert.deepEqual(codes(evaluate({ ...base, banned_terms: ['ma tuy'], menu_items: items })), []);
+    const ev = evaluate({ ...base, banned_terms: ['thuoc lac'], menu_items: items });
+    const hit = ev.anomalies.find((a) => a.code === 'MENU_BANNED_TERM');
+    assert.equal(hit.severity, 'WARNING');
+    assert.match(hit.text, /1 món.*Bánh Đặc Biệt/);
+  });
+
   it('orders more than 40% below the 7-day median is WARNING; zero orders is CRITICAL', () => {
     const warn = evaluate(withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 }));
     assert.equal(warn.anomalies.find((a) => a.code === 'ORDERS_DROP').severity, 'WARNING');
