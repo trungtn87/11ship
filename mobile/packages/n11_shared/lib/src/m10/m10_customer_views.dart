@@ -2132,12 +2132,14 @@ class CustomerOrdersTab extends StatefulWidget {
     super.key,
     required this.runtime,
     this.deliveries,
+    this.market,
     this.mapBuilder,
     this.pinPicker,
     this.feedbackSlot,
   });
 
   final OrderRuntime runtime;
+  final Widget? market;
   final CustomerDeliverySource? deliveries;
   final M07MapBuilder? mapBuilder;
   final M07PinPickerBuilder? pinPicker;
@@ -2149,9 +2151,18 @@ class CustomerOrdersTab extends StatefulWidget {
 
 class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
   bool _deliveries = false;
+  bool _market = false;
+
+  void _select({bool deliveries = false, bool market = false}) {
+    setState(() {
+      _deliveries = deliveries;
+      _market = market;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final bool showMarket = _market && widget.market != null;
     final CustomerDeliverySource? d = widget.deliveries;
     if (d == null) {
       return CustomerOrdersView(runtime: widget.runtime);
@@ -2172,8 +2183,8 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                 child: _CustomerTabSegment(
                   key: const Key('customer-orders-part-orders'),
                   label: 'Đơn món',
-                  selected: !_deliveries,
-                  onTap: () => setState(() => _deliveries = false),
+                  selected: !_deliveries && !showMarket,
+                  onTap: () => _select(),
                 ),
               ),
               Expanded(
@@ -2181,14 +2192,25 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
                   key: const Key('customer-orders-part-deliveries'),
                   label: 'Giao hàng',
                   selected: _deliveries,
-                  onTap: () => setState(() => _deliveries = true),
+                  onTap: () => _select(deliveries: true),
                 ),
               ),
+              if (widget.market != null)
+                Expanded(
+                  child: _CustomerTabSegment(
+                    key: const Key('customer-orders-part-market'),
+                    label: 'Chợ',
+                    selected: showMarket,
+                    onTap: () => _select(market: true),
+                  ),
+                ),
             ],
           ),
         ),
         const SizedBox(height: N11Space.gap3),
-        if (_deliveries)
+        if (showMarket)
+          widget.market!
+        else if (_deliveries)
           CustomerDeliveryHub(
             source: d,
             addresses: widget.runtime.addresses,

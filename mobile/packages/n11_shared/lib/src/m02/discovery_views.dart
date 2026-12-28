@@ -323,6 +323,7 @@ class DiscoveryHome extends StatefulWidget {
     required this.publicApi,
     this.addresses,
     this.bell,
+    this.modeSwitch,
     this.ratings,
     this.position,
     this.onNotifyWhenShops,
@@ -341,6 +342,7 @@ class DiscoveryHome extends StatefulWidget {
   final M11Source? ratings;
 
   final Widget? bell;
+  final Widget? modeSwitch;
 
   @override
   State<DiscoveryHome> createState() => _DiscoveryHomeState();
@@ -450,6 +452,7 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
         });
         final List<Widget> body = <Widget>[
           _padded(_headerWithLocate(), bottom: 10),
+          if (widget.modeSwitch != null) _padded(widget.modeSwitch!),
         ];
         switch (c.choicesState) {
           case DiscoveryLoad.idle:

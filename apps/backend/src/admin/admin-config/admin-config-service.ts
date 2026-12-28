@@ -15,7 +15,7 @@ import { SHIPPER_SEARCH_RADIUS_M } from '../../orders-delivery/shipping-policy/s
 import { EligibilityParametersRepository } from '../../orders-delivery/shipping-policy/eligibility-parameters-repository';
 import { ShippingFeePolicyRepository } from '../../orders-delivery/shipping-policy/shipping-fee-policy-repository';
 import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
-import { EINVOICE_KEYS, MENU_MODERATION_KEYS, RANKING_KEYS, REMEMBER_PHONE_KEYS, ZALO_ORDERING_KEYS } from '../system-settings/system-settings-constants';
+import { EINVOICE_KEYS, MENU_MODERATION_KEYS, MARKET_KEYS, RANKING_KEYS, REMEMBER_PHONE_KEYS, ZALO_ORDERING_KEYS } from '../system-settings/system-settings-constants';
 import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { AdminConfigRepository, CONFIG_AUDIT_ACTIONS, ConfigGroupKey } from './admin-config-repository';
@@ -57,6 +57,7 @@ export class AdminConfigService {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
       const rights = await this.rights.read(context, known);
       const settings = await this.settings.readAll(context);
+      const market = await this.settings.readAll(context, MARKET_KEYS);
       const ranking = await this.settings.readAll(context, RANKING_KEYS);
       const rememberPhone = await this.settings.readAll(context, REMEMBER_PHONE_KEYS);
       const menuModeration = await this.settings.readAll(context, MENU_MODERATION_KEYS);
@@ -166,6 +167,16 @@ export class AdminConfigService {
             { key: 'pickup_reminder_minutes', label: 'Nhắc shipper chưa lấy hàng', value: 5, unit: 'phút' },
           ],
           { kind: 'NOTIFICATION', system_only: true, path: '/v1/admin/notifications/config' },
+        ),
+        group(
+          'market',
+          'Chợ cá nhân 11Food',
+          '11Food',
+          market.reduce((sum, row) => sum + row.version, 0),
+          maxMs(market.map((row) => row.updatedAtMs)),
+          market.map((row): Value => ({ key: row.key, label: 'Chợ cá nhân 11Food', value: row.value })),
+          [],
+          { kind: 'MARKET', system_only: true, path: '/v1/admin/system-settings/market', note: 'Bật để cho phép đăng tin và đặt hàng trên Chợ. Tắt để ngừng nhận tin và đơn mới. Đơn đã đặt vẫn được xử lý.' },
         ),
         group(
           'ranking',

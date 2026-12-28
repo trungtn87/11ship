@@ -10,7 +10,7 @@ import { resolveClientIp } from '../admin-auth/client-ip';
 import { AppError } from '../../platform/common/app-errors';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { SystemSettingsService } from './system-settings-service';
-import { parseEinvoiceSettingBody, parseMenuModerationSettingBody, parsePhoneVerificationBody, parseRankingSettingBody, parseRememberPhoneSettingBody, parseZaloOrderingSettingBody } from './system-settings-validation';
+import { parseEinvoiceSettingBody, parseMenuModerationSettingBody, parsePhoneVerificationBody, parseMarketReview, parseMarketSettingBody, parseRankingSettingBody, parseRememberPhoneSettingBody, parseZaloOrderingSettingBody } from './system-settings-validation';
 
 interface AdminRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
@@ -63,6 +63,55 @@ export class SystemSettingsController {
     const input = parsePhoneVerificationBody(body);
     const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
     const outcome = await this.settings.updatePhoneVerification(token, csrf, input, idempotencyKey, {
+      requestId: request.requestId ?? randomUUID(),
+    });
+    response.status(outcome.status);
+    return { data: outcome.payload };
+  }
+
+  @Get('market-reports')
+  async marketReports(@Query() query: unknown, @Req() request: AdminRequest) {
+    if (typeof query === 'object' && query !== null && Object.keys(query).length > 0) {
+      throw new BadRequestException();
+    }
+    const origin = request.headers.origin;
+    if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) {
+      throw new AppError('ADMIN_CSRF_INVALID');
+    }
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    return { data: await this.settings.marketReports(token) };
+  }
+
+  @Post('market-reports')
+  @HttpCode(200)
+  async reviewMarket(
+    @Body() body: unknown,
+    @Req() request: AdminRequest,
+    @Res({ passthrough: true }) response: StatusResponse,
+    @Headers('x-csrf-token') csrf: string | string[] | undefined,
+    @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
+  ) {
+    await this.#ingress(request);
+    const input = parseMarketReview(body);
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    const outcome = await this.settings.reviewMarket(token, csrf, input, idempotencyKey, request.requestId ?? randomUUID());
+    response.status(outcome.status);
+    return { data: outcome.payload };
+  }
+
+  @Post('market')
+  @HttpCode(200)
+  async updateMarket(
+    @Body() body: unknown,
+    @Req() request: AdminRequest,
+    @Res({ passthrough: true }) response: StatusResponse,
+    @Headers('x-csrf-token') csrf: string | string[] | undefined,
+    @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
+  ) {
+    await this.#ingress(request);
+    const input = parseMarketSettingBody(body);
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    const outcome = await this.settings.updateMarket(token, csrf, input, idempotencyKey, {
       requestId: request.requestId ?? randomUUID(),
     });
     response.status(outcome.status);

@@ -33,10 +33,14 @@ class DeviceImagePicker implements ImagePickerPort, ShopLogoPickerPort {
   }
 
   @override
-  Future<PickedImage?> pick() async {
+  Future<PickedImage?> pick() => _read(ImageSource.gallery);
+
+  Future<PickedImage?> takePhoto() => _read(ImageSource.camera);
+
+  Future<PickedImage?> _read(ImageSource source) async {
     try {
       final XFile? file = await _picker.pickImage(
-        source: ImageSource.gallery,
+        source: source,
         maxWidth: 1280,
         maxHeight: 1280,
         imageQuality: 85,

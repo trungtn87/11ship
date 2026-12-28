@@ -3,8 +3,8 @@ import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
 import { OTP_POLICY_FIELDS } from './otp-policy.js';
 
-export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'RANKING' | 'REMEMBER_PHONE' | 'MENU_MODERATION' | 'ZALO_ORDERING' | 'EINVOICE';
-export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering' | 'einvoice' | 'map_gps' | 'storage_backup';
+export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'MARKET' | 'RANKING' | 'REMEMBER_PHONE' | 'MENU_MODERATION' | 'ZALO_ORDERING' | 'EINVOICE';
+export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'market' | 'ranking' | 'remember_phone' | 'menu_moderation' | 'zalo_ordering' | 'einvoice' | 'map_gps' | 'storage_backup';
 
 export interface ConfigValue {
   readonly key: string;
@@ -47,7 +47,21 @@ export interface ConfigSave {
   readonly key: string;
 }
 
+export interface MarketReport {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  unit: string;
+  seller_name: string;
+  area: string;
+  version: number;
+  reports: number;
+}
+
 export interface ConfigSource {
+  marketReports?(): Promise<MarketReport[] | undefined>;
+  reviewMarket?(report: MarketReport, block: boolean, reason: string, key: string): Promise<CommandResult>;
   read(): Promise<ConfigRead>;
   history(group: ConfigGroupKey | null): Promise<HistoryRead>;
   save(save: ConfigSave): Promise<CommandResult>;
@@ -85,6 +99,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
     { key: 'pickup_service_seconds', label: 'Thời gian phục vụ lấy hàng', type: 'integer', min: 0, max: 1800, unit: 'giây' },
     { key: 'handoff_service_seconds', label: 'Thời gian phục vụ giao hàng', type: 'integer', min: 0, max: 1800, unit: 'giây' },
   ],
+  MARKET: [{ key: 'market_enabled', label: 'Chợ cá nhân 11Food', type: 'boolean' }],
   RANKING: [{ key: 'ranking_enabled', label: 'Bảng xếp hạng (BXH) 11Food', type: 'boolean' }],
   REMEMBER_PHONE: [{ key: 'remember_phone_enabled', label: 'Ghi nhớ số điện thoại đăng nhập', type: 'boolean' }],
   MENU_MODERATION: [{ key: 'menu_moderation_enabled', label: 'Kiểm duyệt món trước khi hiển thị', type: 'boolean' }],
@@ -126,7 +141,7 @@ export const CONFIG_REFUSAL: Record<string, string> = {
   ADMIN_INPUT_INVALID: 'Giá trị hoặc lý do không hợp lệ (lý do bắt buộc, tối đa 500 ký tự).',
 };
 
-export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice', 'map_gps', 'storage_backup'];
+export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'market', 'ranking', 'remember_phone', 'menu_moderation', 'zalo_ordering', 'einvoice', 'map_gps', 'storage_backup'];
 
 export function describeChange(change: ConfigChange): string {
   const m = change.metadata;
@@ -138,7 +153,7 @@ export function describeChange(change: ConfigChange): string {
     return lines.length === 0 ? 'Đã thay đổi giới hạn SMS & OTP' : lines.join('; ');
   }
   if ('setting_key' in m) {
-    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.RANKING, ...CONFIG_FIELDS.REMEMBER_PHONE, ...CONFIG_FIELDS.MENU_MODERATION, ...CONFIG_FIELDS.ZALO_ORDERING, ...CONFIG_FIELDS.EINVOICE].find((item) => item.key === m.setting_key);
+    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.MARKET, ...CONFIG_FIELDS.RANKING, ...CONFIG_FIELDS.REMEMBER_PHONE, ...CONFIG_FIELDS.MENU_MODERATION, ...CONFIG_FIELDS.ZALO_ORDERING, ...CONFIG_FIELDS.EINVOICE].find((item) => item.key === m.setting_key);
     return `${field?.label ?? String(m.setting_key)}: ${yesNo(m.old_value)} → ${yesNo(m.new_value)}`;
   }
   if ('param_key' in m) {

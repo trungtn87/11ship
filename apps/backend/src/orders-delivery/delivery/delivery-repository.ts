@@ -28,6 +28,7 @@ export interface TrackingLinkRow {
 }
 
 export interface DeliveryRow {
+  readonly market?: boolean;
   readonly deliveryId: string;
   readonly code: string;
   readonly displayCode?: string | null;
@@ -75,6 +76,7 @@ export interface DeliveryRow {
 }
 
 interface RawDelivery {
+  market?: boolean;
   delivery_id: string;
   code: string;
   display_code?: string | null;
@@ -121,7 +123,9 @@ interface RawDelivery {
   updated_ms: string;
 }
 
-export const DELIVERY_COLUMNS = `d.delivery_id::text AS delivery_id, d.code, app.shop_display_delivery(d.delivery_id) AS display_code, d.source, d.order_id::text AS order_id, d.previous_delivery_id::text AS previous_delivery_id,
+export const DELIVERY_COLUMNS = `d.delivery_id::text AS delivery_id, d.code,
+  CASE WHEN d.source='CUSTOMER' THEN EXISTS (SELECT 1 FROM app.market_delivery_links market WHERE market.delivery_id=d.delivery_id) ELSE false END AS market,
+  app.shop_display_delivery(d.delivery_id) AS display_code, d.source, d.order_id::text AS order_id, d.previous_delivery_id::text AS previous_delivery_id,
   d.shop_id::text AS shop_id, d.requested_by::text AS requested_by, d.state, d.version::text AS version, d.shop_name, d.shop_phone, d.pickup_address_text,
   d.pickup_lat, d.pickup_lng, d.recipient_name, d.recipient_phone, d.dropoff_address_text, d.dropoff_area_text, d.dropoff_lat, d.dropoff_lng,
   d.dropoff_pinned_by::text AS dropoff_pinned_by, d.goods_description, d.goods_value_vnd::text AS goods_value_vnd, d.paid_vnd::text AS paid_vnd, d.cod_vnd::text AS cod_vnd, d.note, d.dropoff_note,
@@ -137,6 +141,7 @@ export function toDelivery(row: RawDelivery): DeliveryRow {
     code: row.code,
     displayCode: row.display_code ?? null,
     source: row.source,
+    ...(row.market ? { market:true } : {}),
     orderId: row.order_id,
     orderSource: row.order_source ?? null,
     previousDeliveryId: row.previous_delivery_id,
@@ -795,7 +800,7 @@ export class DeliveryRepository {
   async listActiveOfCustomer(context: TransactionContext, userId: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
-        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND d.state IN ('waiting_driver', 'accepted', 'location_confirmed', 'picked_up', 'delivering')
+        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND NOT EXISTS (SELECT 1 FROM app.market_delivery_links m WHERE m.delivery_id=d.delivery_id) AND d.state IN ('waiting_driver', 'accepted', 'location_confirmed', 'picked_up', 'delivering')
         ORDER BY d.created_at DESC`,
       [userId],
     );
@@ -805,7 +810,7 @@ export class DeliveryRepository {
   async listEndedOfCustomer(context: TransactionContext, userId: string, limit: number): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
-        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND d.state IN ('completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped')
+        WHERE d.requested_by = $1::uuid AND d.source = 'CUSTOMER' AND NOT EXISTS (SELECT 1 FROM app.market_delivery_links m WHERE m.delivery_id=d.delivery_id) AND d.state IN ('completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped')
         ORDER BY d.created_at DESC LIMIT $2::int`,
       [userId, limit],
     );

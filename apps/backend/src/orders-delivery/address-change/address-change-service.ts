@@ -649,7 +649,7 @@ export class AddressChangeService {
         if (delivery === undefined || delivery.requestedBy !== principal.userId) {
           throw new AppError('DELIVERY_NOT_FOUND');
         }
-        if (delivery.source !== 'CUSTOMER') {
+        if (delivery.market || delivery.source !== 'CUSTOMER') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         if (['completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'].includes(delivery.state)) {

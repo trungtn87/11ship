@@ -362,10 +362,10 @@ export class DeliveryViews {
         cancel_after_pickup: creatorMayCancelAfterPickup(d.state, d.source, 'CUSTOMER'),
         decide_fee: feeQuestion !== null && decider === 'CUSTOMER',
         wait_shipper_fee: feeQuestion !== null && decider !== 'CUSTOMER',
-        request_address_change: d.source === 'CUSTOMER' && ['waiting_driver', 'accepted', 'location_confirmed'].includes(d.state) && d.pickedUpAtMs === null && (activeAddressChange === undefined || nowMs >= activeAddressChange.expiresAtMs),
+        request_address_change: !d.market && d.source === 'CUSTOMER' && ['waiting_driver', 'accepted', 'location_confirmed'].includes(d.state) && d.pickedUpAtMs === null && (activeAddressChange === undefined || nowMs >= activeAddressChange.expiresAtMs),
         cancel_address_change: activeAddressChange !== undefined && activeAddressChange.status === 'PENDING' && nowMs < activeAddressChange.expiresAtMs,
       },
-      pickup: { shop_name: d.shopName, phone: d.shopPhone, address_text: d.pickupAddressText, lat: d.pickupLat, lng: d.pickupLng },
+      pickup: d.market ? { shop_name: 'Người bán trên Chợ', phone: '', address_text: 'Điểm lấy của người bán', lat: null, lng: null } : { shop_name: d.shopName, phone: d.shopPhone, address_text: d.pickupAddressText, lat: d.pickupLat, lng: d.pickupLng },
       dropoff: d.dropoffLat === null || d.dropoffLng === null ? null : { lat: d.dropoffLat, lng: d.dropoffLng },
       created_at: iso(d.createdAtMs),
     };

@@ -4,7 +4,8 @@ import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { DeliveryRepository } from '../../apps/backend/src/orders-delivery/delivery/delivery-repository';
-import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
+import { MarketAlerts } from '../../apps/backend/src/orders-delivery/market/market-alerts';
+import { M14_ROUTING, M14RouteClient } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { ShipperLocationJanitor } from '../../apps/backend/src/orders-delivery/delivery/shipper-location-janitor';
 import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispatcher';
 import { PUSH_PROVIDER, PushMessage } from '../../apps/backend/src/notifications/push-provider';
@@ -187,6 +188,165 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     createdDeliveryIds.push(String(delivery.delivery_id));
     return delivery;
   }
+
+  it('market: off by default, one personal sale, atomic reservation, buyer-authorized dispatch even after switch-off', async () => {
+    const seller = await newCustomer(app, 'Nguyễn Mai');
+    const buyer = await newCustomer(app, 'Trần Anh');
+    const address = async (who: Customer, latitude: number) => {
+      const response = await asCustomer(who, 'POST', '/customers/me/addresses', {
+        label: 'HOME',
+        recipient_name: 'Nguyễn An',
+        contact_phone: who.phone.local,
+        address_description: '12 Đường Riêng',
+        latitude,
+        longitude: 105.8,
+      });
+      expect(response.status).toBe(201);
+      return dataOf(response).id;
+    };
+    const pickup = await address(seller, 21);
+    const destination = await address(buyer, 21.01);
+    const post = (who: Customer, path: string, body: unknown, key = randomUUID()) => asCustomer(who, 'POST', '/market/' + path, body, key);
+    const payload = {
+      address_id: pickup,
+      title: 'Dâu tây vườn',
+      price: 45000,
+      unit: 'hộp',
+      quantity: 2,
+      description: '500 g mỗi hộp',
+      category: 'produce',
+      hours: 6,
+      image: {
+        content_type: 'image/png',
+        data_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO++o5cAAAAASUVORK5CYII=',
+      },
+    };
+    const ok = (response: ApiResponse): Json => {
+      expect([response.status, response.status === 200 ? '' : response.text]).toEqual([200, '']);
+      return dataOf(response);
+    };
+    const toggle = async (enabled: boolean) =>
+      app.pool.query(
+        `INSERT INTO app.system_settings(setting_key,bool_value,version,updated_by,updated_at)
+        VALUES ('market_enabled',$1,1,$2,now()) ON CONFLICT (setting_key) DO UPDATE SET bool_value=$1,version=app.system_settings.version+1`,
+        [enabled, seller.userId],
+      );
+    const uid = seller.userId;
+    try {
+      expect(ok(await app.call('GET', '/market/config')).enabled).toBe(false);
+      expect(errorCode(await post(seller, 'listings', payload))).toBe('MARKET_CLOSED');
+      await toggle(true);
+      expect(errorCode(await post(seller, 'listings', { ...payload, use_by: new Date(Date.now() + 3600000).toISOString() }))).toBe(
+        'MARKET_USE_BY',
+      );
+      const expired = ok(await post(seller, 'listings', payload)).id;
+      expect(errorCode(await post(buyer, 'listings/' + expired, { action: 'hide', version: 1 }))).toBe('MARKET_UNAVAILABLE');
+      ok(await post(seller, 'listings/' + expired, { action: 'hide', version: 1 }));
+      expect(ok(await app.call('GET', '/market/listings')).items).toEqual([]);
+      ok(await post(seller, 'listings/' + expired, { action: 'show', version: 2 }));
+      await app.pool.query(
+        "UPDATE app.market_listings SET created_at=now()-interval '7 hours',expires_at=now()-interval '1 minute' WHERE id=$1",
+        [expired],
+      );
+      expect(errorCode(await post(buyer, 'quotes', { listing_id: expired, address_id: destination, quantity: 1 }))).toBe('MARKET_UNAVAILABLE');
+      const { image, ...repost } = payload;
+      const id = ok(await post(seller, 'listings', { ...repost, copy_id: expired })).id;
+      expect(image.content_type).toBe('image/png');
+      const feed = ok(await app.call('GET', '/market/listings?q=dau'));
+      expect(feed.items).toEqual([expect.objectContaining({ id, available: 2 })]);
+      expect(JSON.stringify(feed)).not.toContain('Đường Riêng');
+      ok(await post(buyer, 'listings/' + id, { action: 'save', version: 1 }));
+      expect(ok(await asCustomer(buyer, 'GET', '/market/browse?saved=1&address_id=' + destination)).items).toHaveLength(1);
+      const cart = { listing_id: id, address_id: destination, quantity: 2 };
+      expect(errorCode(await post(seller, 'quotes', { ...cart, address_id: pickup }))).toBe('MARKET_UNAVAILABLE');
+      const q = ok(await post(buyer, 'quotes', cart));
+      const buy = { ...cart, version: q.version, address_version: q.address_version, fee: q.fee, authorize_shipping: true };
+      expect(errorCode(await post(buyer, 'orders', { ...buy, fee: 1 }))).toBe('VERSION_CONFLICT');
+      const stale = ok(await post(buyer, 'orders', buy));
+      await app.pool.query("UPDATE app.market_orders SET deadline=now()-interval '1 minute' WHERE id=$1", [stale.id]);
+      const alerts = app.running.app.get(MarketAlerts);
+      await alerts.sweep();
+      await alerts.sweep();
+      const notices = await app.pool.query("SELECT notification_id FROM app.notifications WHERE dedupe_key LIKE $1",['market:%:'+stale.id+':1:expired']);
+      expect(notices.rows).toHaveLength(2);
+      expect(errorCode(await post(seller, 'orders/' + stale.id, { action: 'accept', version: 1 }))).toBe('DELIVERY_STATE_CONFLICT');
+      expect(ok(await app.call('GET', '/market/listings')).items[0].available).toBe(2);
+      const key = randomUUID();
+      const first = ok(await post(buyer, 'orders', buy, key));
+      expect(ok(await post(buyer, 'orders', buy, key))).toEqual(first);
+      expect(errorCode(await post(buyer, 'orders', buy))).toBe('MARKET_UNAVAILABLE');
+      ok(await post(buyer, 'orders/' + first.id, { action: 'cancel', version: 1 }));
+      const secondAddress = await address(bob, 21.02);
+      const held = await Promise.all([post(buyer, 'orders', buy), post(bob, 'orders', { ...buy, address_id: secondAddress })]);
+      expect(held.map((r) => r.status).sort()).toEqual([200, 409]);
+      const order = ok(held.find((r) => r.status === 200)!);
+      const owner = held[0]!.status === 200 ? buyer : bob;
+      expect(ok(await asCustomer(owner, 'GET', '/market/history'))).toEqual({ exists: true });
+      const notice = await app.pool.query('SELECT notification_id FROM app.notifications WHERE dedupe_key=$1', [
+        'market:sell:' + order.id + ':1',
+      ]);
+      const open = await asCustomer(seller, 'POST', '/notifications/' + notice.rows[0].notification_id + '/open', {});
+      expect(dataOf(open).target).toMatchObject({ market_order_id: order.id, market_side: 'sell' });
+      await app.pool.query(
+        "UPDATE app.market_listings SET created_at=now()-interval '7 hours',expires_at=now()-interval '1 minute' WHERE id=$1",
+        [id],
+      );
+      await toggle(false);
+      expect(errorCode(await post(buyer, 'orders', buy))).toBe('MARKET_CLOSED');
+      const path = 'orders/' + order.id;
+      expect(errorCode(await post(buyer, path, { action: 'accept', version: 1 }))).toBe('MARKET_UNAVAILABLE');
+      ok(await post(seller, path, { action: 'accept', version: 1 }));
+      routeKm = 4.5;
+      const routeAfterCacheExpiry = await app.running.app.get(M14RouteClient).route(
+        { lat: 21, lng: 105.8 }, { lat: owner === buyer ? 21.01 : 21.02, lng: 105.8 }, Date.now() + 6 * 60_000);
+      expect(routeAfterCacheExpiry?.distanceM).toBe(4500);
+      expect(ok(await post(seller, path, { action: 'dispatch', version: 2 })).state).toBe('reprice');
+      expect(errorCode(await post(seller, path, { action: 'approve', version: 3 }))).toBe('MARKET_UNAVAILABLE');
+      expect(ok(await asCustomer(owner, 'GET', '/market/orders?side=buy&id=' + order.id)).items).toEqual([
+        expect.objectContaining({ fee: 15000, delivery_id: null }),
+      ]);
+      ok(await post(owner, path, { action: 'approve', version: 3 }));
+      const dispatch = { action: 'dispatch', version: 4 };
+      const k = randomUUID();
+      const created = ok(await post(seller, path, dispatch, k));
+      expect(ok(await post(seller, path, dispatch, k))).toEqual(created);
+      expect(errorCode(await post(seller, path, dispatch))).toBe('VERSION_CONFLICT');
+      const orders = ok(await asCustomer(owner, 'GET', '/market/orders?side=buy'));
+      const deliveryId = orders.items[0].delivery_id;
+      expect(deliveryId).toBeTruthy();
+      expect(ok(await asCustomer(owner, 'GET', '/customers/me/deliveries')).deliveries).toHaveLength(0);
+      const delivery = ok(await asCustomer(owner, 'GET', '/customers/me/deliveries/' + deliveryId));
+      expect(delivery).toMatchObject({
+        source: 'CUSTOMER',
+        cod_vnd: 90000,
+        recipient_pays_vnd: 105000,
+        can: { request_address_change: false },
+        pickup: { lat: null, phone: '' },
+      });
+      expect(errorCode(await asCustomer(seller, 'GET', '/customers/me/deliveries/' + deliveryId))).toBe('DELIVERY_NOT_FOUND');
+      const driver = await newShipper(app, drivers);
+      const route = '/driver/deliveries/' + deliveryId;
+      const accepted = ok(await asShipper(driver, 'POST', route + '/accept', {}));
+      const picked = ok(await asShipper(driver, 'POST', route + '/pickup', { expected_version: accepted.version }));
+      ok(await asShipper(driver, 'POST', route + '/complete', { expected_version: picked.version }));
+      expect(ok(await asCustomer(seller, 'GET', '/market/orders?side=sell')).items[0].stage).toBe('completed');
+      expect(
+        (await app.pool.query('SELECT action FROM app.market_events WHERE order_id=$1 ORDER BY version', [order.id])).rows.map((e) => e.action),
+      ).toEqual(['authorize_shipping', 'accept', 'reprice', 'approve', 'dispatch']);
+    } finally {
+      routeKm = 2.5;
+      const links = await app.pool.query(
+        'DELETE FROM app.market_delivery_links WHERE order_id IN (SELECT id FROM app.market_orders WHERE seller=$1) RETURNING delivery_id',
+        [uid],
+      );
+      for (const row of links.rows) createdDeliveryIds.push(row.delivery_id);
+      await app.pool.query('DELETE FROM app.market_marks WHERE user_id=$1', [buyer.userId]);
+      await app.pool.query('DELETE FROM app.market_events WHERE order_id IN (SELECT id FROM app.market_orders WHERE seller=$1)', [uid]);
+      await app.pool.query('DELETE FROM app.market_orders WHERE seller=$1', [uid]);
+      await app.pool.query('DELETE FROM app.market_listings WHERE seller=$1', [uid]);
+      await app.pool.query("DELETE FROM app.system_settings WHERE setting_key='market_enabled' AND updated_by=$1", [uid]);
+    }
+  });
 
   it('a STANDARD fee repriced before acceptance stays at the new band for both readers', async () => {
     const shipper = await newShipper(app, drivers, 100_000);

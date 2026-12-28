@@ -26,7 +26,10 @@ TargetType _target(String value) => switch (value) {
 enum TargetList { offers, active }
 
 class NotificationTarget {
-  const NotificationTarget({required this.type, this.id, this.list});
+  const NotificationTarget({required this.type, this.id, this.list, this.marketOrderId, this.marketSide});
+
+  final String? marketOrderId;
+  final String? marketSide;
 
   final TargetType type;
   final String? id;
@@ -44,6 +47,8 @@ class NotificationTarget {
     }
     return NotificationTarget(
       type: _target(type),
+      marketOrderId: json['market_order_id'] as String?,
+      marketSide: json['market_side'] as String?,
       id: id as String?,
       list: list == 'OFFERS' ? TargetList.offers : (list == 'ACTIVE' ? TargetList.active : null),
     );

@@ -63,9 +63,10 @@ describe('nginx upload limits match the backend body limits', () => {
   test('every body parser in app.setup.ts is covered by this test', () => {
     assert.equal(setup.match(/express\.json\(\{/g).length, 4);
     assert.equal(setup.match(/profileParser\('/g).length, 2);
-    assert.equal(setup.match(/, capturePictureBody\)/g).length, 3);
+    assert.equal(setup.match(/, capturePictureBody\)/g).length, 4);
     assert.equal(setup.match(/, captureEvidenceBody\)/g).length, 1);
-    assert.equal(backend.size, 7);
+    assert.equal(backend.size, 8);
+    assert.equal(backend.get('/v1/market/listings'), bytes('3.5mb'));
     assert.equal(backend.get('/v1/admin/compliance/documents'), bytes('7.5mb'));
   });
 
@@ -101,7 +102,7 @@ describe('nginx upload limits match the backend body limits', () => {
   });
 
   test('other routes keep the 1m server default', () => {
-    for (const path of ['/v1/admin/compliance/documents/extra', '/v1/admin/compliance/calendar', '/v1/client-auth/login', '/v1/shop/me/profile/extra', '/v1/shop/me', '/v1/auth/phone-verifications']) {
+    for (const path of ['/v1/market/orders', '/v1/market/listings/extra', '/v1/admin/compliance/documents/extra', '/v1/admin/compliance/calendar', '/v1/client-auth/login', '/v1/shop/me/profile/extra', '/v1/shop/me', '/v1/auth/phone-verifications']) {
       assert.equal(limitFor(path), DEFAULT_LIMIT, path);
     }
   });
