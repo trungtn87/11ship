@@ -19,6 +19,7 @@ Không viết comment trong code (//, /* */, #, JSDoc, KDoc, dartdoc, HTML/XML c
 - Một người triển khai mỗi task/branch/PR; chuyển giao phải checkpoint, xác minh SHA và người cũ dừng. Không tự nghiệm thu.
 - Không nới test/guard để PASS; chưa chạy ghi `NOT TESTED`/`BLOCKED`. Dùng lại bằng chứng hợp lệ, chỉ kiểm thêm khi có thay đổi/lỗi/rủi ro cụ thể; docs thuần không chạy test sản phẩm.
 - Trước/sau việc: đọc quy định, fetch, kiểm status/main/PR/head/local/remote. Giữ local bẩn, tách worktree cho việc độc lập; không reset/clean/force-push/ghi đè. Theo [checklist](docs/ai-governance/AGENT-EXECUTION-CHECKLIST.md), ghi pre/postflight, head từ `git rev-parse HEAD`, tests, blocker và SHA remote đã xác minh vào `11ship-agent-report:v1` trong PR body; comment tiến độ ngắn.
+- Xong việc phải dọn local: xóa worktree, bản clone, file diff/log/review/zip tạm do chính task tạo, gồm cả file ngoài repo trên ổ D; ghi kết quả dọn trong báo cáo. Thứ không do task tạo, bản còn thay đổi chưa commit/push và dữ liệu của Owner: chỉ liệt kê, không xóa khi Owner chưa duyệt.
 - Không sửa tay `docs/PROGRESS.md`, không ghi secret/log nhạy cảm, không đặt marker bỏ CI trong title/body/commit. Graphify chỉ hỗ trợ dò code, không phải nguồn chuẩn; không commit `graphify-out/`.
 
 ## Lệnh chính và tài liệu
