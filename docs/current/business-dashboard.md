@@ -43,3 +43,13 @@ Thông báo Discord một chiều (tùy chọn, độc lập với Web Push):
 - Giới hạn: nếu Discord đã nhận tin nhưng ghi SENT trong DB thất bại, lease hết hạn và đúng tin đó có thể được gửi thêm một lần.
 - Link dùng scheme và host của `OPS_ADMIN_BASE_URL` (hoặc origin Admin đầu tiên được phép); path và query của biến đó không đi vào link hay Discord. Nếu không có origin hợp lệ, tin vẫn gửi nhưng ghi đường dẫn “Web Admin → Business → Trao đổi tài chính” thay vì link.
 - Chạy trong vòng tick sẵn có của Business Push (10 giây), không có timer mới.
+
+## Người dùng mỗi ngày
+
+Trang Tổng quan có mục "Người dùng hôm nay" và bảng 7 ngày gần nhất, tách Khách, Quán, Shipper và tổng số người khác nhau mỗi ngày (giờ Việt Nam). Không có công tắc: luôn ghi và luôn hiện.
+
+- Bảng `app.daily_active_users` (migration `1801872000000_daily-active-users`) chỉ lưu ngày, mã người dùng, vai trò và ứng dụng; không lưu IP, thiết bị hay thông tin cá nhân khác. Khóa chính gồm cả bốn cột nên ghi lại cùng ngày không tạo dòng trùng.
+- Backend ghi khi xác thực bearer thành công và phiên có vai trò CUSTOMER, SHOP hoặc DRIVER: tối đa một lần mỗi phiên mỗi ngày (nhớ trong bộ nhớ), chạy ngoài transaction của request. Lỗi ghi chỉ ghi cảnh báo `daily_active_write_failed` (tối đa một lần mỗi phút), không làm hỏng hay chặn request hay đăng nhập.
+- Số liệu chỉ có từ lúc deploy bản này; giao diện ghi rõ "tính từ lúc bắt đầu ghi". Backend nhiều tiến trình có thể ghi trùng một lượt, bị bỏ qua nhờ khóa chính.
+- Triển khai: áp migration và grants (`02-runtime-grants.sql`: SELECT, INSERT) trước khi chạy backend mới; `vps-update.py` làm cả hai. Backend cũ bỏ qua bảng này. Dọn dữ liệu go-live: bảng nằm trong danh sách WIPE.
+- Xóa tài khoản vĩnh viễn không xóa dòng ở bảng này; dòng chỉ chứa mã người dùng, không có thông tin cá nhân.

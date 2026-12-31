@@ -10,6 +10,7 @@ import { mayReadReportData, Report, ReportBuilder, REPORT_KINDS } from '../admin
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
+import { DailyActiveReader } from './daily-active-reader';
 import { BusinessTradeReader } from '../../orders-delivery/orders/business-trade-reader';
 
 export function comparisonPeriods(p:Period,now:number):{current:Period;previous:Period} {
@@ -32,7 +33,7 @@ export function shipperSuccessRates(report:Report):Report {
 }
 @Injectable()
 export class BusinessReportService {
-  constructor(private readonly tx:TransactionManager,private readonly actor:AdminSystemActor,private readonly rights:AdminRightsReader,private readonly builder:ReportBuilder,private readonly trade:BusinessTradeReader,private readonly shops:ShopRepository,private readonly drivers:DriverRepository,private readonly locations:ShipperLocationRepository) {}
+  constructor(private readonly tx:TransactionManager,private readonly actor:AdminSystemActor,private readonly rights:AdminRightsReader,private readonly builder:ReportBuilder,private readonly trade:BusinessTradeReader,private readonly shops:ShopRepository,private readonly drivers:DriverRepository,private readonly locations:ShipperLocationRepository,private readonly dailyActive:DailyActiveReader) {}
   async read(token:string|undefined,query:OverviewQuery, executive = false):Promise<JsonObject> {
     const known=await this.actor.precheck(token,{required:false});
     return this.tx.withTransaction(async c=>{
@@ -53,7 +54,8 @@ export class BusinessReportService {
       trade={...trade,shops:shops.total,active_shops:shops.active,shippers:drivers.total,online_shippers:await this.locations.countFreshAmong(c,drivers.acceptingIds),ranking:(trade.ranking as JsonObject[]).map(r=>({...r,name:names.get(String(r.shop_id))??'Quán'}))};
       const detail: JsonObject = executive && rights.canViewApp('SHOP') && rights.canViewApp('DRIVER')
         ? { timeline: await this.trade.timeline(c, periods.current) } : {};
-      return {...detail,generated_at:new Date(rights.nowMs).toISOString(),time_zone:'Asia/Ho_Chi_Minh',period:{from_day:p.fromDay,to_day:p.toDay,from:new Date(periods.current.fromMs).toISOString(),to:new Date(periods.current.toMs).toISOString()},previous_period:{from:new Date(periods.previous.fromMs).toISOString(),to:new Date(periods.previous.toMs).toISOString()},comparison_label:'So với cùng khoảng thời gian của kỳ trước',trade,previous_trade:previousTrade,reports};
+      const daily_active=await this.dailyActive.summary(c,rights.nowMs);
+      return {...detail,daily_active,generated_at:new Date(rights.nowMs).toISOString(),time_zone:'Asia/Ho_Chi_Minh',period:{from_day:p.fromDay,to_day:p.toDay,from:new Date(periods.current.fromMs).toISOString(),to:new Date(periods.current.toMs).toISOString()},previous_period:{from:new Date(periods.previous.fromMs).toISOString(),to:new Date(periods.previous.toMs).toISOString()},comparison_label:'So với cùng khoảng thời gian của kỳ trước',trade,previous_trade:previousTrade,reports};
     });
   }
 }

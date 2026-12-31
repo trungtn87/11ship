@@ -54,6 +54,7 @@ import { RoleGrantParticipant } from './role-grant-participant';
 import { SessionAuthGuard } from './session-auth.guard';
 import { SessionAuthorizationParticipant } from './session-authorization-participant';
 import { SessionRepository } from './session-repository';
+import { DailyActiveRecorder } from '../daily-active/daily-active-recorder';
 import { SessionService } from './session-service';
 import { UserRepository } from './user-repository';
 import { OtpClientIp } from './otp-client-ip';
@@ -144,6 +145,7 @@ export class AuthModule {
         AccountDeletionFinalizer,
         TopupInvoiceBuyers,
         VerificationService,
+        DailyActiveRecorder,
         SessionService,
         RoleGrantParticipant,
         CustomerProvisioningParticipant,

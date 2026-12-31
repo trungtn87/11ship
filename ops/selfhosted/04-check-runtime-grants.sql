@@ -158,6 +158,7 @@ WITH expected(table_name, privileges) AS (
     ('market_catalog', ARRAY['SELECT']::text[]),
     ('market_order_state', ARRAY['SELECT']::text[]),
     ('market_events', ARRAY['SELECT', 'INSERT']::text[]),
+    ('daily_active_users', ARRAY['SELECT', 'INSERT']::text[]),
     ('notification_push_tokens', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('notification_config', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('notification_broadcasts', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),

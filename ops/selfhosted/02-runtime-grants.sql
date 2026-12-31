@@ -204,3 +204,5 @@ GRANT SELECT, INSERT ON app.market_delivery_links TO ship11_app;
 GRANT SELECT ON app.market_catalog TO ship11_app;
 GRANT SELECT ON app.market_order_state TO ship11_app;
 GRANT SELECT, INSERT ON app.market_events TO ship11_app;
+
+GRANT SELECT, INSERT ON app.daily_active_users TO ship11_app;

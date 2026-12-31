@@ -1,6 +1,6 @@
 import { AdminAuthController } from '../core/controller.js';
 import { AdminRole } from '../core/api.js';
-import { BusinessApi, BusinessApiError, businessError, BusinessReports, Entitlement, FinanceList, FinanceMessage, FinanceRequest, FinanceRoom, Notices, Report } from '../core/business-api.js';
+import { BusinessApi, BusinessApiError, businessError, BusinessReports, DailyActive, Entitlement, FinanceList, FinanceMessage, FinanceRequest, FinanceRoom, Notices, Report } from '../core/business-api.js';
 import { ShellLayout } from './shell-layout.js';
 import { ShellHost } from './view.js';
 import { h, svg } from './dom.js';
@@ -129,6 +129,7 @@ export class BusinessDashboard implements ShellHost {
     const sections=h('div',{class:'biz-ov'},filters,h('p',{class:'biz-period',title:period},period));
     sections.append(this.group('Giao dịch & doanh thu',this.tile('Giao dịch tạo mới',t.transactions,'count',old.transactions),this.tile('Giá trị tiền hàng',t.goods_vnd,'vnd',old.goods_vnd)),h('p',{class:'biz-note'},t.goods_note));
     const moneyReport=d.reports.money;if(moneyReport?.current){const s=moneyReport.current.summary;sections.append(this.group('Phí dịch vụ & phí nền tảng',...s.filter(x=>['commission','topup','balance','held'].includes(x.key)).map(x=>this.tile(x.label,x.value,x.format,moneyReport.previous?.summary.find(y=>y.key===x.key)?.value))));}
+    if(d.daily_active)sections.append(this.dailyActive(d.daily_active));
     const delivery=d.reports.deliveries;if(delivery?.current){sections.append(this.chart(delivery.current));}
     const ranking=h('section',{class:'business-panel biz-rank'},h('h2',{},'Quán có nhiều giao dịch'));
     if(!t.ranking.length)ranking.append(h('p',{class:'biz-empty'},'Chưa có giao dịch trong kỳ.'));
@@ -140,6 +141,15 @@ export class BusinessDashboard implements ShellHost {
     for(const key of ['deliveries','shippers','quality']){const item=d.reports[key];if(item?.current){sections.append(h('details',{class:'business-details biz-ov-details'},h('summary',{},item.current.title.replace(' (delivery)','')),this.reportPanel(item.current,item.previous,false)));}}
     sections.append(h('a',{href:'/reports'},'Mở báo cáo Web Admin'));
     this.content.replaceChildren(sections);
+  }
+  private dailyActive(a:DailyActive):HTMLElement{
+    const today=a.days.find(x=>x.day===a.today);
+    const section=this.group('Người dùng hôm nay',this.tile('Khách',today?.customer??0),this.tile('Quán',today?.shop??0),this.tile('Shipper',today?.driver??0),this.tile('Tổng người dùng',today?.total??0));
+    const head=h('tr',{},...['Ngày','Khách','Quán','Shipper','Tổng'].map(t=>h('th',{scope:'col'},t)));
+    const rows=[...a.days].reverse().map(x=>h('tr',{},h('td',{},shortDay(x.day)),h('td',{},format(x.customer)),h('td',{},format(x.shop)),h('td',{},format(x.driver)),h('td',{},format(x.total))));
+    const note=a.since_day?`Tính từ lúc bắt đầu ghi (${shortDay(a.since_day)}); các ngày trước đó chưa có số liệu. Mỗi người tính một lần mỗi ngày (giờ Việt Nam).`:'Tính từ lúc bắt đầu ghi; chưa có số liệu nào. Mỗi người tính một lần mỗi ngày (giờ Việt Nam).';
+    section.append(h('div',{class:'business-table'},h('table',{},h('thead',{},head),h('tbody',{},...rows))),h('p',{class:'biz-note'},note));
+    return section;
   }
   private group(title:string,...tiles:HTMLElement[]):HTMLElement{return h('section',{class:'biz-group'},h('h3',{class:'biz-group-title'},title),h('div',{class:'biz-kpis'},...tiles));}
   private chart(r:Report):HTMLElement {

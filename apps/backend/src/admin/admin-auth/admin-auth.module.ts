@@ -4,6 +4,7 @@ import { BusinessFinanceService } from '../business-dashboard/finance-service';
 import { BusinessFinanceRepository } from '../business-dashboard/finance-repository';
 import { ProjectGitHub } from '../business-dashboard/project-github';
 import { BusinessReportService } from '../business-dashboard/business-report-service';
+import { DailyActiveReader } from '../business-dashboard/daily-active-reader';
 import { BusinessPushService } from '../business-dashboard/business-push-service';
 import { BusinessDiscordNotifier } from '../business-dashboard/business-discord-notifier';
 import { ShipperSettlementModule } from '../../finance/shipper-settlement/shipper-settlement.module';
@@ -201,7 +202,7 @@ export class AdminAuthModule implements NestModule {
         ...(activation !== undefined && isActivationSmsGatewayBinding(activation.otpProvider) ? [SmsGatewayModule] : []),
       ],
       controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminMenuModerationController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminEinvoiceController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, ComplianceController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
-      providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, ProjectGitHub, BusinessPushService, BusinessDiscordNotifier,
+      providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, DailyActiveReader, ProjectGitHub, BusinessPushService, BusinessDiscordNotifier,
         adminAuthConfigProvider,
         {
           provide: ADMIN_LIMITER_KEY,

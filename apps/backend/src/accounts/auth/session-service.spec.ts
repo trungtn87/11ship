@@ -6,6 +6,7 @@ import { SessionRepository, SessionView } from './session-repository';
 import { bearerTokenFrom, SessionService } from './session-service';
 import { digestToken, generateToken } from './tokens';
 import { AccountOriginPolicy, createAccountOriginPolicy } from './account-origin';
+import { DailyActiveRecorder } from '../daily-active/daily-active-recorder';
 
 const VIEW: SessionView = {
   sessionId: '123e4567-e89b-42d3-a456-426614174000',
@@ -162,5 +163,36 @@ describe('SessionService.authenticate account origin policy (legacy STAGING_FIXT
     for (const change of [{ revoked: true }, { expired: true }, { userStatus: 'DISABLED' }]) {
       expect(await codeOf(() => serviceFor({ ...FIXTURE_VIEW, ...change }).authenticate(header()))).toBe('SESSION_INVALID');
     }
+  });
+});
+
+describe('SessionService.authenticate and the daily active recorder', () => {
+  const sessions = { findByDigest: async () => ({ ...VIEW, activeRole: 'SHOP' }) } as unknown as SessionRepository;
+
+  it('notes the principal after a successful authentication', async () => {
+    const { manager } = fakeTransactions();
+    const noted: unknown[] = [];
+    const recorder = { note: (principal: unknown) => noted.push(principal) } as unknown as DailyActiveRecorder;
+    const service = new SessionService(manager, sessions, undefined, undefined, recorder);
+    const principal = await service.authenticate(`Bearer ${generateToken().token}`);
+    expect(noted).toEqual([principal]);
+  });
+
+  it('does not note a refused session', async () => {
+    const { manager } = fakeTransactions();
+    const noted: unknown[] = [];
+    const revoked = { findByDigest: async () => ({ ...VIEW, revoked: true }) } as unknown as SessionRepository;
+    const recorder = { note: (principal: unknown) => noted.push(principal) } as unknown as DailyActiveRecorder;
+    const service = new SessionService(manager, revoked, undefined, undefined, recorder);
+    await expect(service.authenticate(`Bearer ${generateToken().token}`)).rejects.toMatchObject({ code: 'SESSION_REVOKED' });
+    expect(noted).toEqual([]);
+  });
+
+  it('still authenticates when the recorder cannot write', async () => {
+    const { manager } = fakeTransactions();
+    const broken = { withTransaction: async () => { throw new Error("db down"); } } as unknown as ConstructorParameters<typeof DailyActiveRecorder>[0];
+    const service = new SessionService(manager, sessions, undefined, undefined, new DailyActiveRecorder(broken));
+    await expect(service.authenticate(`Bearer ${generateToken().token}`)).resolves.toMatchObject({ activeRole: 'SHOP' });
+    await new Promise((resolve) => setImmediate(resolve));
   });
 });
