@@ -389,7 +389,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     it('a migration that fails in the middle or at the end rolls everything back; the same run then succeeds with the real files', async () => {
       await seed42();
       const before = await wholeState();
-      for (const [label, index] of [['middle', 3], ['last', NAMES.length - 2]] as const) {
+      for (const [label, index] of [['middle', 3], ['last', NAMES.length - 1]] as const) {
         const dir = brokenMigrations(NAMES[index] as string, label);
         expect(await run(['--apply'], applyEnv(snapshotFile(`${label}.snapshot`)), { dir })).toBe(1);
         expect(printed()).toContain('never reached COMMIT');
@@ -783,7 +783,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
 
     it('a database on the history of main minus its newest migration is not touched (it is for the normal runner)', async () => {
       await reset();
-      expect(migrate([String(NAMES.length - 2)]).status).toBe(0);
+      expect(migrate([String(NAMES.length - 1)]).status).toBe(0);
       const before = await wholeState();
       const state = await tool.inspect(client, { files: NAMES, historyTable: HISTORY_TABLE, keyring: fixtureKeyring('k1') });
       expect(state.state).toBe('STOP');

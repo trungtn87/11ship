@@ -7,6 +7,7 @@ import { AuthPrincipal } from '../auth/auth-principal';
 
 export const DAILY_ACTIVE_ROLES = ['CUSTOMER', 'SHOP', 'DRIVER'] as const;
 const MAX_REMEMBERED = 50_000;
+const COOLDOWN_MS = 30_000;
 
 @Injectable()
 export class DailyActiveRecorder {
@@ -20,11 +21,15 @@ export class DailyActiveRecorder {
 
   clock: () => number = Date.now;
   private lastWarnAt = 0;
+  private pausedUntil = 0;
 
   note(principal: Pick<AuthPrincipal, 'sessionId' | 'userId' | 'activeRole' | 'app'>): void {
     const role = principal.activeRole;
     const app = principal.app;
     if (role === null || app === undefined || !(DAILY_ACTIVE_ROLES as readonly string[]).includes(role)) {
+      return;
+    }
+    if (this.clock() < this.pausedUntil) {
       return;
     }
     const day = vietnamDay(startOfVietnamDay(this.clock()));
@@ -43,6 +48,7 @@ export class DailyActiveRecorder {
     void this.write(day, principal.userId, role, app).catch((error: unknown) => {
       this.seen.delete(key);
       const at = this.clock();
+      this.pausedUntil = at + COOLDOWN_MS;
       if (at - this.lastWarnAt >= 60_000) {
         this.lastWarnAt = at;
         this.logger?.log('warn', 'daily_active_write_failed', { error_class: error instanceof Error ? error.name : 'unknown' });

@@ -10,8 +10,10 @@ function harness(failWith?: Error) {
   const writes: unknown[][] = [];
   const logs: string[] = [];
   const store = new Set<string>();
+  const attempts = { count: 0 };
   const manager = {
     withTransaction: async <T>(work: (context: TransactionContext) => Promise<T>): Promise<T> => {
+      attempts.count += 1;
       if (failWith) throw failWith;
       return work({
         isActive: true,
@@ -26,7 +28,7 @@ function harness(failWith?: Error) {
   const recorder = new DailyActiveRecorder(manager, { log: (_l: string, event: string) => logs.push(event) } as never);
   let now = Date.parse('2026-12-31T05:00:00Z');
   recorder.clock = () => now;
-  return { recorder, writes, logs, store, setNow: (value: string) => { now = Date.parse(value); } };
+  return { recorder, writes, logs, store, attempts, setNow: (value: string) => { now = Date.parse(value); } };
 }
 
 const principal = (extra: Record<string, unknown> = {}) => ({ sessionId: 's1', userId: USER, activeRole: 'CUSTOMER', app: 'FOOD', ...extra });
@@ -70,13 +72,34 @@ describe('DailyActiveRecorder', () => {
     expect(h.writes.map((w) => `${w[1] === USER ? 'a' : 'b'}:${w[2]}:${w[3]}`)).toEqual(['a:CUSTOMER:FOOD', 'a:SHOP:SHIP', 'b:DRIVER:SHIP']);
   });
 
-  it('a database failure never throws to the caller, is logged at most once a minute and is retried on the next request', async () => {
+  it('a database failure never throws to the caller and is logged once', async () => {
     const h = harness(new Error('db down'));
     expect(() => h.recorder.note(principal())).not.toThrow();
     await settle();
-    expect(() => h.recorder.note(principal())).not.toThrow();
-    await settle();
     expect(h.logs).toEqual(['daily_active_write_failed']);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('after a failure no write is attempted for 30 seconds, then it is retried', async () => {
+    const h = harness(new Error('db down'));
+    h.recorder.note(principal());
+    await settle();
+    expect(h.attempts.count).toBe(1);
+    h.setNow('2026-12-31T05:00:29Z');
+    for (let i = 0; i < 20; i += 1) h.recorder.note(principal({ sessionId: `p${i}` }));
+    await settle();
+    expect(h.attempts.count).toBe(1);
+    h.setNow('2026-12-31T05:00:31Z');
+    h.recorder.note(principal());
+    await settle();
+    expect(h.attempts.count).toBe(2);
+  });
+
+  it('requests keep being served while the cooldown is active', async () => {
+    const h = harness(new Error('db down'));
+    h.recorder.note(principal());
+    await settle();
+    expect(() => h.recorder.note(principal({ sessionId: 'other' }))).not.toThrow();
   });
 
   it('keeps writing after the memory cap is reached', async () => {
