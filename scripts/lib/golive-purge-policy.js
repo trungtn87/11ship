@@ -100,6 +100,7 @@ const WIPE = Object.freeze([
   'customer_carts',
   'customer_profiles',
   'customers',
+  'daily_active_users',
   'deliveries',
   'delivery_assignments',
   'delivery_events',

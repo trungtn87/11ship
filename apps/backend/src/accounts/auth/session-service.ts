@@ -5,6 +5,7 @@ import { AppError } from '../../platform/common/app-errors';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
 import { AuthPrincipal } from './auth-principal';
+import { DailyActiveRecorder } from '../daily-active/daily-active-recorder';
 import { SessionRepository } from './session-repository';
 import { digestToken, parseCanonicalToken } from './tokens';
 
@@ -28,6 +29,7 @@ export class SessionService {
     private readonly sessions: SessionRepository,
     @Optional() @Inject(ACCOUNT_ORIGIN_POLICY) private readonly policy: AccountOriginPolicy = standardAccountOriginPolicy(),
     @Optional() private readonly settings?: SystemSettingsReader,
+    @Optional() private readonly dailyActive?: DailyActiveRecorder,
   ) {}
 
   async authenticate(authorization: string | string[] | undefined, options: { readonly allowLockedDriver?: boolean; readonly allowZaloWhenOff?: boolean } = {}): Promise<AuthPrincipal> {
@@ -57,7 +59,7 @@ export class SessionService {
     if (view.authMethod === 'ZALO_MINIAPP' && options.allowZaloWhenOff !== true && (this.settings === undefined || !(await this.settings.isEnabled(ZALO_ORDERING_ENABLED)))) {
       throw new AppError('ZALO_ORDERING_DISABLED');
     }
-    return {
+    const principal: AuthPrincipal = {
       userId: view.userId,
       sessionId: view.sessionId,
       activeRole: view.activeRole,
@@ -66,5 +68,7 @@ export class SessionService {
       app: view.app,
       authMethod: view.authMethod,
     };
+    this.dailyActive?.note(principal);
+    return principal;
   }
 }

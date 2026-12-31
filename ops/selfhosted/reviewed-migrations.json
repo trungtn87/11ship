@@ -276,6 +276,10 @@
     "1801785600000_market": {
       "sha256": "28a6f3500b8dd6acb41076dd91cdcdc0dbcc607a58a0936d134d585788721085",
       "review": "2026-12-28, personal market in 11Food, pending independent database, privacy and money review. Up widens two setting key checks without removing existing values, adds five tables without inventory and two views and extends the delivery source check with MARKET. Existing rows and fee policies are unchanged. Both market switches default to off. Orders and events store the delivery fee payer. Grant DELETE only on market_marks for anonymization. Apply the runtime grants before starting this backend. Older customer history and detail queries select only CUSTOMER, excluding MARKET even without links. Older backends cannot operate market orders or report their totals. Keep the switch off until clients and backend are ready. Before reverting code, disable new activity and drain open orders and deliveries. Down restores the previous source check and refuses listing, market delivery or setting history. No approval to deploy or migrate remotely."
+    },
+    "1801872000000_daily-active-users": {
+      "sha256": "d9e65048607c0223eef4962d8ae23f9eb1b197551a3a2ac7534d2726e58b95c1",
+      "review": "2026-12-31, daily active users for the business dashboard, pending independent database and privacy review. Up adds one table app.daily_active_users (day, user_id, role, app) with a primary key over all four columns and no foreign key, no IP, no device and no other personal data; no existing table or row is touched. Rows are written by the new backend only, at most once per session per Vietnam day, outside the request transaction, and a failed write never fails a request. The previous backend ignores the table and keeps working. Apply the runtime grants (SELECT, INSERT) before starting the new backend. Counts exist only from the first deploy. Down refuses while any row exists, then drops the table. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }
